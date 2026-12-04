@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>猫娘 · 指令菜单 3/3</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 26px 30px 30px;
+    width: 980px; height: 900px;
+    background: #0a0f1c;
+    background-image:
+      linear-gradient(rgba(0,217,255,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,217,255,.035) 1px, transparent 1px);
+    background-size: 28px 28px;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    color: #d7e6f2;
+  }
+  .head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 18px; }
+  .head h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: 2px; color: #eafcff; text-shadow: 0 0 18px rgba(0,217,255,.55); }
+  .head span { font-size: 14px; color: #5f7d92; letter-spacing: 1px; }
+  .columns { column-count: 2; column-gap: 26px; }
+  .group { break-inside: avoid; margin-bottom: 15px; }
+  .group h2 {
+    margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: 2px;
+    color: #00d9ff; border-bottom: 1px solid rgba(0,217,255,.22); padding-bottom: 5px;
+  }
+  .item {
+    display: flex; align-items: center; height: 34px; margin-bottom: 5px;
+    background: rgba(16,28,46,.82); border: 1px solid rgba(0,217,255,.14);
+    border-radius: 5px; padding: 0 10px; break-inside: avoid;
+  }
+  .num { width: 24px; font-size: 11px; color: #4f6b80; font-family: Consolas, monospace; }
+  .cmd {
+    width: 82px; font-size: 14px; font-weight: 700; color: #7fe9ff;
+    font-family: Consolas, "Microsoft YaHei", monospace;
+  }
+  .desc { font-size: 12px; color: #a9c2d4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .foot { margin-top: 12px; font-size: 12px; color: #4f6b80; text-align: right; }
+</style>
+</head>
+<body>
+  <div class="head"><h1>猫娘 · 指令菜单</h1><span>群管 · 工具　3/3　@机器人 + 指令 使用</span></div>
+  <div class="columns">
+      <div class="group">
+        <h2>群管 · 审核</h2>
+        <div class="item"><span class="num">1.</span><span class="cmd">防刷</span><span class="desc">/防刷 开|关 [频率] [重复]…</span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">黑名单</span><span class="desc">/黑名单 加|删|列表 [词]</span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">违规记录</span><span class="desc">查看本群防刷屏违规记录</span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">禁言</span><span class="desc">/禁言 @群友 [时长] [原因]，支持 1s …</span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">解禁</span><span class="desc">/解禁 @群友 | /解禁 昵称 | /解禁 全部</span></div>
+        <div class="item"><span class="num">6.</span><span class="cmd">禁言列表</span><span class="desc">查看本群当前被禁言的成员</span></div>
+        <div class="item"><span class="num">7.</span><span class="cmd">禁言记录</span><span class="desc">查看本群最近 20 条禁言/解禁记录</span></div>
+        <div class="item"><span class="num">8.</span><span class="cmd">群信息</span><span class="desc">查看本群资料与机器人状态</span></div>
+        <div class="item"><span class="num">9.</span><span class="cmd">入群申请</span><span class="desc">拉取待审批的入群申请</span></div>
+        <div class="item"><span class="num">10.</span><span class="cmd">审批</span><span class="desc">/审批 @群友 approve|decline…</span></div>
+        <div class="item"><span class="num">11.</span><span class="cmd">群成员</span><span class="desc">/群成员 [数量] 拉取群成员列表</span></div>
+      </div>
+      <div class="group">
+        <h2>定时 · 订阅</h2>
+        <div class="item"><span class="num">1.</span><span class="cmd">提醒</span><span class="desc">一次性提醒</span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">每天</span><span class="desc">每天定时</span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">每分</span><span class="desc">每隔 N 分钟</span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">任务列表</span><span class="desc">查看定时任务</span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">任务删</span><span class="desc">删除定时任务</span></div>
+        <div class="item"><span class="num">6.</span><span class="cmd">订阅</span><span class="desc">RSS/Atom 订阅</span></div>
+        <div class="item"><span class="num">7.</span><span class="cmd">订阅列表</span><span class="desc">查看 RSS 订阅</span></div>
+        <div class="item"><span class="num">8.</span><span class="cmd">订阅删</span><span class="desc">删除订阅</span></div>
+      </div>
+      <div class="group">
+        <h2>工具 · 词库</h2>
+        <div class="item"><span class="num">1.</span><span class="cmd">天气</span><span class="desc">查天气</span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">翻译</span><span class="desc">翻译</span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">群报</span><span class="desc">生成群聊日报</span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">词云</span><span class="desc">群聊热词 Top 20</span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">词条加</span><span class="desc">/词条加 关键词|回复|[匹配方式]</span></div>
+        <div class="item"><span class="num">6.</span><span class="cmd">词条群加</span><span class="desc">/词条群加 关键词|回复|[匹配方式]</span></div>
+        <div class="item"><span class="num">7.</span><span class="cmd">词条删</span><span class="desc">/词条删 &lt;id&gt;</span></div>
+        <div class="item"><span class="num">8.</span><span class="cmd">词条列表</span><span class="desc">查看全部词条</span></div>
+      </div>
+  </div>
+  <div class="foot">QQBOT · MENU　/menu 回到第一页</div>
+</body>
+</html>

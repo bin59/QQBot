@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+*.log
+logs/
+.DS_Store
+coverage/
+data/
+dist-deploy/
+deploy/data.sql
+deploy/sync/
+deploy/deploy.env

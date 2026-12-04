@@ -1,0 +1,123 @@
+import { loadConfig } from './config';
+import { loadAccounts, maskAccount } from './accounts';
+import { Logger, type LogEntry } from './logger';
+import { createFileLogSink } from './logfile';
+import { QQBot } from './bot';
+import { createKeywordPlugin } from './features/keywords';
+import { createAiPlugin } from './features/ai';
+import { createChatPlugin } from './features/chat';
+import { createModerationPlugin } from './features/moderation';
+import { createCardPlugin } from './features/cards';
+import { Scheduler } from './features/scheduler';
+import { registerAllCommands } from './registry';
+import { Database, NullDatabase, type BotDatabase } from './db';
+import { PlanReader, NullPlanReader } from './plan';
+import { loadPlugins } from './plugins';
+
+async function main(): Promise<void> {
+  const dryRun = process.argv.includes('--dry-run');
+  let config;
+  let accountsReturn;
+  try {
+    config = loadConfig({ dryRun });
+    accountsReturn = loadAccounts(config);
+  } catch (error) {
+    console.error(`配置错误: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+    return;
+  }
+  const accounts = accountsReturn;
+
+  const logger = new Logger(config.logLevel);
+  const database: BotDatabase = config.db.enabled && !config.dryRun
+    ? new Database(config, logger)
+    : new NullDatabase();
+  if (config.db.enabled && !config.dryRun) {
+    await database.init();
+  }
+  if (!config.dryRun) {
+    // 双通道存档：数据库（可检索）+ 按天文件（可离线翻）。任一失败都不影响日志输出。
+    const sinks: Array<(entry: LogEntry) => void> = [];
+    if (config.db.enabled) {
+      sinks.push((entry) => { void database.insertLog(entry).catch(() => {}); });
+    }
+    if (config.logFile.enabled) {
+      try {
+        sinks.push(createFileLogSink(config.logFile.dir));
+      } catch (error) {
+        logger.warn('日志文件存档启用失败', { error: String(error) });
+      }
+    }
+    if (sinks.length > 0) {
+      logger.setSink((entry) => {
+        for (const sink of sinks) {
+          try {
+            sink(entry);
+          } catch {
+            // 存档失败不能影响日志本身
+          }
+        }
+      });
+    }
+  }
+
+  const plan = config.plan.enabled && !config.dryRun ? new PlanReader(config, logger) : new NullPlanReader();
+  const plugins = await loadPlugins(config, logger);
+  const bots: QQBot[] = [];
+
+  for (const account of accounts) {
+    const bot = new QQBot(account.config, logger);
+    bot.logger = logger;
+    bot.db = database;
+    bot.plan = plan;
+    // 网页后台改过的参数存在库里，启动时覆盖 .env 默认值（没改过就还是默认值）
+    await bot.settings.load(database, logger);
+
+    registerAllCommands(bot, account.config, database, logger);
+    bot.plugins.push(
+      createKeywordPlugin(database, logger),
+      createModerationPlugin(database, logger),
+      // 闲聊要排在 AI 自动回复之前：它先判断要不要接话，接了就不会重复回
+      createChatPlugin(account.config, database, logger),
+      createAiPlugin(account.config, database, logger),
+      createCardPlugin(),
+      ...plugins,
+    );
+    for (const plugin of plugins) await plugin.setup?.(bot);
+    bots.push(bot);
+  }
+
+  if (config.dryRun) {
+    logger.info('配置校验通过（dry-run），未连接网络');
+    logger.info('运行摘要', {
+      accounts: accounts.map((account) => maskAccount(account.label, account.config)),
+      intents: config.intents,
+      intentNames: config.intentNames,
+      shard: config.shard,
+      transport: config.webhook.enabled ? 'webhook' : 'websocket',
+      http: config.http.enabled ? `${config.http.host}:${config.http.port}` : 'disabled',
+      db: config.db.enabled ? `${config.db.host}:${config.db.port}/${config.db.database}` : 'disabled',
+      plugins: plugins.map((item) => item.name),
+      commands: bots[0]!.router.list().map((item) => item.name),
+    });
+    return;
+  }
+
+  for (const bot of bots) await bot.start();
+  const scheduler = new Scheduler(bots[0]!, database, logger);
+  scheduler.start();
+
+  const shutdown = (signal: string): void => {
+    logger.info(`收到 ${signal}，正在停止`);
+    scheduler.stop();
+    for (const bot of bots) bot.stop();
+    void Promise.all([database.close(), plan.close()]).finally(() => process.exit(0));
+  };
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+main().catch((error) => {
+  console.error(`启动失败: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+  process.exitCode = 1;
+});

@@ -1,0 +1,278 @@
+import type { Router } from '../router';
+import type { BotDatabase } from '../db';
+
+const FORTUNES = ['大吉', '中吉', '小吉', '吉', '半吉', '平', '末吉', '小凶', '凶', '大凶'];
+const YI = ['摸鱼', '吃饭', '早睡', '开会', '表白', '发货', '备份', '健身', '读文档', '发呆'];
+const JI = ['熬夜', '冲动消费', '删库', '空手赴宴', '硬撑', '乱改配置', '拖到明天', '和键盘较劲'];
+const QUOTES = [
+  '今天也要好好吃饭，咕～',
+  '摸鱼不是偷懒，是给大脑放个假。',
+  '能解决的事不叫事，解决不了的就叫明天的事。',
+  '少熬夜，多睡觉，头发要紧。',
+  '别人卷他们的，你按时吃饭就很厉害了。',
+  '先完成，再完美。',
+  '别急，好戏都在后头。',
+  '沉默不是认输，是在攒大招。',
+  '心宽一点，路就宽一点。',
+  '把烦恼交给风，把收获留给自己。',
+  '慢慢来，比较快。',
+  '不在其位，不操其心；在其位，先吃饭。',
+  '认真生活的人，运气都不会太差。',
+  '今日事今日毕，明日事明日愁。',
+];
+
+export function shanghaiDate(date = new Date()): string {
+  return new Date(date.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+export function previousDate(dateStr: string): string {
+  const date = new Date(`${dateStr}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+}
+
+export function dailySeed(key: string, date = shanghaiDate()): number {
+  const text = `${key}|${date}`;
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function randomInt(min: number, max: number): number {
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+
+export function parseDice(input: string): { notation: string; rolls: number[]; total: number } | null {
+  const text = input.trim().toLowerCase();
+  if (!text) return null;
+
+  let count = 1;
+  let sides = 6;
+  const matched = text.match(/^(\d*)d(\d+)$/);
+  if (matched) {
+    count = matched[1] ? Number(matched[1]) : 1;
+    sides = Number(matched[2]);
+  } else {
+    const countOnly = Number(text);
+    if (!Number.isInteger(countOnly) || countOnly < 1 || countOnly > 20) return null;
+    count = countOnly;
+  }
+  if (count < 1 || count > 20 || sides < 2 || sides > 100) return null;
+
+  const rolls = Array.from({ length: count }, () => randomInt(1, sides));
+  return { notation: `${count}d${sides}`, rolls, total: rolls.reduce((sum, value) => sum + value, 0) };
+}
+
+function daysUntil(target: string): number {
+  const timestamp = new Date(`${target}T00:00:00+08:00`).getTime();
+  return Math.ceil((timestamp - Date.now()) / 86_400_000);
+}
+
+export function registerPopularFeatures(router: Router, db: BotDatabase): void {
+  router.register({
+    name: '签到',
+    aliases: ['checkin', 'qd'],
+    description: '每日签到领积分',
+    cooldownMs: 3000,
+    markdown: true,
+    handler: async ({ ctx }) => {
+      const key = `${ctx.scene}:${ctx.userOpenid}`;
+      const today = shanghaiDate();
+      const result = await db.checkin(key, ctx.authorName, today, previousDate(today));
+      const record = await db.getCheckin(key);
+      if (!record) return `# 签到\n\n> ${result}`;
+      return [
+        '# ✅ 今日签到',
+        '',
+        `**${record.name || ctx.authorName}** 连续 **${record.streak}** 天`,
+        '',
+        `- 当前积分：**${record.points}**`,
+        `- 累计签到：**${record.total}** 次`,
+        '',
+        `> ${result}`,
+      ].join('\n');
+    },
+  });
+
+  router.register({
+    name: '积分榜',
+    aliases: ['rank', '积分', 'points'],
+    description: '查看积分排行前 10',
+    markdown: true,
+    handler: async () => {
+      const top = await db.getCheckins();
+      if (top.length === 0) return '# 积分榜\n\n还没有人签到，抢个头名？';
+      const medals = ['🥇', '🥈', '🥉'];
+      const lines = top
+        .slice(0, 10)
+        .map((record, index) => `${medals[index] ?? `${index + 1}.`} **${record.name}** — ${record.points} 分 · 连续 ${record.streak} 天`);
+      return ['# 🏆 积分榜', '', ...lines, '', '> 发 `/签到` 每天都能往上爬一点'].join('\n');
+    },
+  });
+
+  router.register({
+    name: '我的积分',
+    aliases: ['score', 'me'],
+    description: '查看自己的积分',
+    markdown: true,
+    handler: async ({ ctx }) => {
+      const record = await db.getCheckin(`${ctx.scene}:${ctx.userOpenid}`);
+      if (!record) return '你还没签到过，发 `/签到` 试试';
+      return [
+        '# 我的积分',
+        '',
+        `**${record.name || ctx.authorName}**`,
+        '',
+        `- 当前积分：**${record.points}**`,
+        `- 连续签到：**${record.streak}** 天`,
+        `- 累计签到：**${record.total}** 次`,
+      ].join('\n');
+    },
+  });
+
+  router.register({
+    name: '倒计时',
+    aliases: ['countdown', 'cd'],
+    description: '/倒计时 名称 日期 或 /倒计时 查看 或 /倒计时 删除 名称',
+    handler: async ({ args, ctx }) => {
+      if (!args[0] || args[0] === '查看' || args[0] === 'list') {
+        const items = (await db.getCountdowns())
+          .map((item) => ({ ...item, days: daysUntil(item.target) }))
+          .filter((item) => Number.isFinite(item.days) && item.days >= 0)
+          .sort((left, right) => left.days! - right.days!)
+          .slice(0, 10);
+        if (items.length === 0) return '还没有倒计时。用法：/倒计时 名称 YYYY-MM-DD';
+        return items.map((item) => `${item.id} ${item.name}：还有 ${item.days} 天`).join('\n');
+      }
+
+      if (args[0] === '删除' || args[0] === 'del' || args[0] === 'rm') {
+        const query = args[1];
+        if (!query) return '用法：/倒计时 删除 名称或ID';
+        const removed = await db.deleteCountdown(query);
+        return removed > 0 ? `已删除 ${removed} 个倒计时` : '没找到这个倒计时';
+      }
+
+      const name = args[0];
+      const target = args[1];
+      if (!target || !/^\d{4}-\d{2}-\d{2}$/.test(target)) {
+        return '用法：/倒计时 名称 YYYY-MM-DD';
+      }
+      const days = daysUntil(target);
+      if (!Number.isFinite(days) || days < 0) return '这个日期已经过去了，换个未来的吧';
+      const id = Math.random().toString(36).slice(2, 8);
+      await db.addCountdown(id, name, target, ctx.userOpenid, shanghaiDate());
+      return `倒计时「${name}」已创建，还有 ${days} 天`;
+    },
+  });
+
+  router.register({
+    name: '骰子',
+    aliases: ['dice', 'roll'],
+    description: '/骰子 [次数]d[面数]，例如 /骰子 3d6',
+    handler: ({ rawArgs }) => {
+      const rolled = parseDice(rawArgs || '1');
+      if (!rolled) return '用法：/骰子 [次数]d[面数]，例如 /骰子 3d6';
+      return `${rolled.notation} → [${rolled.rolls.join(', ')}] 合计 ${rolled.total}`;
+    },
+  });
+
+  router.register({
+    name: '猜拳',
+    aliases: ['rps'],
+    description: '/猜拳 石头|剪刀|布',
+    handler: ({ args }) => {
+      const aliases: Record<string, string> = {
+        石头: '石头',
+        剪刀: '剪刀',
+        布: '布',
+        rock: '石头',
+        scissors: '剪刀',
+        paper: '布',
+      };
+      const player = aliases[(args[0] ?? '').toLowerCase()];
+      if (!player) return '用法：/猜拳 石头|剪刀|布';
+      const choices = ['石头', '剪刀', '布'];
+      const bot = choices[randomInt(0, 2)]!;
+      const won =
+        (player === '石头' && bot === '剪刀') ||
+        (player === '剪刀' && bot === '布') ||
+        (player === '布' && bot === '石头');
+      const result = player === bot ? '平局' : won ? '你赢了' : '我赢了';
+      return `我出了「${bot}」，你出了「${player}」：${result}`;
+    },
+  });
+
+  router.register({
+    name: '硬币',
+    aliases: ['coin'],
+    description: '抛一枚硬币',
+    handler: () => (randomInt(0, 1) === 0 ? '正面' : '反面'),
+  });
+
+  router.register({
+    name: '抽签',
+    aliases: ['draw'],
+    description: '抽一签看看今日运气',
+    handler: () => {
+      const sign = FORTUNES[randomInt(0, FORTUNES.length - 1)]!;
+      return `这一签是：${sign}`;
+    },
+  });
+
+  router.register({
+    name: '运势',
+    aliases: ['fortune'],
+    description: '每日运势（每人每天固定）',
+    markdown: true,
+    handler: ({ ctx }) => {
+      const seed = dailySeed(`fortune:${ctx.userOpenid}`);
+      const score = seed % 101;
+      const level = score >= 90 ? '大吉' : score >= 70 ? '吉' : score >= 50 ? '平' : score >= 30 ? '小凶' : '凶';
+      return [
+        `# 今日运势 · ${level}`,
+        '',
+        `**${ctx.authorName}** 的运势评分：**${score} / 100**`,
+        '',
+        `- 宜：${YI[seed % YI.length]}`,
+        `- 忌：${JI[(seed >>> 3) % JI.length]}`,
+        '',
+        '> 本运势由大肥鱼现编，概不负责',
+      ].join('\n');
+    },
+  });
+
+  router.register({
+    name: '随机数',
+    aliases: ['random'],
+    description: '/随机数 [最小值] [最大值]',
+    handler: ({ args }) => {
+      const first = Number(args[0]);
+      const second = Number(args[1]);
+      let min = 1;
+      let max = 100;
+      if (args.length === 1 && Number.isFinite(first)) {
+        max = first;
+      } else if (args.length >= 2 && Number.isFinite(first) && Number.isFinite(second)) {
+        min = first;
+        max = second;
+      } else {
+        return '用法：/随机数 [最小值] [最大值]';
+      }
+      min = Math.ceil(min);
+      max = Math.floor(max);
+      if (min > max) [min, max] = [max, min];
+      if (max - min > 1_000_000) return '范围太大啦，收着点';
+      return `随机数：${randomInt(min, max)}`;
+    },
+  });
+
+  router.register({
+    name: '一言',
+    aliases: ['quote'],
+    description: '随机来一句话',
+    handler: () => QUOTES[randomInt(0, QUOTES.length - 1)]!,
+  });
+}

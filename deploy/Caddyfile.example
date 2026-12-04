@@ -1,0 +1,30 @@
+# QQBot 网页后台 —— Caddy 反代示例
+#
+# 用法（三选一）：
+#   1. 部署时自动配：sudo bash deploy/deploy.sh --caddy bot.example.com
+#      （脚本写 /etc/caddy/qqbot.caddy，并在 /etc/caddy/Caddyfile 末尾加 import）
+#   2. 手动：把下面整段追加到 /etc/caddy/Caddyfile
+#   3. 存成 /etc/caddy/qqbot.caddy，再在 Caddyfile 里加一行 import qqbot.caddy
+#
+# 前提：域名 A/AAAA 记录已指向服务器，80/443 放行（Caddy 会自动申请证书）。
+
+bot.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8788
+}
+
+# ------------------------------------------------------------
+# 如果同时开了 Webhook（QQBOT_WEBHOOK_ENABLED=true），
+# 官方回调只认 80/443/8080/8443，用 Caddy 把 /webhook 转到 8080：
+#
+# bot.example.com {
+# 	encode zstd gzip
+# 	handle /webhook* {
+# 		reverse_proxy 127.0.0.1:8080
+# 	}
+# 	handle {
+# 		reverse_proxy 127.0.0.1:8788
+# 	}
+# }
+#
+# 注意：WebSocket 模式（默认）不需要这条，8788 一条就够了。

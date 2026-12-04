@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>猫娘 · 指令菜单 2/3</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 26px 30px 30px;
+    width: 980px; height: 900px;
+    background: #0a0f1c;
+    background-image:
+      linear-gradient(rgba(0,217,255,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,217,255,.035) 1px, transparent 1px);
+    background-size: 28px 28px;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    color: #d7e6f2;
+  }
+  .head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 18px; }
+  .head h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: 2px; color: #eafcff; text-shadow: 0 0 18px rgba(0,217,255,.55); }
+  .head span { font-size: 14px; color: #5f7d92; letter-spacing: 1px; }
+  .columns { column-count: 2; column-gap: 26px; }
+  .group { break-inside: avoid; margin-bottom: 15px; }
+  .group h2 {
+    margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: 2px;
+    color: #00d9ff; border-bottom: 1px solid rgba(0,217,255,.22); padding-bottom: 5px;
+  }
+  .item {
+    display: flex; align-items: center; height: 34px; margin-bottom: 5px;
+    background: rgba(16,28,46,.82); border: 1px solid rgba(0,217,255,.14);
+    border-radius: 5px; padding: 0 10px; break-inside: avoid;
+  }
+  .num { width: 24px; font-size: 11px; color: #4f6b80; font-family: Consolas, monospace; }
+  .cmd {
+    width: 82px; font-size: 14px; font-weight: 700; color: #7fe9ff;
+    font-family: Consolas, "Microsoft YaHei", monospace;
+  }
+  .desc { font-size: 12px; color: #a9c2d4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .foot { margin-top: 12px; font-size: 12px; color: #4f6b80; text-align: right; }
+</style>
+</head>
+<body>
+  <div class="head"><h1>猫娘 · 指令菜单</h1><span>积分 · MC · 娱乐　2/3　@机器人 + 指令 使用</span></div>
+  <div class="columns">
+      <div class="group">
+        <h2>签到 · 积分 · 随机</h2>
+        <div class="item"><span class="num">1.</span><span class="cmd">签到</span><span class="desc">每日签到领积分</span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">积分榜</span><span class="desc">查看积分排行前 10</span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">我的积分</span><span class="desc">查看自己的积分</span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">倒计时</span><span class="desc">/倒计时 名称 日期 或 /倒计时 查看 或…</span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">骰子</span><span class="desc">/骰子 [次数]d[面数]，例如 /骰子 3d6</span></div>
+        <div class="item"><span class="num">6.</span><span class="cmd">猜拳</span><span class="desc">/猜拳 石头|剪刀|布</span></div>
+        <div class="item"><span class="num">7.</span><span class="cmd">硬币</span><span class="desc">抛一枚硬币</span></div>
+        <div class="item"><span class="num">8.</span><span class="cmd">抽签</span><span class="desc">抽一签看看今日运气</span></div>
+        <div class="item"><span class="num">9.</span><span class="cmd">运势</span><span class="desc">每日运势</span></div>
+        <div class="item"><span class="num">10.</span><span class="cmd">随机数</span><span class="desc">/随机数 [最小值] [最大值]</span></div>
+      </div>
+      <div class="group">
+        <h2>MC 角色绑定</h2>
+        <div class="item"><span class="num">1.</span><span class="cmd">绑定</span><span class="desc">绑定 MC 角色</span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">解绑</span><span class="desc">解绑自己的 MC 角色</span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">我的绑定</span><span class="desc">查看自己的绑定与名额</span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">绑定列表</span><span class="desc">查看全部绑定</span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">名额</span><span class="desc">设置/查看 QQ 绑定名额</span></div>
+        <div class="item"><span class="num">6.</span><span class="cmd">代绑</span><span class="desc">管理员给指定 QQ 绑定角色</span></div>
+        <div class="item"><span class="num">7.</span><span class="cmd">强制解绑</span><span class="desc">管理员解绑指定 QQ</span></div>
+      </div>
+      <div class="group">
+        <h2>服务器数据（Plan）</h2>
+        <div class="item"><span class="num">1.</span><span class="cmd">南瓜币</span><span class="desc">南瓜币排行榜</span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">我的南瓜币</span><span class="desc">我的南瓜币余额</span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">玩家</span><span class="desc">玩家档案</span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">在线</span><span class="desc">当前在线的服务器玩家</span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">服务器</span><span class="desc">服务器概况</span></div>
+      </div>
+      <div class="group">
+        <h2>娱乐</h2>
+        <div class="item"><span class="num">1.</span><span class="cmd">一言</span><span class="desc">随机来一句话</span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">钓鱼</span><span class="desc">钓一条鱼攒积分，每天限次</span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">抽卡</span><span class="desc">抽一张角色卡，消耗 10 积分，每天限次</span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">成语</span><span class="desc">成语接龙</span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">真心话</span><span class="desc">随机真心话</span></div>
+        <div class="item"><span class="num">6.</span><span class="cmd">我的战绩</span><span class="desc">查看钓鱼/抽卡战绩</span></div>
+      </div>
+  </div>
+  <div class="foot">QQBOT · MENU　/menu 3 下一页</div>
+</body>
+</html>

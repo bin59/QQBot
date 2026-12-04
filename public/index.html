@@ -1,0 +1,2432 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>猫娘机器人 · 管理后台</title>
+<style>
+  :root {
+    /* 深色科技风（默认） */
+    --bg: #070b14;
+    --bg-grid: rgba(0, 217, 255, .05);
+    --surface: #0e1626;
+    --surface-2: #131e33;
+    --border: #223450;
+    --text: #d6e7f5;
+    --muted: #7d93b0;
+    --accent: #00d9ff;
+    --accent-soft: rgba(0, 217, 255, .13);
+    --blue: #5b9dff;
+    --orange: #ffb547;
+    --red: #ff5f82;
+    --purple: #a678ff;
+    --glow: 0 0 12px rgba(0, 217, 255, .22);
+    --shadow: 0 0 0 1px rgba(0, 217, 255, .04), 0 6px 20px rgba(0, 0, 0, .35);
+  }
+  [data-theme="light"] {
+    /* 冷白科技风（可切换） */
+    --bg: #eaf1f8;
+    --bg-grid: rgba(0, 110, 160, .07);
+    --surface: #ffffff;
+    --surface-2: #dfe9f4;
+    --border: #bfd0e2;
+    --text: #102a42;
+    --muted: #5b7691;
+    --accent: #0090c4;
+    --accent-soft: rgba(0, 144, 196, .12);
+    --blue: #2f6fd0;
+    --orange: #c77600;
+    --red: #d43e63;
+    --purple: #7c50d0;
+    --glow: 0 0 10px rgba(0, 144, 196, .18);
+    --shadow: 0 4px 16px rgba(16, 42, 66, .08);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background-color: var(--bg); color: var(--text);
+    background-image:
+      linear-gradient(var(--bg-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--bg-grid) 1px, transparent 1px);
+    background-size: 32px 32px;
+    font: 14px/1.6 ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, "Microsoft YaHei", sans-serif;
+  }
+  .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+  .app { display: flex; min-height: 100vh; }
+
+  /* 侧边栏 */
+  .sidebar {
+    width: 208px; flex: 0 0 208px; background: var(--surface-2);
+    border-right: 1px solid var(--border); padding: 20px 14px; display: flex; flex-direction: column;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; }
+  .cube {
+    width: 26px; height: 26px; flex: 0 0 26px; background: transparent;
+    border: 1px solid var(--accent); box-shadow: var(--glow), inset 0 0 8px var(--accent-soft);
+    position: relative;
+  }
+  .cube::after {
+    content: ''; position: absolute; inset: 6px; background: var(--accent);
+    box-shadow: var(--glow);
+  }
+  .brand b { font-size: 15px; letter-spacing: .3px; }
+  .brand small { display: block; color: var(--muted); font-size: 11px; }
+  .nav { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+  .nav-item {
+    border: 0; background: transparent; color: var(--muted); text-align: left;
+    padding: 9px 12px; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 600;
+    display: flex; align-items: center; gap: 9px;
+  }
+  .nav-item:hover { background: var(--surface); color: var(--text); }
+  .nav-item.active {
+    background: var(--accent-soft); color: var(--accent);
+    box-shadow: inset 2px 0 0 var(--accent), var(--glow);
+  }
+  .nav-item .ico { width: 16px; text-align: center; font-size: 14px; }
+  .side-foot { margin-top: auto; padding: 12px 8px 0; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }
+
+  /* 主区域 */
+  .main { flex: 1; min-width: 0; padding: 22px 26px 40px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+  .topbar h1 { margin: 0; font-size: 20px; font-weight: 700; text-shadow: 0 0 14px var(--accent-soft); }
+  .topbar .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .top-actions { display: flex; align-items: center; gap: 10px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 3px;
+    background: var(--surface); border: 1px solid var(--border); font-size: 12px; font-weight: 600;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--accent); box-shadow: 0 0 9px var(--accent); }
+  .dot.off { background: var(--red); box-shadow: 0 0 9px var(--red); }
+
+  .tab { display: none; }
+  .tab.active { display: block; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 3px;
+    box-shadow: var(--shadow); padding: 16px 18px; position: relative;
+  }
+  .card::before {
+    content: ''; position: absolute; left: 0; top: 0; width: 14px; height: 1px;
+    background: var(--accent); box-shadow: var(--glow);
+  }
+  .card h3 { margin: 0 0 10px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .stat { font-size: 26px; font-weight: 700; line-height: 1.2; }
+  .stat.small { font-size: 18px; word-break: break-all; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .section { margin-bottom: 18px; }
+  .section > h2 { font-size: 15px; margin: 0 0 10px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .row > .card { flex: 1 1 300px; }
+
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+  input, textarea, select {
+    width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--surface); color: var(--text); font: inherit; outline: none;
+  }
+  input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 96px; font-family: ui-monospace, Consolas, monospace; }
+  .field { margin-bottom: 13px; }
+  .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 14px; }
+  .settings-grid .field { margin-bottom: 12px; }
+  .settings-block + .settings-block { margin-top: 6px; }
+  .settings-block > h3 { margin: 0 0 10px; }
+  .radio-group { display: flex; gap: 8px; flex-wrap: wrap; }
+  .radio-group label {
+    margin: 0; padding: 7px 12px; border: 1px solid var(--border); border-radius: 4px;
+    cursor: pointer; color: var(--text); background: var(--surface); font-weight: 500;
+  }
+  .radio-group input { display: none; }
+  .radio-group label:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+  button.btn {
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+    padding: 8px 14px; border-radius: 4px; cursor: pointer; font: inherit; font-weight: 600;
+    box-shadow: var(--shadow);
+  }
+  button.btn:hover { border-color: var(--accent); }
+  button.btn:active { transform: translateY(1px); box-shadow: none; }
+  button.btn.primary { background: var(--accent); border-color: var(--accent); color: #04121b; box-shadow: var(--glow); }
+  button.btn.danger { color: var(--red); }
+  button.btn.sm { padding: 4px 9px; font-size: 11px; }
+  .btn-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  .input-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .input-row > input:first-child { flex: 1 1 240px; min-width: 0; }
+  .input-row > input.label-input { flex: 0 1 150px; min-width: 0; }
+  .input-row > button { flex: 0 0 auto; }
+
+  .chip-list { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+    padding: 5px 8px 5px 10px; border: 1px solid var(--border); border-radius: 3px;
+    background: var(--surface-2); color: var(--text); font-size: 12px; cursor: pointer;
+    transition: border-color .12s, color .12s;
+  }
+  .chip:hover { border-color: var(--accent); }
+  .chip.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); box-shadow: var(--glow); }
+  .chip-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+  .chip-id { color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 10px; }
+  .chip-count { color: var(--muted); font-size: 10px; }
+  .chip-x {
+    border: 0; background: transparent; color: var(--muted); cursor: pointer;
+    font: inherit; line-height: 1; padding: 0 2px; border-radius: 2px;
+  }
+  .chip-x:hover { color: var(--red); }
+  .chip-empty { color: var(--muted); font-size: 12px; padding: 2px 0; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
+  tr:last-child td { border-bottom: 0; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 3px; background: var(--surface-2); border: 1px solid var(--border); font-size: 11px; color: var(--muted); }
+  .tag.green { color: var(--accent); border-color: var(--accent); }
+  .tag.orange { color: var(--orange); border-color: var(--orange); }
+  .tag.red { color: var(--red); border-color: var(--red); }
+  .table-wrap { overflow-x: auto; }
+  .table-wrap th { white-space: nowrap; }
+
+  /* 群友档案 */
+  .member-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0 0; }
+  .member-toolbar > input[type="search"] { flex: 1 1 220px; min-width: 0; }
+  .member-toolbar > select { width: auto; min-width: 118px; flex: 0 0 auto; }
+  .member-toolbar > input[type="datetime-local"] { width: auto; min-width: 176px; flex: 0 0 auto; }
+  .member-toolbar .range-sep { color: var(--muted); font-size: 12px; }
+  .member-toolbar label { margin: 0; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .member-toolbar input[type="checkbox"] { width: auto; }
+  .member-table td { cursor: pointer; }
+  .member-table tbody tr:hover td { background: var(--accent-soft); }
+  .avatar {
+    width: 32px; height: 32px; flex: 0 0 32px; display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--accent); color: var(--accent); background: var(--accent-soft);
+    border-radius: 3px; font-weight: 700; font-size: 14px; box-shadow: var(--glow);
+  }
+  .avatar.b { border-color: var(--blue); color: var(--blue); background: rgba(91,157,255,.12); }
+  .avatar.p { border-color: var(--purple); color: var(--purple); background: rgba(166,120,255,.12); }
+  .avatar.o { border-color: var(--orange); color: var(--orange); background: rgba(255,181,71,.12); }
+  .avatar.big { width: 44px; height: 44px; flex-basis: 44px; font-size: 19px; }
+  .member-who { display: flex; align-items: center; gap: 9px; }
+  .member-who div { min-width: 0; }
+  .member-note { color: var(--muted); font-size: 11px; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .member-tags { display: flex; gap: 4px; flex-wrap: wrap; max-width: 190px; }
+  .member-tags .tag { padding: 0 5px; font-size: 10px; }
+  .mini-bar { width: 56px; height: 4px; margin-top: 4px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
+  .mini-bar > i { display: block; height: 100%; background: var(--accent); box-shadow: var(--glow); }
+  .gacha-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
+  .gacha-card { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 8px; text-align: center; position: relative; box-shadow: var(--shadow); }
+  .gacha-card.locked { filter: grayscale(1); opacity: .4; }
+  .gacha-card img { width: 100%; display: block; border-radius: 3px; }
+  .gacha-card b { display: block; margin-top: 6px; font-size: 12px; color: var(--text); }
+  .gacha-card .cnt { position: absolute; top: 6px; right: 6px; background: var(--accent); color: #041018; font-size: 11px; font-weight: 800; padding: 2px 6px; border-radius: 10px; }
+  .rarity-badge { display: inline-block; margin-top: 5px; padding: 2px 8px; border-radius: 3px; font-size: 11px; font-weight: 800; color: var(--text); }
+  .rarity-N { background: rgba(150,170,150,.25); }
+  .rarity-R { background: rgba(90,160,220,.28); }
+  .rarity-SR { background: rgba(180,120,230,.28); }
+  .rarity-SSR { background: rgba(245,207,131,.32); }
+  .gacha-thumb { width: 36px; height: 51px; object-fit: cover; border-radius: 3px; }
+  .star { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 3px; }
+  .star.on { color: var(--orange); }
+  .star:hover { color: var(--orange); }
+  .drawer-mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; z-index: 40; }
+  .drawer-mask.show { display: block; }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(580px, 100%);
+    background: var(--surface); border-left: 1px solid var(--border); box-shadow: -10px 0 36px rgba(0,0,0,.4);
+    z-index: 41; transform: translateX(102%); transition: transform .2s ease; display: flex; flex-direction: column;
+  }
+  .drawer.show { transform: translateX(0); }
+  .drawer-head { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; }
+  .drawer-head h3 { margin: 0; font-size: 16px; }
+  .drawer-head .sub { color: var(--muted); font-size: 11px; }
+  .drawer-body { padding: 16px 20px 32px; overflow: auto; flex: 1; }
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(106px, 1fr)); gap: 8px; margin-bottom: 16px; }
+  .kv > div { background: var(--surface-2); border: 1px solid var(--border); border-radius: 3px; padding: 9px 11px; }
+  .kv b { display: block; font-size: 18px; line-height: 1.3; }
+  .kv span { color: var(--muted); font-size: 11px; }
+  .block-title { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin: 18px 0 8px; }
+  .bars { display: flex; align-items: flex-end; gap: 3px; height: 92px; border-bottom: 1px solid var(--border); }
+  .bars > div { flex: 1; min-width: 0; height: 2px; background: linear-gradient(180deg, var(--accent), var(--accent-soft)); position: relative; }
+  .bars > div:hover::after {
+    content: attr(data-tip); position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
+    background: var(--surface-2); border: 1px solid var(--border); padding: 2px 5px; white-space: nowrap; font-size: 10px;
+  }
+  .bars-label { display: flex; justify-content: space-between; color: var(--muted); font-size: 10px; margin-top: 4px; }
+  .exp-track { height: 7px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+  .exp-track > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--purple)); box-shadow: var(--glow); }
+  .detail-list { display: grid; gap: 6px; max-height: 210px; overflow: auto; }
+  .detail-item { padding: 7px 9px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 3px; font-size: 12px; word-break: break-word; }
+  .detail-item .time { color: var(--muted); font-size: 10px; margin-right: 7px; }
+
+  .logs { background: var(--surface-2); border: 1px solid var(--border); border-left: 2px solid var(--accent); border-radius: 3px; padding: 10px; max-height: 520px; overflow: auto; }
+  .log-line { display: flex; gap: 9px; padding: 3px 4px; font-size: 12px; border-bottom: 1px dashed var(--border); }
+  .log-line:last-child { border-bottom: 0; }
+  .log-time { color: var(--muted); flex: 0 0 88px; font-size: 11px; }
+  .log-level { flex: 0 0 46px; font-weight: 700; }
+  .log-level.info { color: var(--blue); }
+  .log-level.warn { color: var(--orange); }
+  .log-level.error { color: var(--red); }
+  .log-level.debug { color: var(--muted); }
+  .log-msg { flex: 1; word-break: break-all; }
+  .log-scope { color: var(--muted); }
+
+  .config-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 20px; }
+  .config-item { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px dashed var(--border); font-size: 13px; }
+  .config-item span:first-child { color: var(--muted); }
+  .config-item span:last-child { text-align: right; word-break: break-all; }
+
+  .alert { padding: 10px 13px; border-radius: 4px; margin-bottom: 12px; font-size: 13px; display: none; }
+  .alert.show { display: block; }
+  .alert.ok { background: var(--accent-soft); color: var(--accent); }
+  .alert.err { background: rgba(185,107,107,.12); color: var(--red); }
+
+  /* 登录遮罩 */
+  .login-mask {
+    position: fixed; inset: 0; background: rgba(20,18,14,.55); display: none;
+    align-items: center; justify-content: center; z-index: 50; padding: 20px;
+  }
+  .login-mask.show { display: flex; }
+  .login-box { width: min(420px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 24px; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+  .login-box h2 { margin: 0 0 6px; font-size: 18px; }
+  .login-box p { color: var(--muted); font-size: 12px; margin: 0 0 18px; }
+
+  @media (max-width: 760px) {
+    .app { flex-direction: column; }
+    .sidebar { width: auto; flex: none; padding: 12px; border-right: 0; border-bottom: 1px solid var(--border); }
+    .brand { padding-bottom: 10px; }
+    .nav { flex-direction: row; overflow-x: auto; }
+    .nav-item { white-space: nowrap; }
+    .side-foot { display: none; }
+    .main { padding: 16px 14px 30px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="cube"></div>
+      <div><b>猫娘机器人</b><small>本地管理后台</small></div>
+    </div>
+    <nav class="nav">
+      <button class="nav-item active" data-tab="overview"><span class="ico">▦</span>概览</button>
+      <button class="nav-item" data-tab="send"><span class="ico">➤</span>发消息</button>
+      <button class="nav-item" data-tab="commands"><span class="ico">⌘</span>命令列表</button>
+      <button class="nav-item" data-tab="data"><span class="ico">▤</span>数据管理</button>
+      <button class="nav-item" data-tab="mcbind"><span class="ico">⬡</span>MC 绑定</button>
+      <button class="nav-item" data-tab="messages"><span class="ico">✉</span>消息记录</button>
+      <button class="nav-item" data-tab="ai"><span class="ico">✧</span>AI 对话</button>
+      <button class="nav-item" data-tab="events"><span class="ico">⚡</span>事件记录</button>
+      <button class="nav-item" data-tab="members"><span class="ico">☺</span>群友档案</button>
+      <button class="nav-item" data-tab="gacha"><span class="ico">🃏</span>抽卡图鉴</button>
+      <button class="nav-item" data-tab="usage"><span class="ico">▷</span>命令统计</button>
+      <button class="nav-item" data-tab="logs"><span class="ico">☰</span>运行日志</button>
+      <button class="nav-item" data-tab="settings"><span class="ico">⚙</span>设置</button>
+    </nav>
+    <div class="side-foot">仅监听本机 · 不要暴露到公网<br>WorkBuddy QQBot Bridge</div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <h1 id="pageTitle">概览</h1>
+        <div class="sub" id="pageSub">机器人运行状态一览</div>
+      </div>
+      <div class="top-actions">
+        <span class="pill"><span class="dot" id="statusDot"></span><span id="statusText">连接中…</span></span>
+        <button class="btn sm" id="themeBtn" title="切换主题">◐ 主题</button>
+        <button class="btn sm" id="tokenBtn" title="设置访问 Token">🔑 Token</button>
+      </div>
+    </div>
+
+    <div id="alert" class="alert"></div>
+
+    <!-- 概览 -->
+    <section class="tab active" id="tab-overview">
+      <div class="grid">
+        <div class="card"><h3>连接状态</h3><div class="stat" id="statConn">—</div><div class="hint">WebSocket 网关</div></div>
+        <div class="card"><h3>运行时长</h3><div class="stat" id="statUptime">—</div><div class="hint">本次启动至今</div></div>
+        <div class="card"><h3>收到事件</h3><div class="stat" id="statEvents">—</div><div class="hint">含心跳之外的所有事件</div></div>
+        <div class="card"><h3>可用命令</h3><div class="stat" id="statCommands">—</div><div class="hint">内置 + 热门 + 插件</div></div>
+        <div class="card"><h3>签到人数</h3><div class="stat" id="statCheckins">—</div><div class="hint">本地 JSON 数据</div></div>
+        <div class="card"><h3>倒计时</h3><div class="stat" id="statCountdowns">—</div><div class="hint">MySQL 数据表</div></div>
+        <div class="card"><h3>入库消息</h3><div class="stat" id="statMessages">—</div><div class="hint">MySQL 消息表</div></div>
+        <div class="card"><h3>群友档案</h3><div class="stat" id="statMembers">—</div><div class="hint">MySQL 成员表</div></div>
+        <div class="card"><h3>入库日志</h3><div class="stat" id="statLogs">—</div><div class="hint">MySQL 日志表</div></div>
+        <div class="card"><h3>MC 绑定</h3><div class="stat" id="statMcBindings">—</div><div class="hint">Java + 基岩角色</div></div>
+      </div>
+      <div class="section" style="margin-top:18px">
+        <h2>快捷操作</h2>
+        <div class="btn-row">
+          <button class="btn primary" data-go="send">发送一条消息</button>
+          <button class="btn" data-go="logs">查看运行日志</button>
+          <button class="btn" id="refreshBtn">立即刷新</button>
+          <button class="btn" data-go="settings">查看配置</button>
+        </div>
+        <div class="hint" style="margin-top:10px">页面每 10 秒自动刷新概览；打开「运行日志」时每 3 秒刷新日志。</div>
+      </div>
+    </section>
+
+    <!-- 发消息 -->
+    <section class="tab" id="tab-send">
+      <div class="section">
+        <h2>主动发送消息</h2>
+        <div class="row">
+          <div class="card">
+            <form id="sendForm">
+              <div class="field">
+                <label>场景</label>
+                <div class="radio-group">
+                  <label><input type="radio" name="scene" value="group" checked>群聊</label>
+                  <label><input type="radio" name="scene" value="c2c">私聊</label>
+                </div>
+              </div>
+              <div class="field">
+                <label for="sendOpenid">目标 OpenID（群里 @机器人 发 /id 获取）</label>
+                <div class="input-row">
+                  <input id="sendOpenid" placeholder="例如 1234567890abcdef...">
+                  <input id="sendLabel" class="label-input" placeholder="备注名（可选）" maxlength="40">
+                  <button class="btn sm" type="button" id="saveTargetBtn">保存</button>
+                </div>
+                <div class="chip-list" id="targetList"><span class="chip-empty">加载中…</span></div>
+                <div class="hint">点标签直接切换目标，不用每次粘贴；群聊与私聊各自保存各自的。</div>
+              </div>
+              <div class="field">
+                <label>消息类型</label>
+                <div class="radio-group">
+                  <label><input type="radio" name="msgType" value="0" checked>文本</label>
+                  <label><input type="radio" name="msgType" value="2">Markdown</label>
+                  <label><input type="radio" name="msgType" value="7">图片 / GIF / 视频</label>
+                </div>
+              </div>
+              <div class="field" id="sendImageField" style="display:none">
+                <label for="sendImage">媒体来源（公网 URL / 本地路径 / base64，本地 ≤5MB）</label>
+                <input id="sendImage" placeholder="https://example.com/a.gif 或 D:/video/clip.mp4">
+                <div class="btn-row" style="margin-top:8px">
+                  <button class="btn sm" type="button" id="pickMediaBtn">📂 选择文件</button>
+                  <button class="btn sm" type="button" id="clearMediaBtn" style="display:none">清除</button>
+                  <span id="mediaPickInfo" class="hint" style="margin:0"></span>
+                </div>
+                <input type="file" id="mediaFile" accept="image/*,video/*,.gif,.webp,.bmp,.mp4,.mov,.mkv,.webm" style="display:none">
+                <div class="hint">支持 png/jpg/gif/webp/bmp 图片与 mp4/mov/webm/mkv 视频；选了文件就优先用文件，不填来源也行。</div>
+              </div>
+              <div class="field" id="sendContentField">
+                <label for="sendContent">内容</label>
+                <textarea id="sendContent" placeholder="要发送的内容…"></textarea>
+              </div>
+              <button class="btn primary" type="submit">发送</button>
+            </form>
+          </div>
+          <div class="card">
+            <h3>接口返回</h3>
+            <pre class="mono" id="sendResult" style="white-space:pre-wrap;word-break:break-all;color:var(--muted);margin:0">尚未发送</pre>
+            <div class="hint">对应本地接口 POST /send，也可供其他本机程序直接调用。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 命令列表 -->
+    <section class="tab" id="tab-commands">
+      <div class="section">
+        <h2>命令控制台</h2>
+        <div class="card">
+          <div class="field">
+            <label>执行场景</label>
+            <div class="radio-group">
+              <label><input type="radio" name="cmdScene" value="group" checked>群聊</label>
+              <label><input type="radio" name="cmdScene" value="c2c">私聊</label>
+            </div>
+          </div>
+          <div class="field">
+            <label for="cmdTarget">目标 OpenID</label>
+            <div class="input-row">
+              <input id="cmdTarget" placeholder="群 OpenID / 用户 OpenID">
+              <select id="cmdTargetPick" style="max-width:200px"><option value="">选择常用目标…</option></select>
+            </div>
+            <div class="hint">群聊必填；常用目标来自「发消息」页保存的列表，也可以直接粘贴。</div>
+          </div>
+          <div class="field">
+            <label for="cmdInput">命令</label>
+            <div class="input-row">
+              <input id="cmdInput" placeholder="例如 /签到、/禁言 阿鱼 10m、/钓鱼" autocomplete="off">
+              <button class="btn primary" type="button" id="cmdRunBtn">执行</button>
+            </div>
+            <div class="hint">按回车直接执行；上下键可翻最近执行过的命令。</div>
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <button class="btn sm" type="button" id="cmdClearBtn">清空输出</button>
+            <span class="hint" style="margin:0">回复只显示在这里，不会发到群里；/say、/发图 这类主动发送命令仍会真的发出。</span>
+          </div>
+          <pre class="mono" id="cmdOutput" style="white-space:pre-wrap;word-break:break-word;background:var(--surface-2);border:1px solid var(--border);border-radius:4px;padding:10px;min-height:120px;max-height:420px;overflow:auto;margin:0">等待执行命令…</pre>
+        </div>
+        <h2 style="margin-top:22px">全部命令</h2>
+        <div class="card table-wrap">
+          <table>
+            <thead><tr><th>命令</th><th>别名</th><th>说明</th><th>权限</th><th>冷却</th></tr></thead>
+            <tbody id="commandBody"><tr><td colspan="5">加载中…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 数据管理 -->
+    <section class="tab" id="tab-data">
+      <div class="section">
+        <h2>积分榜</h2>
+        <div class="card table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>昵称</th><th>积分</th><th>连续</th><th>累计签到</th><th>最近签到</th></tr></thead>
+            <tbody id="checkinBody"><tr><td colspan="6">加载中…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">倒计时</h2>
+          <button class="btn sm" id="reloadDataBtn">刷新</button>
+        </div>
+        <div class="card table-wrap" style="margin-top:10px">
+          <table>
+            <thead><tr><th>ID</th><th>名称</th><th>目标日期</th><th>剩余</th><th>创建者</th><th>操作</th></tr></thead>
+            <tbody id="countdownBody"><tr><td colspan="6">加载中…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="section">
+        <div class="card">
+          <h3>危险操作</h3>
+          <div class="btn-row">
+            <button class="btn danger" id="resetDataBtn">清空全部积分与倒计时</button>
+          </div>
+          <div class="hint">数据文件：<span id="dataFileHint" class="mono">—</span>。清空后无法恢复，请先自行备份。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MC 绑定 -->
+    <section class="tab" id="tab-mcbind">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">角色绑定</h2>
+          <div class="btn-row">
+            <input id="mcFilter" placeholder="按群友 / 角色名筛选" style="width:200px">
+            <button class="btn sm" id="reloadMcBtn">刷新</button>
+          </div>
+        </div>
+        <div class="card table-wrap" style="margin-top:10px">
+          <table>
+            <thead><tr><th>ID</th><th>群友</th><th>平台</th><th>角色名</th><th>UUID</th><th>绑定人</th><th>时间</th><th>操作</th></tr></thead>
+            <tbody id="mcBindingBody"><tr><td colspan="8">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hint">一个 QQ 默认可绑 1 个 Java + 1 个基岩；同一角色只能被一个 QQ 绑定。</div>
+      </div>
+
+      <div class="section">
+        <h2>手动添加绑定</h2>
+        <div class="row">
+          <div class="card">
+            <form id="mcBindForm">
+              <div class="field">
+                <label for="mcBindQq">QQ OpenID（群里 @机器人 发 /id 获取）</label>
+                <input id="mcBindQq" placeholder="例如 A9CD3F..." required>
+              </div>
+              <div class="field">
+                <label for="mcBindPlatform">平台</label>
+                <select id="mcBindPlatform">
+                  <option value="java">Java 版</option>
+                  <option value="bedrock">基岩版</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="mcBindName">角色名</label>
+                <input id="mcBindName" placeholder="游戏内 ID" required>
+              </div>
+              <div class="field">
+                <label for="mcBindUuid">UUID / XUID（可选）</label>
+                <input id="mcBindUuid" placeholder="标准 UUID 或纯数字 XUID">
+              </div>
+              <button class="btn primary" type="submit">添加绑定</button>
+            </form>
+          </div>
+          <div class="card">
+            <h3>绑定名额</h3>
+            <div class="card table-wrap" style="margin-top:10px">
+              <table>
+                <thead><tr><th>群友</th><th>Java</th><th>基岩</th><th>备注</th></tr></thead>
+                <tbody id="mcQuotaBody"><tr><td colspan="4">加载中…</td></tr></tbody>
+              </table>
+            </div>
+            <div class="hint">没有单独配置的 QQ 使用全局默认名额（见设置页）。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h2>配置名额</h2>
+        <div class="card">
+          <form id="mcQuotaForm" class="btn-row" style="align-items:flex-end">
+            <div class="field" style="margin:0"><label for="mcQuotaQq">QQ OpenID</label><input id="mcQuotaQq" placeholder="填 我 需要用群里的 /名额 命令" required></div>
+            <div class="field" style="margin:0"><label for="mcQuotaJava">Java 上限</label><input id="mcQuotaJava" type="number" min="0" max="99" value="1" required></div>
+            <div class="field" style="margin:0"><label for="mcQuotaBedrock">基岩上限</label><input id="mcQuotaBedrock" type="number" min="0" max="99" value="1" required></div>
+            <div class="field" style="margin:0"><label for="mcQuotaNote">备注</label><input id="mcQuotaNote" placeholder="可选"></div>
+            <button class="btn primary" type="submit">保存名额</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- 消息记录 -->
+    <section class="tab" id="tab-messages">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">消息记录</h2>
+          <button class="btn sm" id="reloadMessagesBtn">刷新</button>
+        </div>
+        <div class="member-toolbar">
+          <input type="search" id="messageKeyword" placeholder="搜索内容 / 昵称">
+          <input type="datetime-local" id="messageFrom" title="起始时间">
+          <span class="range-sep">至</span>
+          <input type="datetime-local" id="messageTo" title="结束时间">
+          <select id="messageScene">
+            <option value="">全部场景</option>
+            <option value="group">群聊</option>
+            <option value="c2c">私聊</option>
+          </select>
+          <select id="messagePageSize">
+            <option value="50">50 条/页</option>
+            <option value="100" selected>100 条/页</option>
+            <option value="200">200 条/页</option>
+          </select>
+          <button class="btn sm primary" id="messageSearchBtn">查询</button>
+          <button class="btn sm" id="messageResetBtn">重置</button>
+        </div>
+        <div class="card table-wrap" style="margin-top:10px">
+          <table>
+            <thead><tr><th>时间</th><th>场景</th><th>事件</th><th>发送者</th><th>内容</th></tr></thead>
+            <tbody id="messageBody"><tr><td colspan="5">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="btn-row" style="justify-content:space-between;margin-top:8px">
+          <div class="hint" id="messageCount">全部消息永久保留</div>
+          <div class="btn-row"><button class="btn sm" id="messagePrev">上一页</button><button class="btn sm" id="messageNext">下一页</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- AI 对话记录 -->
+    <section class="tab" id="tab-ai">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">AI 对话记录</h2>
+          <div class="btn-row">
+            <button class="btn sm" id="reloadAiBtn">刷新</button>
+            <button class="btn sm danger" id="clearAiBtn">清空记录</button>
+          </div>
+        </div>
+        <div class="member-toolbar">
+          <input type="search" id="aiKeyword" placeholder="搜索问题 / 回复 / 昵称">
+          <input type="search" id="aiUser" placeholder="只看某位群友（昵称或 OpenID）">
+          <select id="aiSource">
+            <option value="">全部来源</option>
+            <option value="chat">群聊闲聊</option>
+            <option value="ai">/ai 命令</option>
+            <option value="auto">自动回复</option>
+          </select>
+          <select id="aiOk">
+            <option value="">全部结果</option>
+            <option value="1">成功</option>
+            <option value="0">失败</option>
+          </select>
+          <input type="datetime-local" id="aiFrom" title="起始时间">
+          <span class="range-sep">至</span>
+          <input type="datetime-local" id="aiTo" title="结束时间">
+          <select id="aiPageSize">
+            <option value="50">50 条/页</option>
+            <option value="100" selected>100 条/页</option>
+            <option value="200">200 条/页</option>
+          </select>
+          <button class="btn sm primary" id="aiSearchBtn">查询</button>
+          <button class="btn sm" id="aiResetBtn">重置</button>
+        </div>
+        <div class="card table-wrap" style="margin-top:10px">
+          <table>
+            <thead><tr><th>时间</th><th>群友</th><th>来源</th><th>模型</th><th>耗时</th><th>问题</th><th>AI 回复</th></tr></thead>
+            <tbody id="aiBody"><tr><td colspan="7">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="btn-row" style="justify-content:space-between;margin-top:8px">
+          <div class="hint" id="aiCount">共 0 条</div>
+          <div class="btn-row"><button class="btn sm" id="aiPrev">上一页</button><button class="btn sm" id="aiNext">下一页</button></div>
+        </div>
+        <div class="card" id="aiDetail" style="margin-top:10px">
+          <div class="hint">点击任意一行查看完整问答（失败的行会显示错误原因）</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 事件记录 -->
+    <section class="tab" id="tab-events">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">事件记录</h2>
+          <button class="btn sm" id="reloadEventsBtn">刷新</button>
+        </div>
+        <div class="member-toolbar">
+          <input type="search" id="eventKeyword" placeholder="搜索摘要 / 原始内容">
+          <input type="datetime-local" id="eventFrom" title="起始时间">
+          <span class="range-sep">至</span>
+          <input type="datetime-local" id="eventTo" title="结束时间">
+          <select id="eventType">
+            <option value="">全部类型</option>
+          </select>
+          <select id="eventPageSize">
+            <option value="50">50 条/页</option>
+            <option value="100" selected>100 条/页</option>
+            <option value="200">200 条/页</option>
+          </select>
+          <button class="btn sm primary" id="eventSearchBtn">查询</button>
+          <button class="btn sm" id="eventResetBtn">重置</button>
+        </div>
+        <div class="card table-wrap" style="margin-top:10px">
+          <table>
+            <thead><tr><th>时间</th><th>事件类型</th><th>场景</th><th>摘要</th></tr></thead>
+            <tbody id="eventBody"><tr><td colspan="4">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="btn-row" style="justify-content:space-between;margin-top:8px">
+          <div class="hint" id="eventCount">需要订阅对应事件；WebSocket 与 Webhook 都会记录</div>
+          <div class="btn-row"><button class="btn sm" id="eventPrev">上一页</button><button class="btn sm" id="eventNext">下一页</button></div>
+        </div>
+        <div class="hint">只有平台推送的事件才会入库。成员进出/入群申请需要在 <span class="mono">.env</span> 的 <span class="mono">QQBOT_INTENTS</span> 追加 <span class="mono">GROUP_MEMBER</span> 后重启；当前订阅见「设置」页。</div>
+      </div>
+    </section>
+
+    <!-- 群友档案 -->
+    <section class="tab" id="tab-members">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">群友档案</h2>
+          <div class="btn-row">
+            <button class="btn sm" id="memberExportBtn">导出 CSV</button>
+            <button class="btn sm" id="reloadMembersBtn">刷新</button>
+          </div>
+        </div>
+        <div class="grid" style="margin-top:10px">
+          <div class="card"><h3>档案总数</h3><div class="stat" id="mStatTotal">—</div><div class="hint">已发言的群友</div></div>
+          <div class="card"><h3>总发言</h3><div class="stat" id="mStatMessages">—</div><div class="hint">全部消息数</div></div>
+          <div class="card"><h3>积分总额</h3><div class="stat" id="mStatPoints">—</div><div class="hint">签到积分合计</div></div>
+          <div class="card"><h3>MC 绑定</h3><div class="stat" id="mStatBindings">—</div><div class="hint">Java + 基岩角色</div></div>
+          <div class="card"><h3>收藏</h3><div class="stat" id="mStatFav">—</div><div class="hint">标记重点关注</div></div>
+        </div>
+        <div class="member-toolbar">
+          <input type="search" id="memberSearch" placeholder="搜索昵称 / 备注 / 标签">
+          <select id="memberScene">
+            <option value="">全部场景</option>
+            <option value="group">群聊</option>
+            <option value="c2c">私聊</option>
+          </select>
+          <select id="memberSort">
+            <option value="messages">按发言数</option>
+            <option value="points">按签到积分</option>
+            <option value="recent">按最近活跃</option>
+            <option value="commands">按命令数</option>
+          </select>
+          <label><input type="checkbox" id="memberFavOnly">仅收藏</label>
+          <label><input type="checkbox" id="memberBoundOnly">已绑 MC</label>
+        </div>
+        <div class="card table-wrap" style="margin-top:10px">
+          <table class="member-table">
+            <thead><tr>
+              <th>群友</th><th>场景</th><th>发言 / 积分</th>
+              <th>命令</th><th>MC 角色</th><th>最近出现</th><th>收藏</th>
+            </tr></thead>
+            <tbody id="memberBody"><tr><td colspan="7">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hint" id="memberHint">点击任意一行查看完整档案（签到 / 命令 / 活跃 / 绑定 / 发言）</div>
+        <div class="card" style="margin-top:12px">
+          <div class="btn-row" style="justify-content:space-between">
+            <h3 style="margin:0">当前禁言</h3>
+            <button class="btn sm" id="reloadMutesBtn">刷新</button>
+          </div>
+          <div id="muteList" style="margin-top:8px"><div class="hint">加载中…</div></div>
+          <div class="hint" style="margin-top:8px">禁言需要机器人是群管理员；群主/管理员也能选，能否成功看 QQ 群权限。时长支持 1s ~ 任意天数（30d、100d 都行）。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 抽卡图鉴 -->
+    <section class="tab" id="tab-gacha">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">抽卡图鉴</h2>
+          <button class="btn sm" id="reloadGachaBtn">刷新</button>
+        </div>
+        <div class="grid" style="margin-top:10px">
+          <div class="card"><h3>累计抽卡</h3><div class="stat" id="gStatTotal">—</div><div class="hint">全部抽卡流水</div></div>
+          <div class="card"><h3>参与人数</h3><div class="stat" id="gStatUsers">—</div><div class="hint">抽过卡的群友</div></div>
+          <div class="card"><h3>SSR 出货</h3><div class="stat" id="gStatSsr">—</div><div class="hint">传说卡次数</div></div>
+          <div class="card"><h3>实际 SSR 率</h3><div class="stat" id="gStatRate">—</div><div class="hint">按流水统计</div></div>
+          <div class="card"><h3>收集进度</h3><div class="stat" id="gStatOwned">—</div><div class="hint">已获得的卡牌种类</div></div>
+        </div>
+
+        <h2 style="margin:18px 0 10px">卡牌图鉴</h2>
+        <div class="member-toolbar">
+          <input type="search" id="gachaMember" list="gachaMemberList" placeholder="按群友检索：输入昵称或点右侧下拉选择">
+          <datalist id="gachaMemberList"></datalist>
+          <button class="btn sm" id="gachaMemberAll">看全部</button>
+          <span class="hint" id="gachaMemberSummary">正在看全站图鉴</span>
+        </div>
+        <div class="gacha-grid" id="gachaCards"><div class="hint">加载中…</div></div>
+
+        <h2 style="margin:18px 0 10px">抽卡流水</h2>
+        <div class="member-toolbar">
+          <select id="gachaRarity">
+            <option value="">全部稀有度</option>
+            <option value="SSR">SSR · 传说</option>
+            <option value="SR">SR · 史诗</option>
+            <option value="R">R · 稀有</option>
+            <option value="N">N · 常见</option>
+          </select>
+          <input type="search" id="gachaUser" placeholder="按群友昵称筛选">
+          <select id="gachaLimit">
+            <option value="50">最近 50 条</option>
+            <option value="100">最近 100 条</option>
+            <option value="200">最近 200 条</option>
+          </select>
+        </div>
+        <div class="card table-wrap" style="margin-top:10px">
+          <table class="member-table">
+            <thead><tr><th>卡面</th><th>卡牌</th><th>稀有度</th><th>群友</th><th>场景</th><th>时间</th></tr></thead>
+            <tbody id="gachaBody"><tr><td colspan="6">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hint">积分只有一份：签到和钓鱼都加在同一个余额里。每次 /抽卡 消耗 10 积分，每人每天最多 3 次；每次抽卡都会写入流水，发图失败也照常记录，卡牌不会丢。</div>
+      </div>
+    </section>
+
+    <!-- 命令统计 -->
+    <section class="tab" id="tab-usage">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">命令使用记录</h2>
+          <button class="btn sm" id="reloadUsageBtn">刷新</button>
+        </div>
+        <div class="card table-wrap" style="margin-top:10px">
+          <table>
+            <thead><tr><th>#</th><th>命令</th><th>群友</th><th>场景</th><th>时间</th></tr></thead>
+            <tbody id="usageBody"><tr><td colspan="5">加载中…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 日志 -->
+    <section class="tab" id="tab-logs">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">运行日志</h2>
+          <div class="btn-row">
+            <button class="btn sm" id="reloadLogsBtn">刷新</button>
+            <button class="btn sm danger" id="clearLogsBtn">清空</button>
+          </div>
+        </div>
+        <div class="member-toolbar">
+          <input type="search" id="logKeyword" placeholder="搜索日志内容 / 作用域 / 字段">
+          <input type="datetime-local" id="logFrom" title="起始时间">
+          <span class="range-sep">至</span>
+          <input type="datetime-local" id="logTo" title="结束时间">
+          <select id="logLevel">
+            <option value="">全部级别</option>
+            <option value="debug">DEBUG</option>
+            <option value="info">INFO</option>
+            <option value="warn">WARN</option>
+            <option value="error">ERROR</option>
+          </select>
+          <select id="logPageSize">
+            <option value="100">100 条/页</option>
+            <option value="200" selected>200 条/页</option>
+            <option value="500">500 条/页</option>
+          </select>
+          <label><input type="checkbox" id="logAuto">自动刷新</label>
+          <button class="btn sm primary" id="logSearchBtn">查询</button>
+          <button class="btn sm" id="logResetBtn">重置</button>
+        </div>
+        <div class="logs mono" id="logBox" style="margin-top:10px"><div class="log-line">加载中…</div></div>
+        <div class="btn-row" style="justify-content:space-between;margin-top:8px">
+          <div class="hint" id="logCount"></div>
+          <div class="btn-row"><button class="btn sm" id="logPrev">上一页</button><button class="btn sm" id="logNext">下一页</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 设置 -->
+    <section class="tab" id="tab-settings">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">玩法与闲聊参数</h2>
+          <span class="hint" id="settingsState">加载中…</span>
+        </div>
+        <div class="card">
+          <form id="settingsForm">
+            <div class="settings-block">
+              <h3>群聊闲聊</h3>
+              <div class="settings-grid">
+                <div class="field">
+                  <label for="setChatEnabled">接话开关</label>
+                  <select id="setChatEnabled"><option value="1">开启</option><option value="0">关闭</option></select>
+                </div>
+                <div class="field">
+                  <label for="setChatNickname">机器人的名字</label>
+                  <input id="setChatNickname" maxlength="20" placeholder="叫到这个名字就会接话" required>
+                </div>
+                <div class="field">
+                  <label for="setChatRate">随机接话概率（%）</label>
+                  <input id="setChatRate" type="number" min="0" max="100" step="0.5" required>
+                </div>
+                <div class="field">
+                  <label for="setChatCooldown">同群冷却（秒）</label>
+                  <input id="setChatCooldown" type="number" min="0" max="3600" step="1" required>
+                </div>
+                <div class="field">
+                  <label for="setChatUserCooldown">同人冷却（秒）</label>
+                  <input id="setChatUserCooldown" type="number" min="0" max="3600" step="1" required>
+                </div>
+                <div class="field">
+                  <label for="setChatUseAi">用大模型回复</label>
+                  <select id="setChatUseAi"><option value="1">开启（失败自动退回台词）</option><option value="0">关闭（只用内置台词）</option></select>
+                </div>
+              </div>
+              <div class="field" style="margin-bottom:4px">
+                <label for="setChatPrompt">闲聊人设提示词</label>
+                <textarea id="setChatPrompt" maxlength="800" style="min-height:76px" required></textarea>
+              </div>
+            </div>
+            <div class="settings-block" style="margin-top:14px">
+              <h3>大模型接入</h3>
+              <div class="settings-grid">
+                <div class="field">
+                  <label for="setAiEnabled">启用 AI</label>
+                  <select id="setAiEnabled"><option value="1">开启</option><option value="0">关闭</option></select>
+                </div>
+                <div class="field">
+                  <label for="setAiAuto">自动回复普通消息</label>
+                  <select id="setAiAuto"><option value="1">开启</option><option value="0">关闭</option></select>
+                </div>
+                <div class="field">
+                  <label for="setAiModel">模型</label>
+                  <input id="setAiModel" maxlength="100" placeholder="deepseek-chat" required>
+                </div>
+                <div class="field">
+                  <label for="setAiHistory">上下文轮数</label>
+                  <input id="setAiHistory" type="number" min="0" max="50" step="1" required>
+                </div>
+                <div class="field">
+                  <label for="setAiTimeout">超时（秒）</label>
+                  <input id="setAiTimeout" type="number" min="1" max="120" step="1" required>
+                </div>
+              </div>
+              <div class="field">
+                <label for="setAiBase">接口地址（OpenAI 兼容，末尾不用带 /）</label>
+                <input id="setAiBase" maxlength="300" placeholder="https://api.deepseek.com/v1" required>
+              </div>
+              <div class="field">
+                <label for="setAiKey">API Key</label>
+                <div class="input-row">
+                  <input id="setAiKey" type="password" autocomplete="new-password" maxlength="200" placeholder="留空表示不修改">
+                  <button class="btn sm" type="button" id="setAiKeyClear">清除已保存的 Key</button>
+                  <button class="btn sm" type="button" id="aiTestBtn">测试连接</button>
+                </div>
+                <div class="hint" id="setAiKeyHint">未配置</div>
+              </div>
+              <div class="field" style="margin-bottom:4px">
+                <label for="setAiPrompt">系统提示词（<span class="mono">/ai</span> 用；闲聊另有自己的人设）</label>
+                <textarea id="setAiPrompt" maxlength="1000" style="min-height:64px" required></textarea>
+              </div>
+            </div>
+            <div class="settings-block" style="margin-top:14px">
+              <h3>小游戏</h3>
+              <div class="settings-grid">
+                <div class="field">
+                  <label for="setGachaCost">抽卡消耗积分</label>
+                  <input id="setGachaCost" type="number" min="0" max="1000" step="1" required>
+                </div>
+                <div class="field">
+                  <label for="setGachaDaily">每人每天抽卡次数</label>
+                  <input id="setGachaDaily" type="number" min="1" max="100" step="1" required>
+                </div>
+                <div class="field">
+                  <label for="setFishDaily">每人每天钓鱼次数</label>
+                  <input id="setFishDaily" type="number" min="1" max="100" step="1" required>
+                </div>
+              </div>
+            </div>
+            <div class="btn-row" style="margin-top:4px">
+              <button class="btn primary" type="submit">保存并生效</button>
+              <button class="btn" type="button" id="settingsReloadBtn">重新读取</button>
+              <button class="btn danger" type="button" id="settingsResetBtn">恢复 .env 默认</button>
+            </div>
+            <div class="hint" id="settingsHint">保存后立即生效，不用重启机器人；改过的值写进 MySQL（bot_settings），重启也不会丢。</div>
+          </form>
+        </div>
+      </div>
+      <div class="section">
+        <h2>运行配置（只读，脱敏）</h2>
+        <div class="card"><div class="config-list" id="configList">加载中…</div></div>
+        <div class="hint" style="margin-top:10px">这一块来自项目根目录 .env（端口、数据库、密钥等），修改后需重启机器人；上面可调的参数已单独存库，不用重启。</div>
+      </div>
+      <div class="section">
+        <h2>访问 Token</h2>
+        <div class="card">
+          <p class="hint" style="margin-top:0">设置 <span class="mono">QQBOT_HTTP_TOKEN</span> 后，本机所有接口都需要带 <span class="mono">X-Local-Token</span>。Token 保存在当前浏览器本地存储中。</p>
+          <div class="btn-row"><button class="btn" id="tokenBtn2">设置 / 修改 Token</button><button class="btn danger" id="clearTokenBtn">清除浏览器 Token</button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="drawer-mask" id="memberDrawerMask"></div>
+<aside class="drawer" id="memberDrawer">
+  <div class="drawer-head">
+    <div id="memberDrawerAvatar"></div>
+    <div style="min-width:0">
+      <h3 id="memberDrawerTitle">群友档案</h3>
+      <div class="sub mono" id="memberDrawerSub">加载中…</div>
+    </div>
+    <button class="btn sm" id="memberDrawerClose" style="margin-left:auto">关闭 ✕</button>
+  </div>
+  <div class="drawer-body" id="memberDrawerBody"><div class="hint">加载中…</div></div>
+</aside>
+
+<div class="login-mask" id="loginMask">
+  <div class="login-box">
+    <h2>需要访问 Token</h2>
+    <p>服务端开启了 <span class="mono">QQBOT_HTTP_TOKEN</span> 校验，请输入后继续。Token 只保存在此浏览器。</p>
+    <input id="loginToken" type="password" placeholder="输入 X-Local-Token" autocomplete="off">
+    <div class="btn-row" style="margin-top:16px;justify-content:flex-end">
+      <button class="btn primary" id="loginOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var KEY = 'qqbot-http-token';
+  var THEME_KEY = 'qqbot-theme';
+  var token = localStorage.getItem(KEY) || '';
+  var currentTab = 'overview';
+  var logTimer = null;
+  var overviewTimer = null;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+
+  var urlToken = new URLSearchParams(location.search).get('token');
+  if (urlToken) { token = urlToken; localStorage.setItem(KEY, token); }
+
+  function showAlert(message, kind) {
+    var el = $('alert');
+    el.textContent = message;
+    el.className = 'alert show ' + (kind || 'ok');
+    clearTimeout(showAlert.timer);
+    showAlert.timer = setTimeout(function () { el.className = 'alert'; }, 4000);
+  }
+
+  function showLogin() {
+    $('loginMask').classList.add('show');
+    $('loginToken').focus();
+  }
+  function hideLogin() { $('loginMask').classList.remove('show'); }
+
+  async function api(urlPath, options) {
+    options = options || {};
+    var headers = { 'Content-Type': 'application/json' };
+    if (token) headers['X-Local-Token'] = token;
+    if (options.headers) Object.assign(headers, options.headers);
+    var res;
+    try {
+      res = await fetch(urlPath, Object.assign({}, options, { headers: headers }));
+    } catch (error) {
+      throw new Error('无法连接本地服务：' + error.message);
+    }
+    if (res.status === 401) { showLogin(); throw new Error('需要访问 Token'); }
+    var data;
+    try { data = await res.json(); } catch (error) { throw new Error('返回内容不是合法 JSON'); }
+    if (!res.ok || data.ok === false) throw new Error(data.error || ('HTTP ' + res.status));
+    return data;
+  }
+
+  var TITLES = {
+    overview: ['概览', '机器人运行状态一览'],
+    send: ['发消息', '以机器人身份向群聊或私聊发送消息'],
+    commands: ['命令列表', '当前已注册的全部命令'],
+    data: ['数据管理', '签到积分与倒计时，保存在 MySQL'],
+    mcbind: ['MC 绑定', 'QQ 与 Java / 基岩角色的绑定关系与名额'],
+    messages: ['消息记录', '全部消息永久入库，支持关键词与时间范围检索'],
+    ai: ['AI 对话', '每次调用大模型的问题、回复、耗时与失败原因都留档'],
+    events: ['事件记录', '成员进出、入群申请、按钮交互与审核事件，可按类型/关键词/时间检索'],
+    members: ['群友档案', '发言 / 签到 / 命令 / MC 绑定 / 备注，一站式查看每位群友'],
+    gacha: ['抽卡图鉴', '20 张卡面收集进度、抽卡流水与实际出货率'],
+    usage: ['命令统计', '每条命令的调用记录'],
+    logs: ['运行日志', 'MySQL + 按天文件双存档，可按级别、关键词、时间检索'],
+    settings: ['设置', '闲聊 / 小游戏参数（可改，即时生效）、运行配置与本地访问控制']
+  };
+
+  function switchTab(name) {
+    currentTab = name;
+    document.querySelectorAll('.nav-item').forEach(function (btn) {
+      btn.classList.toggle('active', btn.dataset.tab === name);
+    });
+    document.querySelectorAll('.tab').forEach(function (tab) {
+      tab.classList.toggle('active', tab.id === 'tab-' + name);
+    });
+    $('pageTitle').textContent = TITLES[name][0];
+    $('pageSub').textContent = TITLES[name][1];
+    if (name === 'commands') { loadCommands(); loadCmdTargets(); }
+    if (name === 'send') loadSendTargets();
+    if (name === 'data') loadData();
+    if (name === 'mcbind') loadMcBind();
+    if (name === 'messages') loadMessages(0);
+    if (name === 'ai') loadAiLogs(0);
+    if (name === 'events') { loadEventTypes(); loadEvents(0); }
+    if (name === 'members') loadMembers();
+    if (name === 'gacha') loadGacha();
+    if (name === 'usage') loadUsage();
+    if (name === 'logs') { loadLogs(0); startLogTimer(); } else { stopLogTimer(); }
+    if (name === 'settings') { loadOverview(); loadSettings(); }
+  }
+
+  function fmtDuration(ms) {
+    if (!Number.isFinite(ms) || ms < 0) return '—';
+    var s = Math.floor(ms / 1000);
+    var d = Math.floor(s / 86400); s -= d * 86400;
+    var h = Math.floor(s / 3600); s -= h * 3600;
+    var m = Math.floor(s / 60); s -= m * 60;
+    if (d) return d + '天 ' + h + '小时';
+    if (h) return h + '小时 ' + m + '分';
+    if (m) return m + '分 ' + s + '秒';
+    return s + '秒';
+  }
+
+  async function loadOverview() {
+    try {
+      var data = await api('/api/overview');
+      $('statConn').textContent = data.connected ? '在线' : '离线';
+      $('statConn').style.color = data.connected ? 'var(--accent)' : 'var(--red)';
+      $('statUptime').textContent = fmtDuration(data.uptimeMs);
+      $('statEvents').textContent = String(data.eventCount);
+      $('statCommands').textContent = String(data.commandCount);
+      $('statCheckins').textContent = String(data.checkinCount);
+      $('statCountdowns').textContent = String(data.countdownCount);
+      $('statMessages').textContent = String(data.messageCount ?? 0);
+      $('statMembers').textContent = String(data.memberCount ?? 0);
+      $('statLogs').textContent = String(data.logCount ?? 0);
+      $('statMcBindings').textContent = String(data.mcBindingCount ?? 0);
+      $('statusDot').className = 'dot ' + (data.connected ? 'on' : 'off');
+      $('statusText').textContent = data.connected ? '网关在线' : '网关离线';
+      $('dataFileHint').textContent = data.config.dataFile;
+
+      var c = data.config;
+      var items = [
+        ['AppID', c.appId], ['接口域名', c.apiBase],
+        ['HTTP 监听', c.httpHost + ':' + c.httpPort], ['访问校验', c.authEnabled ? '已开启' : '未开启'],
+        ['事件订阅', c.intentNames.join(', ')], ['分片', String(c.shard || '默认')],
+        ['命令前缀', c.commandPrefix], ['日志级别', c.logLevel],
+        ['数据文件', c.dataFile],
+        ['数据库', c.db && c.db.enabled ? c.db.host + ':' + c.db.port + '/' + c.db.database : '未启用'],
+        ['表前缀', c.db ? c.db.tablePrefix : '—'],
+        ['MC 默认名额', c.mc ? ('Java ' + c.mc.defaultJava + ' / 基岩 ' + c.mc.defaultBedrock) : '—'],
+        ['群白名单', c.allowedGroups.length ? c.allowedGroups.join(', ') : '（空，不限制）'],
+        ['管理员', c.adminUsers.length ? c.adminUsers.length + ' 人（见 .env 配置）' : '（空）'],
+        ['入群欢迎', c.welcomeEnabled ? '开启' : '关闭'], ['运行模式', c.dryRun ? 'dry-run' : '正常']
+      ];
+      $('configList').innerHTML = items.map(function (item) {
+        return '<div class="config-item"><span>' + esc(item[0]) + '</span><span class="mono">' + esc(item[1]) + '</span></div>';
+      }).join('');
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  // ---- 可调参数（闲聊 / 大模型 / 小游戏）：改完即时生效，值存 bot_settings ----
+  var aiKeyClear = false;
+  var aiKeyHintText = '';
+
+  function fmtSettingTime(text) {
+    if (!text) return '';
+    return String(text).replace('T', ' ').replace(/\.\d+/, '').replace('Z', '').trim();
+  }
+
+  function fillSettings(data) {
+    var s = data.settings, state = $('settingsState');
+    $('setChatEnabled').value = s.chat.enabled ? '1' : '0';
+    $('setChatNickname').value = s.chat.nickname;
+    $('setChatRate').value = String(Math.round(s.chat.rate * 1000) / 10);
+    $('setChatCooldown').value = String(Math.round(s.chat.cooldownMs / 1000));
+    $('setChatUserCooldown').value = String(Math.round(s.chat.userCooldownMs / 1000));
+    $('setChatUseAi').value = s.chat.useAi ? '1' : '0';
+    $('setChatPrompt').value = s.chat.systemPrompt;
+    $('setAiEnabled').value = s.ai.enabled ? '1' : '0';
+    $('setAiAuto').value = s.ai.autoReply ? '1' : '0';
+    $('setAiBase').value = s.ai.baseUrl;
+    $('setAiModel').value = s.ai.model;
+    $('setAiHistory').value = String(s.ai.maxHistory);
+    $('setAiTimeout').value = String(Math.round(s.ai.timeoutMs / 1000));
+    $('setAiPrompt').value = s.ai.systemPrompt;
+    aiKeyClear = false;
+    $('setAiKey').value = '';
+    $('setAiKey').disabled = false;
+    $('setAiKeyClear').textContent = '清除已保存的 Key';
+    aiKeyHintText = s.ai.apiKeySet
+      ? '已保存：' + s.ai.apiKeyHint + '（留空不修改；密钥不会回显）'
+      : '未配置：填一个才能用 AI';
+    $('setAiKeyHint').textContent = aiKeyHintText;
+    $('setGachaCost').value = String(s.games.gachaCost);
+    $('setGachaDaily').value = String(s.games.gachaDailyLimit);
+    $('setFishDaily').value = String(s.games.fishDailyLimit);
+    if (data.customized) {
+      state.textContent = '已自定义' + (data.updatedAt ? ' · ' + fmtSettingTime(data.updatedAt) + ' 修改' : '');
+      state.style.color = 'var(--accent)';
+    } else {
+      state.textContent = '当前为 .env 默认值';
+      state.style.color = '';
+    }
+    $('settingsHint').textContent = data.persisted === false
+      ? '数据库未启用：改动只在本次运行生效，重启会回到 .env 默认值。'
+      : '保存后立即生效，不用重启机器人；改过的值写进 MySQL（bot_settings），重启也不会丢。';
+  }
+
+  async function loadSettings() {
+    try { fillSettings(await api('/api/settings')); } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  function settingsPayload() {
+    var payload = {
+      chat: {
+        enabled: $('setChatEnabled').value === '1',
+        nickname: $('setChatNickname').value.trim(),
+        rate: Math.round(Number($('setChatRate').value) * 10) / 1000,
+        cooldownMs: Math.round(Number($('setChatCooldown').value) * 1000),
+        userCooldownMs: Math.round(Number($('setChatUserCooldown').value) * 1000),
+        useAi: $('setChatUseAi').value === '1',
+        systemPrompt: $('setChatPrompt').value.trim()
+      },
+      ai: {
+        enabled: $('setAiEnabled').value === '1',
+        autoReply: $('setAiAuto').value === '1',
+        baseUrl: $('setAiBase').value.trim(),
+        model: $('setAiModel').value.trim(),
+        maxHistory: Number($('setAiHistory').value),
+        timeoutMs: Math.round(Number($('setAiTimeout').value) * 1000),
+        systemPrompt: $('setAiPrompt').value.trim(),
+        clearApiKey: aiKeyClear
+      },
+      games: {
+        gachaCost: Number($('setGachaCost').value),
+        gachaDailyLimit: Number($('setGachaDaily').value),
+        fishDailyLimit: Number($('setFishDaily').value)
+      }
+    };
+    var key = $('setAiKey').value.trim();
+    if (key) payload.ai.apiKey = key;
+    return payload;
+  }
+
+  async function saveSettings() {
+    var res = await api('/api/settings', { method: 'POST', body: JSON.stringify(settingsPayload()) });
+    fillSettings({ settings: res.settings, customized: true, updatedAt: res.updatedAt, persisted: res.persisted });
+    return res;
+  }
+
+  $('settingsForm').onsubmit = async function (event) {
+    event.preventDefault();
+    try {
+      await saveSettings();
+      showAlert('参数已保存并生效');
+    } catch (error) { showAlert(error.message, 'err'); }
+  };
+
+  $('setAiKeyClear').onclick = function () {
+    aiKeyClear = !aiKeyClear;
+    $('setAiKey').value = '';
+    $('setAiKey').disabled = aiKeyClear;
+    $('setAiKeyClear').textContent = aiKeyClear ? '取消清除' : '清除已保存的 Key';
+    $('setAiKeyHint').textContent = aiKeyClear ? '保存后 API Key 会被清空，AI 需要重新配置' : aiKeyHintText;
+  };
+
+  $('aiTestBtn').onclick = async function () {
+    var btn = $('aiTestBtn');
+    btn.disabled = true;
+    btn.textContent = '测试中…';
+    try {
+      await saveSettings();
+      var test = await api('/api/settings/ai/test', { method: 'POST' });
+      showAlert('连接成功 · ' + test.model + ' 回复：' + test.reply);
+    } catch (error) {
+      showAlert(error.message, 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '测试连接';
+    }
+  };
+
+  $('settingsReloadBtn').onclick = loadSettings;
+
+  $('settingsResetBtn').onclick = async function () {
+    if (!confirm('恢复成 .env / 代码里的默认值？当前自定义的参数会被覆盖。')) return;
+    try {
+      var res = await api('/api/settings/reset', { method: 'POST' });
+      fillSettings({ settings: res.settings, customized: false, updatedAt: '', persisted: res.persisted });
+      showAlert('已恢复默认值');
+    } catch (error) { showAlert(error.message, 'err'); }
+  };
+
+  var cmdHistory = [];
+  var cmdHistoryIndex = 0;
+
+  function cmdSceneValue() {
+    var checked = document.querySelector('input[name="cmdScene"]:checked');
+    return checked ? checked.value : 'group';
+  }
+  async function loadCmdTargets() {
+    try {
+      var data = await api('/api/send/targets?scene=' + encodeURIComponent(cmdSceneValue()));
+      var targets = data.targets || [];
+      var pick = $('cmdTargetPick');
+      pick.innerHTML = targets.length
+        ? '<option value="">选择常用目标…</option>' + targets.map(function (item) {
+            return '<option value="' + esc(item.openid) + '">' +
+              esc(item.label || (String(item.openid).slice(0, 10) + '…')) + '</option>';
+          }).join('')
+        : '<option value="">还没有保存的目标</option>';
+      if (!$('cmdTarget').value.trim() && targets.length) $('cmdTarget').value = targets[0].openid;
+    } catch (error) {
+      $('cmdTargetPick').innerHTML = '<option value="">读取目标失败</option>';
+    }
+  }
+  function appendCmdOutput(text) {
+    var box = $('cmdOutput');
+    if (box.textContent === '等待执行命令…') box.textContent = '';
+    box.textContent += (box.textContent ? '\n\n' : '') + text;
+    box.scrollTop = box.scrollHeight;
+  }
+  async function runCommandConsole() {
+    var input = $('cmdInput').value.trim();
+    if (!input) { $('cmdInput').focus(); return; }
+    var scene = cmdSceneValue();
+    var target = $('cmdTarget').value.trim();
+    if (scene === 'group' && !target) { showAlert('群聊命令要先填群 OpenID', 'err'); return; }
+    var btn = $('cmdRunBtn');
+    btn.disabled = true;
+    appendCmdOutput('$ ' + input);
+    cmdHistory.push(input);
+    cmdHistoryIndex = cmdHistory.length;
+    try {
+      var res = await api('/api/command', {
+        method: 'POST',
+        body: JSON.stringify({ input: input, scene: scene, targetOpenid: target }),
+      });
+      appendCmdOutput((res.ok ? '✅ ' : '⚠️ ') + (res.output || res.error || '（无输出）'));
+      if (res.hint) appendCmdOutput(res.hint);
+    } catch (error) {
+      appendCmdOutput('❌ ' + error.message);
+    }
+    btn.disabled = false;
+    $('cmdInput').focus();
+  }
+
+  async function loadCommands() {
+    try {
+      var data = await api('/api/commands');
+      $('commandBody').innerHTML = data.commands.map(function (cmd) {
+        var aliases = cmd.aliases.length ? cmd.aliases.map(function (a) { return '<span class="tag">' + esc(a) + '</span>'; }).join(' ') : '<span class="tag">—</span>';
+        var perm = cmd.adminOnly ? '<span class="tag orange">管理员</span>' : '<span class="tag green">所有人</span>';
+        return '<tr><td class="mono"><b>/' + esc(cmd.name) + '</b></td><td>' + aliases + '</td><td>' + esc(cmd.description) + '</td><td>' + perm + '</td><td class="mono">' + cmd.cooldownMs + 'ms</td></tr>';
+      }).join('') || '<tr><td colspan="5">暂无命令</td></tr>';
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadData() {
+    try {
+      var data = await api('/api/data');
+      $('checkinBody').innerHTML = data.checkins.map(function (item, index) {
+        return '<tr><td>' + (index + 1) + '</td><td>' + esc(item.name) + '</td><td class="mono"><b>' + item.points + '</b></td><td class="mono">' + item.streak + '</td><td class="mono">' + item.total + '</td><td class="mono">' + esc(item.last) + '</td></tr>';
+      }).join('') || '<tr><td colspan="6">还没有人签到</td></tr>';
+
+      $('countdownBody').innerHTML = data.countdowns.map(function (item) {
+        var days = item.days;
+        var tag = days == null ? '<span class="tag red">无效日期</span>'
+          : days < 0 ? '<span class="tag red">已过期</span>'
+          : '<span class="tag green">' + days + ' 天</span>';
+        return '<tr><td class="mono">' + esc(item.id) + '</td><td>' + esc(item.name) + '</td><td class="mono">' + esc(item.target) + '</td><td>' + tag + '</td><td class="mono">' + esc(item.owner) + '</td><td><button class="btn sm danger" data-del-cd="' + esc(item.id) + '">删除</button></td></tr>';
+      }).join('') || '<tr><td colspan="6">还没有倒计时</td></tr>';
+
+      document.querySelectorAll('[data-del-cd]').forEach(function (btn) {
+        btn.onclick = function () {
+          var id = btn.dataset.delCd;
+          if (!confirm('确定删除倒计时 ' + id + ' 吗？')) return;
+          api('/api/data/countdown/delete', { method: 'POST', body: JSON.stringify({ id: id }) })
+            .then(function () { showAlert('已删除'); loadData(); })
+            .catch(function (error) { showAlert(error.message, 'err'); });
+        };
+      });
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadMcBind() {
+    try {
+      var q = $('mcFilter').value.trim().toLowerCase();
+      var data = await api('/api/mc/bindings');
+      var list = (data.bindings || []).filter(function (item) {
+        if (!q) return true;
+        return [item.memberName, item.playerName, item.boundBy].some(function (field) {
+          return String(field || '').toLowerCase().indexOf(q) >= 0;
+        });
+      });
+      $('mcBindingBody').innerHTML = list.map(function (item) {
+        var platform = item.platform === 'java'
+          ? '<span class="tag green">Java</span>'
+          : '<span class="tag orange">基岩</span>';
+        return '<tr><td class="mono">' + item.id + '</td><td>' + esc(item.memberName || '未命名群友') +
+          '</td><td>' + platform + '</td><td>' + esc(item.playerName) +
+          '</td><td class="mono">' + esc(item.uuid || '—') + '</td><td>' + esc(item.boundBy || '—') +
+          '</td><td class="mono">' + esc(item.boundAt) +
+          '</td><td><button class="btn sm danger" data-del-mc="' + item.id + '">解绑</button></td></tr>';
+      }).join('') || '<tr><td colspan="8">暂无绑定</td></tr>';
+
+      document.querySelectorAll('[data-del-mc]').forEach(function (btn) {
+        btn.onclick = function () {
+          if (!confirm('确定解绑 #' + btn.dataset.delMc + ' 吗？')) return;
+          api('/api/mc/binding/delete', { method: 'POST', body: JSON.stringify({ id: Number(btn.dataset.delMc) }) })
+            .then(function () { showAlert('已解绑'); loadMcBind(); })
+            .catch(function (error) { showAlert(error.message, 'err'); });
+        };
+      });
+
+      var quotas = await api('/api/mc/quota');
+      $('mcQuotaBody').innerHTML = quotas.quotas.map(function (item) {
+        return '<tr><td>' + esc(item.memberName || '未命名群友') + '</td><td class="mono">' + item.javaLimit +
+          '</td><td class="mono">' + item.bedrockLimit + '</td><td>' + esc(item.note || '—') + '</td></tr>';
+      }).join('') || '<tr><td colspan="4">暂无单独配置（使用全局默认）</td></tr>';
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  // ---- 消息 / 事件 / 日志检索 ----
+  var recordPage = { message: 0, event: 0, log: 0, ai: 0 };
+  var recordTotal = { message: 0, event: 0, log: 0, ai: 0 };
+
+  function recordQuery(prefix, page) {
+    var limit = Number($(prefix + 'PageSize').value) || 100;
+    var params = new URLSearchParams();
+    params.set('limit', String(limit));
+    params.set('offset', String(page * limit));
+    var keyword = $(prefix + 'Keyword').value.trim();
+    if (keyword) params.set('keyword', keyword);
+    var from = $(prefix + 'From').value;
+    if (from) params.set('from', from.replace('T', ' '));
+    var to = $(prefix + 'To').value;
+    if (to) params.set('to', to.replace('T', ' '));
+    return { params: params, limit: limit };
+  }
+
+  function resetRecord(prefix) {
+    $(prefix + 'Keyword').value = '';
+    $(prefix + 'From').value = '';
+    $(prefix + 'To').value = '';
+    var size = $(prefix + 'PageSize');
+    if (size) size.value = prefix === 'log' ? '200' : '100';
+    if (prefix === 'message') $('messageScene').value = '';
+    if (prefix === 'event') $('eventType').value = '';
+    if (prefix === 'log') $('logLevel').value = '';
+    if (prefix === 'ai') { $('aiUser').value = ''; $('aiSource').value = ''; $('aiOk').value = ''; }
+  }
+
+  function pagerText(name, page, limit, total) {
+    if (!total) return '共 0 条';
+    var from = page * limit + 1;
+    var to = Math.min(total, (page + 1) * limit);
+    return '共 ' + total + ' 条，当前 ' + from + '–' + to + '（第 ' + (page + 1) + ' / ' + Math.max(1, Math.ceil(total / limit)) + ' 页）';
+  }
+
+  function updatePager(name, page, limit, total) {
+    recordPage[name] = page;
+    recordTotal[name] = total;
+    $(name + 'Prev').disabled = page <= 0;
+    $(name + 'Next').disabled = (page + 1) * limit >= total;
+    $(name + 'Count').textContent = pagerText(name, page, limit, total);
+  }
+
+  async function loadMessages(page) {
+    try {
+      page = Math.max(0, page || 0);
+      var query = recordQuery('message', page);
+      var extra = $('messageScene').value;
+      if (extra) query.params.set('scene', extra);
+      var data = await api('/api/messages?' + query.params.toString());
+      $('messageBody').innerHTML = data.messages.map(function (m) {
+        return '<tr><td class="mono">' + esc(String(m.receivedAt).slice(0, 19)) + '</td><td>' + esc(m.scene) +
+          '</td><td class="mono">' + esc(m.eventType) + '</td><td>' + esc(m.authorName) +
+          '</td><td>' + esc(String(m.content).slice(0, 300)) + '</td></tr>';
+      }).join('') || '<tr><td colspan="5">没有符合条件的消息</td></tr>';
+      updatePager('message', page, query.limit, data.total || 0);
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  // ---- AI 对话记录：每次调用大模型都留档，点行看完整问答 ----
+  var aiCache = [];
+
+  function aiSourceLabel(source) {
+    if (source === 'chat') return { text: '闲聊', cls: 'green' };
+    if (source === 'ai') return { text: '/ai', cls: 'orange' };
+    if (source === 'auto') return { text: '自动回复', cls: '' };
+    return { text: source || '—', cls: '' };
+  }
+
+  function fmtLatency(ms) {
+    var value = Number(ms) || 0;
+    if (value <= 0) return '—';
+    return value < 1000 ? value + 'ms' : (value / 1000).toFixed(1) + 's';
+  }
+
+  async function loadAiLogs(page) {
+    try {
+      page = Math.max(0, page || 0);
+      var query = recordQuery('ai', page);
+      var user = $('aiUser').value.trim();
+      if (user) query.params.set('user', user);
+      var source = $('aiSource').value;
+      if (source) query.params.set('source', source);
+      var ok = $('aiOk').value;
+      if (ok) query.params.set('ok', ok);
+      var data = await api('/api/ai/logs?' + query.params.toString());
+      aiCache = data.logs || [];
+      $('aiBody').innerHTML = aiCache.map(function (row, index) {
+        var tag = aiSourceLabel(row.source);
+        var badge = row.ok
+          ? '<span class="tag ' + tag.cls + '">' + esc(tag.text) + '</span>'
+          : '<span class="tag red">失败</span>';
+        var who = row.userName || (String(row.userOpenid || '').slice(0, 8) + '…');
+        var answerText = row.ok ? row.answer : (row.error || '调用失败');
+        return '<tr data-ai="' + index + '" style="cursor:pointer">' +
+          '<td class="mono">' + esc(String(row.createdAt).slice(5, 19)) + '</td>' +
+          '<td>' + esc(who) + '</td>' +
+          '<td>' + badge + '</td>' +
+          '<td class="mono">' + esc(row.model || '—') + '</td>' +
+          '<td class="mono">' + esc(fmtLatency(row.latencyMs)) + '</td>' +
+          '<td>' + esc(String(row.question || '').slice(0, 60)) + '</td>' +
+          '<td>' + esc(String(answerText).slice(0, 90)) + '</td>' +
+          '</tr>';
+      }).join('') || '<tr><td colspan="7">还没有 AI 对话记录</td></tr>';
+      $('aiDetail').innerHTML = '<div class="hint">点击任意一行查看完整问答（失败的行会显示错误原因）</div>';
+      updatePager('ai', page, query.limit, data.total || 0);
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  function showAiDetail(index) {
+    var row = aiCache[index];
+    if (!row) return;
+    var tag = aiSourceLabel(row.source);
+    var who = row.userName || (String(row.userOpenid || '').slice(0, 8) + '…');
+    var head = '<div class="hint">' + esc(String(row.createdAt)) + ' · ' + esc(who) +
+      ' · ' + esc(tag.text) + ' · ' + esc(row.model || '—') +
+      ' · ' + esc(fmtLatency(row.latencyMs)) +
+      (row.scene ? ' · ' + esc(row.scene === 'group' ? '群聊' : '私聊') : '') + '</div>';
+    var question = '<div class="detail-item" style="margin-top:8px;white-space:pre-wrap">' +
+      '<b>问题</b><br>' + esc(row.question || '') + '</div>';
+    var answer = '<div class="detail-item" style="margin-top:6px;white-space:pre-wrap' +
+      (row.ok ? '' : ';color:var(--red)') + '">' +
+      '<b>' + (row.ok ? 'AI 回复' : '错误') + '</b><br>' + esc(row.ok ? row.answer : (row.error || '调用失败')) + '</div>';
+    $('aiDetail').innerHTML = head + question + answer;
+  }
+
+  async function loadEvents(page) {
+    try {
+      page = Math.max(0, page || 0);
+      var query = recordQuery('event', page);
+      var type = $('eventType').value;
+      if (type) query.params.set('type', type);
+      var data = await api('/api/events?' + query.params.toString());
+      $('eventBody').innerHTML = data.events.map(function (e) {
+        return '<tr><td class="mono">' + esc(String(e.receivedAt).slice(0, 19)) + '</td><td class="mono">' +
+          esc(e.eventType) + '</td><td>' + esc(e.scene || '—') + '</td><td>' + esc(e.summary) + '</td></tr>';
+      }).join('') || '<tr><td colspan="4">没有符合条件的事件</td></tr>';
+      updatePager('event', page, query.limit, data.total || 0);
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadEventTypes() {
+    try {
+      var data = await api('/api/events?limit=500');
+      var seen = {};
+      (data.events || []).forEach(function (e) { if (e.eventType) seen[e.eventType] = true; });
+      var select = $('eventType');
+      var current = select.value;
+      select.innerHTML = '<option value="">全部类型</option>' + Object.keys(seen).sort().map(function (type) {
+        return '<option value="' + esc(type) + '">' + esc(type) + '</option>';
+      }).join('');
+      select.value = seen[current] ? current : '';
+    } catch (error) { /* 类型下拉失败不影响主表 */ }
+  }
+
+  // ---- 群友档案 ----
+  var memberCache = [];
+  var memberDrawerKey = '';
+
+  function parseTags(json) {
+    try {
+      var parsed = JSON.parse(json || '[]');
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch (error) { return []; }
+  }
+  function avatarClass(name) {
+    var code = String(name || '?').charCodeAt(0) || 0;
+    return ['', 'b', 'p', 'o'][code % 4];
+  }
+  function avatarHtml(name, big) {
+    var initial = Array.from(String(name || '?'))[0] || '?';
+    return '<div class="avatar ' + avatarClass(name) + (big ? ' big' : '') + '">' + esc(initial) + '</div>';
+  }
+  function memberLevel(exp) {
+    var level = Math.max(1, Math.floor(Math.sqrt(Math.max(0, exp) / 10)) + 1);
+    var names = ['潜水', '萌新', '常客', '活跃', '话痨', '元老', '传说'];
+    return { level: level, name: names[Math.min(names.length - 1, Math.floor(level / 2))] };
+  }
+  function shortTime(value) {
+    return String(value || '').slice(0, 19).replace('T', ' ');
+  }
+  function filteredMembers() {
+    var q = $('memberSearch').value.trim().toLowerCase();
+    var scene = $('memberScene').value;
+    var favOnly = $('memberFavOnly').checked;
+    var boundOnly = $('memberBoundOnly').checked;
+    return memberCache.filter(function (m) {
+      if (scene && m.scene !== scene) return false;
+      if (favOnly && !m.favorite) return false;
+      if (boundOnly && !m.bindingCount) return false;
+      if (!q) return true;
+      return [m.name, m.openid, m.note, parseTags(m.tagsJson).join(' ')]
+        .some(function (field) { return String(field).toLowerCase().indexOf(q) >= 0; });
+    });
+  }
+  function renderMemberStats() {
+    var total = memberCache.length;
+    var messages = 0, points = 0, bindings = 0, fav = 0;
+    memberCache.forEach(function (m) {
+      messages += Number(m.messageCount) || 0;
+      points += Number(m.points) || 0;
+      bindings += Number(m.bindingCount) || 0;
+      if (m.favorite) fav += 1;
+    });
+    $('mStatTotal').textContent = String(total);
+    $('mStatMessages').textContent = String(messages);
+    $('mStatPoints').textContent = String(points);
+    $('mStatBindings').textContent = String(bindings);
+    $('mStatFav').textContent = String(fav);
+  }
+  function renderMemberTable() {
+    var rows = filteredMembers();
+    var maxMessage = Math.max.apply(null, [1].concat(rows.map(function (m) { return Number(m.messageCount) || 0; })));
+    $('memberHint').textContent = '显示 ' + rows.length + ' / ' + memberCache.length + ' 位 · 点击任意一行查看完整档案';
+    $('memberBody').innerHTML = rows.map(function (m) {
+      var lv = memberLevel(Number(m.exp) || 0);
+      var tags = parseTags(m.tagsJson).slice(0, 3);
+      var pct = Math.round((Number(m.messageCount) || 0) / maxMessage * 100);
+      // 同一行按场景显示对应名字，另一个名字作为小标签，避免把群名片和 QQ 名字当成改名
+      var primary = (m.scene === 'c2c' ? (m.c2cName || m.name) : (m.groupName || m.name)) || m.name;
+      var alt = m.scene === 'c2c' ? m.groupName : m.c2cName;
+      return '<tr data-openid="' + esc(m.openid) + '" data-scene="' + esc(m.scene) + '">' +
+        '<td><div class="member-who">' + avatarHtml(primary) + '<div><b>' + esc(primary) + '</b>' +
+          '<div class="member-note">' + (m.note ? esc(m.note) : 'Lv.' + lv.level + ' ' + lv.name) +
+            (alt && alt !== primary ? ' <span class="tag" title="同一人的另一个名字">' + (m.scene === 'c2c' ? '群名片 ' : 'QQ名字 ') + esc(alt) + '</span>' : '') +
+            (m.nameChanges ? ' <span class="tag" title="点开看改名记录">改名 ×' + m.nameChanges + '</span>' : '') +
+          '</div></div></div></td>' +
+        '<td><span class="tag">' + esc(m.scene === 'c2c' ? '私聊' : '群聊') + '</span></td>' +
+        '<td class="mono">' + (m.messageCount || 0) + ' / ' + (m.points || 0) +
+          '<div class="mini-bar"><i style="width:' + pct + '%"></i></div></td>' +
+        '<td class="mono">' + (m.commandCount || 0) + '</td>' +
+        '<td>' + (m.bindingCount ? '<span class="tag green">×' + m.bindingCount + ' 角色</span>' : '<span class="tag">—</span>') + '</td>' +
+        '<td class="mono" style="font-size:11px">' + esc(shortTime(m.lastSeen).slice(5, 16)) + '</td>' +
+        '<td><button class="star' + (m.favorite ? ' on' : '') + '" data-star="' + esc(m.openid) + '" data-star-scene="' + esc(m.scene) + '" title="切换收藏">' + (m.favorite ? '★' : '☆') + '</button>' +
+          (tags.length ? '<div class="member-tags">' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
+        '</td></tr>';
+    }).join('') || '<tr><td colspan="7">没有符合条件的群友</td></tr>';
+    $('memberBody').querySelectorAll('tr[data-openid]').forEach(function (tr) {
+      tr.onclick = function (event) {
+        if (event.target.closest('[data-star]')) return;
+        openMemberDetail(tr.dataset.openid, tr.dataset.scene);
+      };
+    });
+    $('memberBody').querySelectorAll('[data-star]').forEach(function (btn) {
+      btn.onclick = function (event) {
+        event.stopPropagation();
+        toggleMemberStar(btn.dataset.star, btn.dataset.starScene);
+      };
+    });
+  }
+  function rarityBadge(rarity) {
+    var r = String(rarity || 'N');
+    return '<span class="rarity-badge rarity-' + esc(r) + '">' + esc(r) + '</span>';
+  }
+
+  var gachaMemberCache = [];
+
+  async function loadGachaMembers() {
+    if (gachaMemberCache.length) return;
+    try {
+      var data = await api('/api/members?limit=500&sort=messages');
+      var seen = {};
+      gachaMemberCache = (data.members || []).filter(function (m) {
+        var name = String(m.name || '').trim();
+        if (!name || seen[name]) return false;
+        seen[name] = true;
+        return true;
+      });
+      $('gachaMemberList').innerHTML = gachaMemberCache.map(function (m) {
+        return '<option value="' + esc(m.name) + '"></option>';
+      }).join('');
+    } catch (error) { /* 下拉数据失败不影响图鉴主流程 */ }
+  }
+
+  async function loadGacha() {
+    try {
+      var user = $('gachaMember').value.trim();
+      await loadGachaMembers();
+      var result = await Promise.all([
+        api('/api/gacha/stats'),
+        api('/api/gacha/cards' + (user ? '?user=' + encodeURIComponent(user) : '')),
+      ]);
+      var stats = result[0].stats || {};
+      var cards = result[1].cards || [];
+      var scope = user ? (result[1].stats || {}) : null;
+      var owned = {};
+      ((scope ? scope.byCard : stats.byCard) || []).forEach(function (item) { owned[item.cardId] = item.count; });
+      var total = Number((scope ? scope.total : stats.total) || 0);
+      var ssrCount = Number(((scope ? scope.byRarity : stats.byRarity) || {}).SSR || 0);
+      $('gStatTotal').textContent = stats.total || 0;
+      $('gStatUsers').textContent = stats.users || 0;
+      $('gStatSsr').textContent = Number((stats.byRarity || {}).SSR || 0);
+      $('gStatRate').textContent = stats.total ? (Number((stats.byRarity || {}).SSR || 0) / stats.total * 100).toFixed(1) + '%' : '—';
+      $('gStatOwned').textContent = Object.keys(owned).length + '/' + cards.length;
+      $('gachaMemberSummary').textContent = scope
+        ? '正在看「' + user + '」的图鉴 · 累计 ' + total + ' 抽 · SSR ' + ssrCount + ' 张 · 已收集 ' + Object.keys(owned).length + '/' + cards.length
+        : '正在看全站图鉴 · 卡池 ' + cards.length + ' 张';
+      $('gachaCards').innerHTML = cards.map(function (card) {
+        var count = Number(owned[card.id] || 0);
+        return '<div class="gacha-card' + (count ? '' : ' locked') + '">' +
+          (count ? '<span class="cnt">×' + count + '</span>' : '') +
+          '<img src="/cards/' + encodeURIComponent(card.id) + '.png" alt="' + esc(card.name) + '">' +
+          '<b>' + esc(card.name) + '</b>' + rarityBadge(card.rarity) + '</div>';
+      }).join('') || '<div class="hint">卡池为空</div>';
+      await loadGachaLogs();
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadGachaLogs() {
+    try {
+      var params = new URLSearchParams();
+      params.set('limit', $('gachaLimit').value);
+      var rarity = $('gachaRarity').value;
+      if (rarity) params.set('rarity', rarity);
+      var user = $('gachaUser').value.trim();
+      if (user) params.set('user', user);
+      var data = await api('/api/gacha/logs?' + params.toString());
+      $('gachaBody').innerHTML = (data.logs || []).map(function (log) {
+        return '<tr>' +
+          '<td><img class="gacha-thumb" src="/cards/' + encodeURIComponent(log.cardId) + '.png" alt=""></td>' +
+          '<td>' + esc(log.cardName) + '</td>' +
+          '<td>' + rarityBadge(log.rarity) + '</td>' +
+          '<td>' + esc(log.name || '未知群友') + '</td>' +
+          '<td>' + esc(log.scene) + '</td>' +
+          '<td class="mono">' + esc(log.createdAt) + '</td></tr>';
+      }).join('') || '<tr><td colspan="6">还没有抽卡记录，去群里发 /抽卡 试试</td></tr>';
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadMembers() {
+    try {
+      var data = await api('/api/members?limit=500&sort=' + encodeURIComponent($('memberSort').value));
+      memberCache = data.members;
+      renderMemberStats();
+      renderMemberTable();
+    } catch (error) { showAlert(error.message, 'err'); }
+    loadMutes();
+  }
+  function muteRemaining(expireAt) {
+    var ms = new Date(String(expireAt || '').replace(' ', 'T')).getTime();
+    if (!ms || ms <= Date.now()) return '';
+    var left = Math.round((ms - Date.now()) / 1000);
+    if (left < 60) return left + ' 秒';
+    var d = Math.floor(left / 86400), h = Math.floor(left % 86400 / 3600), mi = Math.floor(left % 3600 / 60);
+    var out = [];
+    if (d) out.push(d + ' 天');
+    if (h) out.push(h + ' 小时');
+    if (mi) out.push(mi + ' 分钟');
+    return out.join(' ') || '即将到期';
+  }
+  async function loadMutes() {
+    var box = $('muteList');
+    if (!box) return;
+    try {
+      var data = await api('/api/mutes?limit=100');
+      var rows = data.active || [];
+      if (!rows.length) {
+        box.innerHTML = '<div class="hint">当前没有被禁言的群友。</div>';
+        return;
+      }
+      box.innerHTML = '<div class="detail-list">' + rows.map(function (row) {
+        var name = row.memberName || (String(row.memberOpenid || '').slice(0, 8) + '…');
+        return '<div class="detail-item" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+          '<b>' + esc(name) + '</b><span class="tag orange">禁言中</span>' +
+          '<span>剩余 ' + esc(muteRemaining(row.expireAt)) + '（至 ' + esc(String(row.expireAt).slice(5, 16)) + '）</span>' +
+          (row.reason ? '<span class="hint">' + esc(row.reason) + '</span>' : '') +
+          '<button class="btn sm" data-unmute="' + esc(row.memberOpenid || '') + '" data-name="' + esc(name) + '" style="margin-left:auto">解禁</button>' +
+          '</div>';
+      }).join('') + '</div>';
+      box.querySelectorAll('[data-unmute]').forEach(function (btn) {
+        btn.onclick = async function () {
+          btn.disabled = true;
+          try {
+            await api('/api/mutes/unmute', {
+              method: 'POST',
+              body: JSON.stringify({ memberOpenid: btn.dataset.unmute, memberName: btn.dataset.name }),
+            });
+            showAlert('已解除 ' + (btn.dataset.name || '该群友') + ' 的禁言');
+          } catch (error) { showAlert(error.message, 'err'); }
+          loadMutes();
+        };
+      });
+    } catch (error) {
+      box.innerHTML = '<div class="hint">' + esc(error.message) + '</div>';
+    }
+  }
+  async function toggleMemberStar(openid, scene) {
+    var target = memberCache.find(function (m) { return m.openid === openid && m.scene === scene; });
+    try {
+      await api('/api/member/profile', {
+        method: 'POST',
+        body: JSON.stringify({ openid: openid, scene: scene, favorite: !(target && target.favorite) }),
+      });
+      await loadMembers();
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+  function openDrawer(openid, scene) {
+    memberDrawerKey = openid + '|' + scene;
+    $('memberDrawer').classList.add('show');
+    $('memberDrawerMask').classList.add('show');
+  }
+  function closeDrawer() {
+    memberDrawerKey = '';
+    $('memberDrawer').classList.remove('show');
+    $('memberDrawerMask').classList.remove('show');
+  }
+  async function openMemberDetail(openid, scene) {
+    openDrawer(openid, scene);
+    $('memberDrawerTitle').textContent = '群友档案';
+    $('memberDrawerSub').textContent = scene === 'c2c' ? '私聊' : '群聊';
+    $('memberDrawerAvatar').innerHTML = avatarHtml('?', true);
+    $('memberDrawerBody').innerHTML = '<div class="hint">加载中…</div>';
+    try {
+      var data = await api('/api/member/detail?openid=' + encodeURIComponent(openid) + '&scene=' + encodeURIComponent(scene || 'group'));
+      if (memberDrawerKey !== openid + '|' + scene) return;
+      renderMemberDetail(data.detail, data.mute, openid);
+    } catch (error) {
+      $('memberDrawerBody').innerHTML = '<div class="hint">' + esc(error.message) + '</div>';
+    }
+  }
+  function renderMemberDetail(d, mute, openid) {
+    var m = d.member || {
+      name: '未知群友', scene: d.profile.scene, messageCount: 0, points: 0,
+      streak: 0, commandCount: 0, bindingCount: 0, violationCount: 0,
+    };
+    var tags = parseTags(d.profile.tagsJson);
+    // 标题按当前场景取名字：群档案显示群名片，私聊档案显示 QQ 名字
+    var primary = (d.profile.scene === 'c2c' ? (m.c2cName || m.name) : (m.groupName || m.name)) || m.name;
+    $('memberDrawerTitle').textContent = primary || '未知群友';
+    $('memberDrawerSub').textContent = d.profile.scene === 'c2c' ? '私聊' : '群聊';
+    $('memberDrawerAvatar').innerHTML = avatarHtml(primary, true);
+
+    var out = [];
+    out.push('<div class="kv">' +
+      '<div><b>' + (m.messageCount || 0) + '</b><span>总发言</span></div>' +
+      '<div><b>' + (d.checkin ? d.checkin.points : 0) + '</b><span>签到积分</span></div>' +
+      '<div><b>' + (d.checkin ? d.checkin.streak : 0) + '</b><span>连续签到</span></div>' +
+      '<div><b>' + d.activeDays + '</b><span>活跃天数</span></div>' +
+      '<div><b>' + d.weekMessages + '</b><span>近 7 天发言</span></div>' +
+      '<div><b>' + (m.commandCount || 0) + '</b><span>命令调用</span></div>' +
+      '<div><b>' + (m.bindingCount || 0) + '</b><span>MC 角色</span></div>' +
+      '<div><b>' + (m.violationCount || 0) + '</b><span>违规记录</span></div>' +
+      '</div>');
+
+    out.push('<div class="block-title">名字</div>');
+    var groupName = m.groupName || (m.scene === 'group' ? m.name : '');
+    var c2cName = m.c2cName || (m.scene === 'c2c' ? m.name : '');
+    var nameLines = [];
+    if (groupName) nameLines.push('<div class="detail-item"><span class="tag">群名片</span> <b>' + esc(groupName) + '</b> <span class="hint">群里显示的名字</span></div>');
+    if (c2cName) nameLines.push('<div class="detail-item"><span class="tag orange">QQ 名字</span> <b>' + esc(c2cName) + '</b> <span class="hint">私聊显示的名字</span></div>');
+    out.push(nameLines.length
+      ? '<div class="detail-list">' + nameLines.join('') + '</div>'
+      : '<div class="hint">还没拿到名字</div>');
+
+    out.push('<div class="block-title">等级 · Lv.' + d.level + ' ' + esc(d.levelName) + '　经验 ' + d.exp + '</div>');
+    var expPct = d.expNext > d.expCurrent ? Math.max(0, Math.min(100, Math.round((d.exp - d.expCurrent) / (d.expNext - d.expCurrent) * 100))) : 100;
+    out.push('<div class="exp-track"><i style="width:' + expPct + '%"></i></div>' +
+      '<div class="hint">距下一级还差 ' + Math.max(0, d.expNext - d.exp) + ' 经验 · 发言 +1 / 签到积分 +2 / 命令 +3 / 钓鱼积分按 20% 计</div>');
+
+    out.push('<div class="block-title">禁言</div>');
+    if (mute) {
+      out.push('<div class="detail-list"><div class="detail-item">' +
+        '<span class="tag orange">禁言中</span> 剩余 <b>' + esc(muteRemaining(mute.expireAt)) + '</b>' +
+        '（至 ' + esc(String(mute.expireAt || '').slice(5, 16)) + '）' +
+        (mute.reason ? ' · ' + esc(mute.reason) : '') +
+        (mute.operatorName ? ' <span class="hint">by ' + esc(mute.operatorName) + '</span>' : '') +
+        '</div></div>');
+      out.push('<div class="btn-row"><button class="btn primary sm" id="memberUnmuteBtn">解除禁言</button>' +
+        '<span class="hint">机器人需是群管理员</span></div>');
+    } else {
+      out.push('<div class="field"><label for="memberMuteDuration">禁言时长</label>' +
+        '<input id="memberMuteDuration" value="10m" placeholder="10m / 2h / 1d / 30d，留空默认 10 分钟">' +
+        '<div class="hint">最短 1s，最长 30 天（QQ 官方上限）：30s / 10m / 2h / 1d / 7d / 30d，也认 10分钟、2小时、7天</div></div>' +
+        '<div class="field"><label for="memberMuteReason">原因（可选，最多 50 字）</label>' +
+        '<input id="memberMuteReason" maxlength="50" placeholder="例如：刷屏 / 广告"></div>' +
+        '<div class="btn-row"><button class="btn danger sm" id="memberMuteBtn">禁言</button>' +
+        '<span class="hint">机器人需是群管理员；群主/管理员也能提交，能否成功取决于 QQ 群权限</span></div>');
+    }
+
+    out.push('<div class="block-title">最近 14 天活跃</div>');
+    var maxCount = Math.max.apply(null, [1].concat(d.activity.map(function (a) { return a.count; })));
+    out.push('<div class="bars">' + d.activity.map(function (a) {
+      var height = Math.max(3, Math.round(a.count / maxCount * 90));
+      return '<div style="height:' + height + 'px" data-tip="' + esc(a.date) + ' · ' + a.count + ' 条"></div>';
+    }).join('') + '</div>' +
+      '<div class="bars-label"><span>' + esc(d.activity.length ? d.activity[0].date : '—') + '</span><span>近 30 天 ' + d.monthMessages + ' 条</span><span>' + esc(d.activity.length ? d.activity[d.activity.length - 1].date : '—') + '</span></div>');
+
+    out.push('<div class="block-title">备注与标签</div>');
+    out.push('<div class="field"><label for="memberNoteInput">备注</label><textarea id="memberNoteInput" style="min-height:62px" placeholder="例如：服主 / 建筑党 / 基岩主力">' + esc(d.profile.note) + '</textarea></div>' +
+      '<div class="field"><label for="memberTagsInput">标签（逗号分隔，最多 12 个）</label><input id="memberTagsInput" value="' + esc(tags.join(', ')) + '" placeholder="服主, 建筑党, 管理员"></div>' +
+      '<div class="btn-row"><label style="margin:0;display:flex;align-items:center;gap:5px"><input type="checkbox" id="memberFavInput" style="width:auto"' + (d.profile.favorite ? ' checked' : '') + '>收藏</label>' +
+      '<button class="btn primary sm" id="memberSaveProfileBtn">保存备注</button></div>');
+
+    var history = d.nameHistory || [];
+    out.push('<div class="block-title">名称变更' + (history.length ? ' · 共 ' + history.length + ' 次' : '') + '</div>');
+    out.push(history.length
+      ? '<div class="detail-list">' + history.map(function (h) {
+          var kind = h.scene === 'c2c' ? 'QQ 名字' : '群名片';
+          return '<div class="detail-item"><span class="time">' + esc(shortTime(h.changedAt).slice(5, 16)) + '</span>' +
+            '<span class="tag' + (h.scene === 'c2c' ? ' orange' : '') + '">' + esc(kind) + '</span>' +
+            esc(h.oldName || '（空）') + ' <span class="hint">→</span> <b>' + esc(h.newName) + '</b></div>';
+        }).join('') + '</div>'
+      : '<div class="hint">还没有改过名（群名片和 QQ 名字分开记，同一种名字真的变了才记一次）</div>');
+
+    if (d.checkin) {
+      out.push('<div class="block-title">签到 · 全站第 ' + d.checkinRank + ' 名</div>');
+      out.push('<div class="detail-list"><div class="detail-item">最近签到 <b>' + esc(d.checkin.last || '—') + '</b> · 累计 <b>' + d.checkin.total + '</b> 次 · 积分 <b>' + d.checkin.points + '</b></div></div>');
+    }
+
+    out.push('<div class="block-title">MC 角色绑定</div>');
+    out.push(d.bindings.length
+      ? '<div class="detail-list">' + d.bindings.map(function (b) {
+          return '<div class="detail-item"><span class="tag ' + (b.platform === 'java' ? 'green' : 'orange') + '">' + esc(b.platform) + '</span> <b>' + esc(b.playerName) + '</b> <span class="time">' + esc(b.uuid) + '</span></div>';
+        }).join('') + '</div>'
+      : '<div class="hint">还没有绑定 MC 角色</div>');
+
+    out.push('<div class="block-title">常用命令</div>');
+    out.push(d.commands.length
+      ? '<div class="detail-list">' + d.commands.map(function (c) {
+          return '<div class="detail-item"><b>/' + esc(c.command) + '</b> ×' + c.count + '<span class="time">' + esc(shortTime(c.lastUsed).slice(5, 16)) + '</span></div>';
+        }).join('') + '</div>'
+      : '<div class="hint">还没有命令调用记录</div>');
+
+    out.push('<div class="block-title">最近发言</div>');
+    out.push(d.recentMessages.length
+      ? '<div class="detail-list">' + d.recentMessages.map(function (msg) {
+          return '<div class="detail-item"><span class="time">' + esc(shortTime(msg.receivedAt).slice(5, 16)) + '</span>' + esc(String(msg.content || '').slice(0, 160)) + '</div>';
+        }).join('') + '</div>'
+      : '<div class="hint">没有入库发言</div>');
+
+    if (d.violations.length) {
+      out.push('<div class="block-title">违规记录</div>');
+      out.push('<div class="detail-list">' + d.violations.map(function (v) {
+        return '<div class="detail-item"><span class="time">' + esc(shortTime(v.createdAt).slice(5, 16)) + '</span><span class="tag red">' + esc(v.action) + '</span> ' + esc(v.reason) + '</div>';
+      }).join('') + '</div>');
+    }
+    if (d.events.length) {
+      out.push('<div class="block-title">相关事件</div>');
+      out.push('<div class="detail-list">' + d.events.map(function (e) {
+        return '<div class="detail-item"><span class="time">' + esc(shortTime(e.receivedAt).slice(5, 16)) + '</span><span class="tag">' + esc(e.eventType) + '</span> ' + esc(e.summary) + '</div>';
+      }).join('') + '</div>');
+    }
+    if (Object.keys(d.gameStats).length) {
+      out.push('<details style="margin-top:18px"><summary class="block-title" style="cursor:pointer">游戏战绩原始数据</summary><pre style="white-space:pre-wrap;word-break:break-all;font-size:11px">' + esc(JSON.stringify(d.gameStats, null, 2)) + '</pre></details>');
+    }
+
+    $('memberDrawerBody').innerHTML = out.join('');
+    $('memberSaveProfileBtn').onclick = function () {
+      var openid = d.profile.openid;
+      var scene = d.profile.scene;
+      api('/api/member/profile', {
+        method: 'POST',
+        body: JSON.stringify({
+          openid: openid, scene: scene,
+          note: $('memberNoteInput').value,
+          tags: $('memberTagsInput').value.split(/[,，\s]+/).filter(Boolean),
+          favorite: $('memberFavInput').checked,
+        }),
+      }).then(function () {
+        showAlert('备注已保存');
+        loadMembers();
+      }).catch(function (error) { showAlert(error.message, 'err'); });
+    };
+
+    var muteBtn = $('memberMuteBtn');
+    if (muteBtn) {
+      muteBtn.onclick = async function () {
+        var target = openid || d.profile.openid;
+        var duration = $('memberMuteDuration').value.trim();
+        var reason = $('memberMuteReason').value.trim();
+        muteBtn.disabled = true;
+        try {
+          await api('/api/mutes/mute', {
+            method: 'POST',
+            body: JSON.stringify({ memberOpenid: target, memberName: primary, duration: duration, reason: reason }),
+          });
+          showAlert('已禁言 ' + (primary || '该群友'));
+          loadMutes();
+          openMemberDetail(target, d.profile.scene);
+        } catch (error) { showAlert(error.message, 'err'); muteBtn.disabled = false; }
+      };
+    }
+    var unmuteBtn = $('memberUnmuteBtn');
+    if (unmuteBtn) {
+      unmuteBtn.onclick = async function () {
+        var target = openid || d.profile.openid;
+        unmuteBtn.disabled = true;
+        try {
+          await api('/api/mutes/unmute', {
+            method: 'POST',
+            body: JSON.stringify({ memberOpenid: target, memberName: m.name }),
+          });
+          showAlert('已解除 ' + (m.name || '该群友') + ' 的禁言');
+          loadMutes();
+          openMemberDetail(target, d.profile.scene);
+        } catch (error) { showAlert(error.message, 'err'); unmuteBtn.disabled = false; }
+      };
+    }
+  }
+  function exportMembersCsv() {
+    var headers = {};
+    if (token) headers['X-Local-Token'] = token;
+    fetch('/api/member/export.csv', { headers: headers }).then(function (res) {
+      if (res.status === 401) { showLogin(); throw new Error('需要访问 Token'); }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.blob();
+    }).then(function (blob) {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = '群友档案.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }).catch(function (error) { showAlert(error.message, 'err'); });
+  }
+
+  async function loadUsage() {
+    try {
+      var data = await api('/api/usage?limit=200');
+      $('usageBody').innerHTML = data.usage.map(function (item, index) {
+        return '<tr><td>' + (index + 1) + '</td><td class="mono"><b>/' + esc(item.command) +
+          '</b></td><td>' + esc(item.memberName || '未知群友') + '</td><td>' + esc(item.scene) +
+          '</td><td class="mono">' + esc(String(item.usedAt).slice(11, 23)) + '</td></tr>';
+      }).join('') || '<tr><td colspan="5">暂无命令调用记录</td></tr>';
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadLogs(page) {
+    try {
+      page = Math.max(0, page || 0);
+      var query = recordQuery('log', page);
+      if ($('logLevel').value) query.params.set('level', $('logLevel').value);
+      var data = await api('/api/logs?' + query.params.toString());
+      $('logBox').innerHTML = data.entries.map(function (e) {
+        var fields = e.fields && Object.keys(e.fields).length ? ' ' + esc(JSON.stringify(e.fields)) : '';
+        return '<div class="log-line"><span class="log-time">' + esc(String(e.time).slice(11, 23)) + '</span>' +
+          '<span class="log-level ' + esc(e.level) + '">' + esc(e.level.toUpperCase()) + '</span>' +
+          '<span class="log-msg">' + esc(e.message) + fields + (e.scope ? ' <span class="log-scope">[' + esc(e.scope) + ']</span>' : '') + '</span></div>';
+      }).join('') || '<div class="log-line">没有符合条件的日志</div>';
+      updatePager('log', page, query.limit, data.total || 0);
+      if (page === 0) $('logBox').scrollTop = $('logBox').scrollHeight;
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  function startLogTimer() {
+    stopLogTimer();
+    if (!$('logAuto').checked) return;
+    logTimer = setInterval(function () {
+      if (recordPage.log === 0) loadLogs(0);
+    }, 3000);
+  }
+  function stopLogTimer() { if (logTimer) { clearInterval(logTimer); logTimer = null; } }
+
+  // 事件绑定
+  document.querySelectorAll('.nav-item').forEach(function (btn) {
+    btn.onclick = function () { switchTab(btn.dataset.tab); };
+  });
+  document.querySelectorAll('[data-go]').forEach(function (btn) {
+    btn.onclick = function () { switchTab(btn.dataset.go); };
+  });
+
+  $('refreshBtn').onclick = function () { loadOverview(); showAlert('已刷新'); };
+  $('reloadDataBtn').onclick = loadData;
+  $('reloadEventsBtn').onclick = function () { loadEvents(0); };
+  $('reloadMcBtn').onclick = loadMcBind;
+  $('mcFilter').onkeydown = function (event) { if (event.key === 'Enter') loadMcBind(); };
+  $('mcBindForm').onsubmit = function (event) {
+    event.preventDefault();
+    var body = {
+      qqOpenid: $('mcBindQq').value.trim(),
+      platform: $('mcBindPlatform').value,
+      playerName: $('mcBindName').value.trim(),
+      uuid: $('mcBindUuid').value.trim()
+    };
+    api('/api/mc/binding/add', { method: 'POST', body: JSON.stringify(body) })
+      .then(function (result) {
+        showAlert(result.message || '添加成功');
+        $('mcBindName').value = '';
+        $('mcBindUuid').value = '';
+        loadMcBind();
+      })
+      .catch(function (error) { showAlert(error.message, 'err'); });
+  };
+  $('mcQuotaForm').onsubmit = function (event) {
+    event.preventDefault();
+    var body = {
+      qqOpenid: $('mcQuotaQq').value.trim(),
+      javaLimit: Number($('mcQuotaJava').value),
+      bedrockLimit: Number($('mcQuotaBedrock').value),
+      note: $('mcQuotaNote').value.trim()
+    };
+    api('/api/mc/quota/set', { method: 'POST', body: JSON.stringify(body) })
+      .then(function () { showAlert('名额已保存'); loadMcBind(); })
+      .catch(function (error) { showAlert(error.message, 'err'); });
+  };
+  $('reloadMessagesBtn').onclick = function () { loadMessages(0); };
+  $('messageSearchBtn').onclick = function () { loadMessages(0); };
+  $('messageResetBtn').onclick = function () { resetRecord('message'); loadMessages(0); };
+  $('messagePrev').onclick = function () { loadMessages(recordPage.message - 1); };
+  $('messageNext').onclick = function () { loadMessages(recordPage.message + 1); };
+  $('messagePageSize').onchange = function () { loadMessages(0); };
+  $('messageScene').onchange = function () { loadMessages(0); };
+  $('messageKeyword').onkeydown = function (event) { if (event.key === 'Enter') loadMessages(0); };
+  $('eventSearchBtn').onclick = function () { loadEvents(0); };
+  $('eventResetBtn').onclick = function () { resetRecord('event'); loadEvents(0); };
+  $('eventPrev').onclick = function () { loadEvents(recordPage.event - 1); };
+  $('eventNext').onclick = function () { loadEvents(recordPage.event + 1); };
+  $('eventPageSize').onchange = function () { loadEvents(0); };
+  $('eventType').onchange = function () { loadEvents(0); };
+  $('eventKeyword').onkeydown = function (event) { if (event.key === 'Enter') loadEvents(0); };
+  $('reloadAiBtn').onclick = function () { loadAiLogs(recordPage.ai || 0); };
+  $('aiSearchBtn').onclick = function () { loadAiLogs(0); };
+  $('aiResetBtn').onclick = function () { resetRecord('ai'); loadAiLogs(0); };
+  $('aiPrev').onclick = function () { loadAiLogs(Math.max(0, (recordPage.ai || 0) - 1)); };
+  $('aiNext').onclick = function () { loadAiLogs((recordPage.ai || 0) + 1); };
+  $('aiKeyword').addEventListener('keydown', function (event) { if (event.key === 'Enter') loadAiLogs(0); });
+  $('aiUser').addEventListener('keydown', function (event) { if (event.key === 'Enter') loadAiLogs(0); });
+  $('aiBody').onclick = function (event) {
+    var tr = event.target.closest('tr[data-ai]');
+    if (tr) showAiDetail(Number(tr.dataset.ai));
+  };
+  $('clearAiBtn').onclick = async function () {
+    if (!confirm('确定清空全部 AI 对话记录吗？只删记录，不影响群友的对话记忆。')) return;
+    try {
+      var res = await api('/api/ai/logs/clear', { method: 'POST', body: '{}' });
+      showAlert('已清空 ' + (res.deleted || 0) + ' 条 AI 记录');
+      loadAiLogs(0);
+    } catch (error) { showAlert(error.message, 'err'); }
+  };
+  $('reloadMembersBtn').onclick = loadMembers;
+  $('reloadMutesBtn').onclick = loadMutes;
+  $('cmdRunBtn').onclick = runCommandConsole;
+  $('cmdClearBtn').onclick = function () { $('cmdOutput').textContent = '等待执行命令…'; };
+  $('cmdTargetPick').onchange = function () { if (this.value) $('cmdTarget').value = this.value; };
+  document.querySelectorAll('input[name="cmdScene"]').forEach(function (radio) {
+    radio.onchange = function () { $('cmdTarget').value = ''; loadCmdTargets(); };
+  });
+  $('cmdInput').addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      runCommandConsole();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (cmdHistoryIndex > 0) {
+        cmdHistoryIndex -= 1;
+        $('cmdInput').value = cmdHistory[cmdHistoryIndex] || '';
+      }
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (cmdHistoryIndex < cmdHistory.length - 1) {
+        cmdHistoryIndex += 1;
+        $('cmdInput').value = cmdHistory[cmdHistoryIndex] || '';
+      } else {
+        cmdHistoryIndex = cmdHistory.length;
+        $('cmdInput').value = '';
+      }
+    }
+  });
+  $('memberSearch').oninput = renderMemberTable;
+  $('memberScene').onchange = renderMemberTable;
+  $('memberSort').onchange = loadMembers;
+  $('memberFavOnly').onchange = renderMemberTable;
+  $('memberBoundOnly').onchange = renderMemberTable;
+  $('memberExportBtn').onclick = exportMembersCsv;
+  $('reloadGachaBtn').onclick = loadGacha;
+  $('gachaMember').onchange = function () { $('gachaUser').value = $('gachaMember').value; loadGacha(); };
+  $('gachaMember').onkeydown = function (event) {
+    if (event.key === 'Enter') { $('gachaUser').value = $('gachaMember').value; loadGacha(); }
+  };
+  $('gachaMemberAll').onclick = function () {
+    $('gachaMember').value = '';
+    $('gachaUser').value = '';
+    loadGacha();
+  };
+  $('gachaRarity').onchange = loadGachaLogs;
+  $('gachaLimit').onchange = loadGachaLogs;
+  $('gachaUser').oninput = loadGachaLogs;
+  $('memberDrawerClose').onclick = closeDrawer;
+  $('memberDrawerMask').onclick = closeDrawer;
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && $('memberDrawer').classList.contains('show')) closeDrawer();
+  });
+  $('reloadUsageBtn').onclick = loadUsage;
+  $('reloadLogsBtn').onclick = function () { loadLogs(0); };
+  $('logSearchBtn').onclick = function () { loadLogs(0); };
+  $('logResetBtn').onclick = function () { resetRecord('log'); loadLogs(0); };
+  $('logPrev').onclick = function () { loadLogs(recordPage.log - 1); };
+  $('logNext').onclick = function () { loadLogs(recordPage.log + 1); };
+  $('logLevel').onchange = function () { loadLogs(0); };
+  $('logPageSize').onchange = function () { loadLogs(0); };
+  $('logKeyword').onkeydown = function (event) { if (event.key === 'Enter') loadLogs(0); };
+  $('logAuto').onchange = startLogTimer;
+
+  $('clearLogsBtn').onclick = function () {
+    if (!confirm('确定清空数据库中的运行日志吗？日志文件存档不受影响。')) return;
+    api('/api/logs', { method: 'DELETE' }).then(function () { loadLogs(0); showAlert('日志已清空'); })
+      .catch(function (error) { showAlert(error.message, 'err'); });
+  };
+
+  $('resetDataBtn').onclick = function () {
+    if (!confirm('这会清空全部签到积分和倒计时，且无法恢复。继续吗？')) return;
+    var answer = prompt('请输入 RESET 确认：');
+    if (answer !== 'RESET') return;
+    api('/api/data/reset', { method: 'POST', body: JSON.stringify({ confirm: 'RESET' }) })
+      .then(function () { loadData(); loadOverview(); showAlert('数据已清空'); })
+      .catch(function (error) { showAlert(error.message, 'err'); });
+  };
+
+  // ---- 发消息：常用目标 ----
+  var sendTargets = [];
+  function currentSendScene() {
+    return document.querySelector('input[name="scene"]:checked').value;
+  }
+  function renderSendTargets() {
+    var box = $('targetList');
+    var active = $('sendOpenid').value.trim();
+    if (!sendTargets.length) {
+      box.innerHTML = '<span class="chip-empty">还没有保存的目标，填好 OpenID 后点「保存」就能一键切换</span>';
+      return;
+    }
+    box.innerHTML = sendTargets.map(function (item) {
+      var name = item.label || ('目标 #' + item.id);
+      return '<span class="chip' + (item.openid === active ? ' active' : '') + '" data-send-openid="' + esc(item.openid) +
+        '" title="' + esc(name) + '（已发 ' + item.useCount + ' 次）">' +
+        '<span class="chip-name">' + esc(name) + '</span>' +
+        '<span class="chip-count">×' + item.useCount + '</span>' +
+        '<button class="chip-x" type="button" data-del-target="' + item.id + '" title="删除">×</button>' +
+        '</span>';
+    }).join('');
+    box.querySelectorAll('[data-del-target]').forEach(function (btn) {
+      btn.onclick = function (event) {
+        event.stopPropagation();
+        if (!confirm('删除这个常用目标？')) return;
+        api('/api/send/target/delete', { method: 'POST', body: JSON.stringify({ id: Number(btn.dataset.delTarget) }) })
+          .then(function () { showAlert('已删除'); loadSendTargets(); })
+          .catch(function (error) { showAlert(error.message, 'err'); });
+      };
+    });
+    box.querySelectorAll('[data-send-openid]').forEach(function (chip) {
+      chip.onclick = function () {
+        $('sendOpenid').value = chip.dataset.sendOpenid;
+        $('sendLabel').value = '';
+        renderSendTargets();
+      };
+    });
+  }
+  async function loadSendTargets() {
+    try {
+      var data = await api('/api/send/targets?scene=' + encodeURIComponent(currentSendScene()));
+      sendTargets = data.targets;
+      if (!$('sendOpenid').value.trim() && sendTargets.length) {
+        $('sendOpenid').value = sendTargets[0].openid;
+      }
+      renderSendTargets();
+    } catch (error) {
+      $('targetList').innerHTML = '<span class="chip-empty">' + esc(error.message) + '</span>';
+    }
+  }
+
+  var pickedMedia = null;
+  var MAX_MEDIA_MB = 5;
+
+  function fileToBase64(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var result = String(reader.result || '');
+        var comma = result.indexOf(',');
+        resolve(comma >= 0 ? result.slice(comma + 1) : result);
+      };
+      reader.onerror = function () { reject(new Error('读取文件失败')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function resetPickedMedia() {
+    pickedMedia = null;
+    $('mediaFile').value = '';
+    $('mediaPickInfo').textContent = '';
+    $('clearMediaBtn').style.display = 'none';
+    updateSendFields();
+  }
+
+  $('pickMediaBtn').onclick = function () { $('mediaFile').click(); };
+  $('clearMediaBtn').onclick = resetPickedMedia;
+  $('mediaFile').onchange = function () {
+    var file = this.files && this.files[0];
+    pickedMedia = file || null;
+    if (!file) { $('mediaPickInfo').textContent = ''; $('clearMediaBtn').style.display = 'none'; updateSendFields(); return; }
+    var mb = file.size / 1024 / 1024;
+    $('mediaPickInfo').textContent = file.name + ' · ' + mb.toFixed(2) + 'MB' + (mb > MAX_MEDIA_MB ? '（超过 5MB，发不出去）' : '');
+    $('clearMediaBtn').style.display = '';
+    updateSendFields();
+  };
+
+  function updateSendFields() {
+    var msgType = document.querySelector('input[name="msgType"]:checked').value;
+    var isImage = msgType === '7';
+    $('sendImageField').style.display = isImage ? '' : 'none';
+    $('sendContentField').style.display = isImage ? 'none' : '';
+    $('sendContent').required = !isImage;
+    $('sendImage').required = isImage && !pickedMedia;
+  }
+  document.querySelectorAll('input[name="msgType"]').forEach(function (el) {
+    el.addEventListener('change', updateSendFields);
+  });
+  updateSendFields();
+
+  $('saveTargetBtn').onclick = function () {
+    var openid = $('sendOpenid').value.trim();
+    if (!openid) { showAlert('先填写 OpenID 再保存', 'err'); return; }
+    api('/api/send/target/add', {
+      method: 'POST',
+      body: JSON.stringify({ scene: currentSendScene(), openid: openid, label: $('sendLabel').value.trim() })
+    }).then(function (data) {
+      $('sendLabel').value = '';
+      showAlert('已保存：' + (data.target.label || ('目标 #' + data.target.id)));
+      return loadSendTargets();
+    }).catch(function (error) { showAlert(error.message, 'err'); });
+  };
+  document.querySelectorAll('input[name="scene"]').forEach(function (el) {
+    el.addEventListener('change', function () {
+      $('sendOpenid').value = '';
+      $('sendLabel').value = '';
+      loadSendTargets();
+    });
+  });
+
+  function isVideoFile(file) {
+    if (file.type && file.type.indexOf('video/') === 0) return true;
+    return /\.(mp4|mov|m4v|webm|mkv|avi|flv|wmv|mpe?g|3gp)$/i.test(file.name || '');
+  }
+
+  $('sendForm').onsubmit = async function (event) {
+    event.preventDefault();
+    var scene = document.querySelector('input[name="scene"]:checked').value;
+    var msgType = document.querySelector('input[name="msgType"]:checked').value;
+    var openid = $('sendOpenid').value.trim();
+    if (!openid) { showAlert('目标 OpenID 不能为空', 'err'); return; }
+    var payload = { scene: scene, openid: openid, msg_type: Number(msgType) };
+    if (msgType === '7') {
+      if (pickedMedia) {
+        if (pickedMedia.size > MAX_MEDIA_MB * 1024 * 1024) {
+          showAlert('文件 ' + (pickedMedia.size / 1024 / 1024).toFixed(2) + 'MB 超过 5MB 直传上限，请压缩或改用公网 URL', 'err');
+          return;
+        }
+        payload.media_type = isVideoFile(pickedMedia) ? 'video' : 'image';
+        try {
+          payload.media_base64 = await fileToBase64(pickedMedia);
+        } catch (error) {
+          showAlert(error.message, 'err');
+          return;
+        }
+      } else {
+        var source = $('sendImage').value.trim();
+        if (!source) { showAlert('媒体来源不能为空，或点「选择文件」', 'err'); return; }
+        payload.media_url = source;
+        if (/\.(mp4|mov|m4v|webm|mkv|avi|flv|wmv|mpe?g|3gp)(\?|#|$)/i.test(source)) payload.media_type = 'video';
+      }
+    } else {
+      var content = $('sendContent').value;
+      if (!content) { showAlert('内容不能为空', 'err'); return; }
+      payload.content = content;
+    }
+    $('sendResult').textContent = '发送中…';
+    api('/send', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }).then(function (data) {
+      $('sendResult').textContent = JSON.stringify(data.result, null, 2);
+      showAlert('消息已发送');
+      loadSendTargets();
+    }).catch(function (error) {
+      $('sendResult').textContent = '失败：' + error.message;
+      showAlert(error.message, 'err');
+    });
+  };
+
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem(THEME_KEY, theme);
+  }
+  applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
+  $('themeBtn').onclick = function () {
+    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  };
+
+  function openTokenDialog() {
+    var value = prompt('输入 X-Local-Token（留空表示清除）：', token);
+    if (value === null) return;
+    token = value.trim();
+    if (token) localStorage.setItem(KEY, token); else localStorage.removeItem(KEY);
+    showAlert('Token 已保存到当前浏览器');
+    loadOverview();
+  }
+  $('tokenBtn').onclick = openTokenDialog;
+  $('tokenBtn2').onclick = openTokenDialog;
+  $('clearTokenBtn').onclick = function () {
+    token = ''; localStorage.removeItem(KEY); showAlert('已清除浏览器 Token');
+  };
+  $('loginOk').onclick = function () {
+    var value = $('loginToken').value.trim();
+    if (!value) { showAlert('Token 不能为空', 'err'); return; }
+    token = value; localStorage.setItem(KEY, token); hideLogin(); loadOverview();
+  };
+  $('loginToken').onkeydown = function (event) { if (event.key === 'Enter') $('loginOk').click(); };
+
+  loadOverview();
+  overviewTimer = setInterval(function () { if (currentTab === 'overview') loadOverview(); }, 10000);
+})();
+</script>
+</body>
+</html>

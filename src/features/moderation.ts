@@ -1,0 +1,300 @@
+import type { Router } from '../router';
+import type { BotDatabase, ModSettingRow } from '../db';
+import type { Logger } from '../logger';
+import type { Plugin } from '../plugins';
+import type { MessageContext } from '../types';
+import type { QQBot } from '../bot';
+import { clampMuteSeconds, formatDateTime, MAX_MUTE_SECONDS, MIN_MUTE_SECONDS } from './mute';
+import { displayMember, resolveMemberTarget } from '../target';
+import { normalizeText } from '../text';
+
+const DEFAULT_SETTING: Omit<ModSettingRow, 'groupOpenid' | 'updatedAt'> = {
+  enabled: true, rateLimit: 20, repeatLimit: 5, action: 'warn', muteSeconds: 60, blacklistJson: '[]',
+};
+
+const settingsCache = new Map<string, { until: number; value: ModSettingRow }>();
+
+export function invalidateModCache(groupOpenid?: string): void {
+  if (groupOpenid) settingsCache.delete(groupOpenid);
+  else settingsCache.clear();
+}
+
+function defaultSetting(groupOpenid: string): ModSettingRow {
+  return { ...DEFAULT_SETTING, groupOpenid, updatedAt: '' };
+}
+
+async function loadSetting(db: BotDatabase, groupOpenid: string): Promise<ModSettingRow> {
+  const cached = settingsCache.get(groupOpenid);
+  if (cached && cached.until > Date.now()) return cached.value;
+  const value = await db.getModSetting(groupOpenid);
+  settingsCache.set(groupOpenid, { until: Date.now() + 15_000, value });
+  return value;
+}
+
+function parseBlacklist(json: string): string[] {
+  try {
+    const value = JSON.parse(json);
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && Boolean(item)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 防刷屏插件：频率 / 连续重复 / 黑名单。官方不允许撤回他人消息，动作只有 warn / silent / mute。 */
+export function createModerationPlugin(db: BotDatabase, logger: Logger): Plugin {
+  const rateBuckets = new Map<string, number[]>();
+  const repeats = new Map<string, { text: string; count: number; last: number }>();
+
+  return {
+    name: 'moderation',
+    async onMessage(ctx: MessageContext, bot) {
+      if (ctx.scene !== 'group' || ctx.isBot || !ctx.userOpenid) return false;
+      // 命令不算刷屏（含「@机器人 /签到」这种前面带 @ 的写法）
+      const prefix = bot.config.commandPrefix;
+      if (prefix && normalizeText(ctx.content).startsWith(prefix)) return false;
+      try {
+        const setting = await loadSetting(db, ctx.targetOpenid);
+        if (!setting.enabled) return false;
+
+        const now = Date.now();
+        const userKey = `${ctx.targetOpenid}:${ctx.userOpenid}`;
+        const times = (rateBuckets.get(userKey) ?? []).filter((time) => now - time < 60_000);
+        times.push(now);
+        rateBuckets.set(userKey, times);
+
+        const repeatKey = userKey;
+        const previous = repeats.get(repeatKey);
+        const repeat = previous && previous.text === ctx.content && now - previous.last < 30_000
+          ? { text: ctx.content, count: previous.count + 1, last: now }
+          : { text: ctx.content, count: 1, last: now };
+        repeats.set(repeatKey, repeat);
+
+        const reasons: string[] = [];
+        if (times.length > setting.rateLimit) reasons.push(`1 分钟发 ${times.length} 条`);
+        if (repeat.count > setting.repeatLimit) reasons.push(`连续重复 ${repeat.count} 次`);
+        const hit = parseBlacklist(setting.blacklistJson).find((word) => ctx.content.includes(word));
+        if (hit) reasons.push(`黑名单词「${hit}」`);
+        if (reasons.length === 0) return false;
+
+        const reason = reasons.join('；');
+        void db.insertViolation({
+          groupOpenid: ctx.targetOpenid, userOpenid: ctx.userOpenid, reason, action: setting.action,
+        }).catch(() => {});
+
+        if (setting.action === 'mute') {
+          const seconds = clampMuteSeconds(setting.muteSeconds);
+          const expireMs = now + seconds * 1000;
+          const expire = new Date(expireMs).toISOString();
+          await bot.api.setGroupMemberMute(ctx.targetOpenid, [{
+            op: 'add', member_openid: ctx.userOpenid, mute_expire_at: expire,
+          }]);
+          // 自动禁言也写审计，/禁言列表 和网页后台才看得到
+          await db.insertMute({
+            groupOpenid: ctx.targetOpenid,
+            memberOpenid: ctx.userOpenid,
+            memberName: ctx.authorName,
+            action: 'mute',
+            seconds,
+            reason: `防刷屏：${reason}`.slice(0, 100),
+            operatorOpenid: 'system',
+            operatorName: '防刷屏',
+            expireAt: formatDateTime(expireMs),
+          }).catch(() => {});
+          await bot.reply(ctx, `${ctx.authorName} 触发防刷屏（${reason}），禁言 ${setting.muteSeconds} 秒。`);
+          return true;
+        }
+        if (setting.action === 'warn') {
+          await bot.reply(ctx, `${ctx.authorName} 慢一点咕～（${reason}）`);
+          return false;
+        }
+        // silent：只记违规，不给提示也不阻断后续命令
+        logger.info('防刷屏静默拦截', { group: ctx.targetOpenid, user: ctx.userOpenid, reason });
+        return false;
+      } catch (error) {
+        logger.warn('防刷屏处理失败', { error: String(error) });
+        return false;
+      }
+    },
+  };
+}
+
+function requireGroup(ctx: MessageContext): string {
+  return ctx.scene === 'group' ? ctx.targetOpenid : '';
+}
+
+export function registerModerationCommands(router: Router, db: BotDatabase): void {
+  router.register({
+    name: '防刷',
+    aliases: ['antispam'],
+    description: '管理员：/防刷 开|关 [频率] [重复] [warn|silent|mute] [禁言秒]',
+    adminOnly: true,
+    handler: async ({ ctx, rawArgs }) => {
+      const groupOpenid = requireGroup(ctx);
+      if (!groupOpenid) return '这条命令只能在群里用';
+      const current = await db.getModSetting(groupOpenid);
+      const parts = rawArgs.trim().split(/\s+/).filter(Boolean);
+      const setting: ModSettingRow = { ...current };
+      if (parts.length > 0) {
+        if (parts[0] === '开') setting.enabled = true;
+        else if (parts[0] === '关') setting.enabled = false;
+        else if (!['开', '关'].includes(parts[0]!)) return '用法: /防刷 开|关 [频率] [重复] [warn|silent|mute] [禁言秒]';
+      }
+      if (parts[1] !== undefined) {
+        const value = Number(parts[1]);
+        if (!Number.isInteger(value) || value < 1 || value > 200) return '频率要在 1-200 之间';
+        setting.rateLimit = value;
+      }
+      if (parts[2] !== undefined) {
+        const value = Number(parts[2]);
+        if (!Number.isInteger(value) || value < 1 || value > 50) return '重复次数要在 1-50 之间';
+        setting.repeatLimit = value;
+      }
+      if (parts[3] !== undefined) {
+        if (!['warn', 'silent', 'mute'].includes(parts[3]!)) return '动作只能是 warn / silent / mute';
+        setting.action = parts[3] as ModSettingRow['action'];
+      }
+      if (parts[4] !== undefined) {
+        const value = Number(parts[4]);
+        if (!Number.isInteger(value) || value < MIN_MUTE_SECONDS || value > MAX_MUTE_SECONDS) {
+          return `禁言秒数要在 ${MIN_MUTE_SECONDS} ~ ${MAX_MUTE_SECONDS} 秒之间（最长 30 天，QQ 官方上限）`;
+        }
+        setting.muteSeconds = value;
+      }
+      await db.setModSetting(setting);
+      invalidateModCache(groupOpenid);
+      return `防刷已${setting.enabled ? '开启' : '关闭'}：${setting.rateLimit} 条/分钟，重复 ${setting.repeatLimit} 次，动作 ${setting.action}`;
+    },
+  });
+
+  router.register({
+    name: '黑名单',
+    description: '管理员：/黑名单 加|删|列表 [词]',
+    adminOnly: true,
+    handler: async ({ ctx, rawArgs }) => {
+      const groupOpenid = requireGroup(ctx);
+      if (!groupOpenid) return '这条命令只能在群里用';
+      const setting = await db.getModSetting(groupOpenid);
+      const [action, ...rest] = rawArgs.trim().split(/\s+/);
+      const word = rest.join(' ').trim();
+      const list = parseBlacklist(setting.blacklistJson);
+      if (action === '列表') return list.length ? `黑名单：${list.join('、')}` : '黑名单为空';
+      if (action !== '加' && action !== '删') return '用法: /黑名单 加|删|列表 [词]';
+      if (!word) return '词不能为空';
+      const next = action === '加' ? [...new Set([...list, word])] : list.filter((item) => item !== word);
+      await db.setModSetting({ ...setting, blacklistJson: JSON.stringify(next) });
+      invalidateModCache(groupOpenid);
+      return action === '加' ? `已加入黑名单：${word}` : `已移出黑名单：${word}`;
+    },
+  });
+
+  router.register({
+    name: '违规记录',
+    aliases: ['violations'],
+    description: '管理员：查看本群防刷屏违规记录',
+    adminOnly: true,
+    handler: async ({ ctx }) => {
+      const groupOpenid = requireGroup(ctx);
+      if (!groupOpenid) return '这条命令只能在群里用';
+      const rows = await db.getViolations(groupOpenid, 20);
+      if (rows.length === 0) return '本群还没有违规记录';
+      return rows.map((row) => `#${row.id} ${row.userOpenid.slice(0, 8)}… ${row.reason} → ${row.action}`).join('\n');
+    },
+  });
+
+  router.register({
+    name: '群信息',
+    description: '管理员：查看本群资料与机器人状态',
+    adminOnly: true,
+    handler: async ({ ctx, bot }) => {
+      const groupOpenid = requireGroup(ctx);
+      if (!groupOpenid) return '这条命令只能在群里用';
+      try {
+        const [info, state] = await Promise.all([
+          bot.api.getGroupInfo(groupOpenid),
+          bot.api.getGroupBotState(groupOpenid),
+        ]);
+        return `群信息: ${JSON.stringify(info).slice(0, 600)}\n机器人状态: ${JSON.stringify(state).slice(0, 400)}`;
+      } catch (error) {
+        return `查询失败: ${error instanceof Error ? error.message : String(error)}`;
+      }
+    },
+  });
+
+  router.register({
+    name: '入群申请',
+    aliases: ['申请列表'],
+    description: '管理员：拉取待审批的入群申请',
+    adminOnly: true,
+    handler: async ({ ctx, bot }) => {
+      const groupOpenid = requireGroup(ctx);
+      if (!groupOpenid) return '这条命令只能在群里用';
+      try {
+        const data = await bot.api.getGroupJoinRequests(groupOpenid, undefined, 20);
+        const list = (data as any).list ?? (data as any).requests ?? [];
+        if (!Array.isArray(list) || list.length === 0) return '没有待审批的申请';
+        return [
+          ...list.map((item: any, index: number) => {
+            const who = item.username || item.nickname || `第 ${index + 1} 位`;
+            const rid = item.join_request_id ? `（申请ID ${item.join_request_id}）` : '';
+            const at = item.apply_at ? ` · ${item.apply_at}` : '';
+            return `${index + 1}. ${who}${rid}${at}`;
+          }),
+          '审批：/审批 @他 approve  或  /审批 昵称 decline',
+        ].join('\n');
+      } catch (error) {
+        return `拉取失败: ${error instanceof Error ? error.message : String(error)}（机器人需是群管理员）`;
+      }
+    },
+  });
+
+  router.register({
+    name: '审批',
+    description: '管理员：/审批 @群友 approve|decline [申请ID]，也认昵称或 OpenID',
+    adminOnly: true,
+    handler: async ({ ctx, bot, args }) => {
+      const groupOpenid = requireGroup(ctx);
+      if (!groupOpenid) return '这条命令只能在群里用';
+      const [memberToken, op, joinRequestId] = args;
+      if (!memberToken || (op !== 'approve' && op !== 'decline')) {
+        return '用法: /审批 @群友 approve|decline [申请ID]（也支持昵称或 OpenID）';
+      }
+      const target = await resolveMemberTarget(ctx, db, memberToken, { action: '审批' });
+      if (target.error || !target.openid) {
+        return target.error ?? '要审批谁？用 @他，或直接写昵称';
+      }
+      const who = displayMember(target.name, target.openid);
+      try {
+        await bot.api.approveGroupJoinRequest(groupOpenid, target.openid, {
+          op, ...(joinRequestId ? { join_request_id: joinRequestId } : {}),
+        });
+        return `已${op === 'approve' ? '通过' : '拒绝'} ${who} 的申请`;
+      } catch (error) {
+        return `审批失败: ${error instanceof Error ? error.message : String(error)}`;
+      }
+    },
+  });
+
+  router.register({
+    name: '群成员',
+    description: '管理员：/群成员 [数量] 拉取群成员列表',
+    adminOnly: true,
+    handler: async ({ ctx, bot, args }) => {
+      const groupOpenid = requireGroup(ctx);
+      if (!groupOpenid) return '这条命令只能在群里用';
+      const limit = Math.min(100, Math.max(1, Number(args[0] ?? 20) || 20));
+      try {
+        const data = await bot.api.getGroupMembers(groupOpenid, undefined, limit);
+        const list = (data as any).list ?? (data as any).members ?? [];
+        if (!Array.isArray(list)) return `接口返回异常: ${JSON.stringify(data).slice(0, 200)}`;
+        const rows = list.slice(0, limit).map((item: any) =>
+          `${item.nickname || item.username || '（未设置昵称）'}`,
+        );
+        if (rows.length === 0) return '没有成员数据';
+        return ['群成员（要用到成员的命令可以直接 @他 或写昵称）：',
+          ...rows.map((name, index) => `${index + 1}. ${name}`)].join('\n');
+      } catch (error) {
+        return `拉取失败: ${error instanceof Error ? error.message : String(error)}`;
+      }
+    },
+  });
+}

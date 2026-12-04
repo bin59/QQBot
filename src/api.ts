@@ -1,0 +1,215 @@
+import type { Config } from './config';
+import type { Logger } from './logger';
+import type { TokenManager } from './token';
+import type { GatewayInfo, OutgoingMessage, SendResult } from './types';
+
+export interface FileUploadResult {
+  file_uuid?: string;
+  file_info?: string;
+  ttl?: number;
+  id?: string;
+  raw_url?: string;
+  err_code?: number;
+  message?: string;
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly code?: number,
+    public readonly traceId?: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+/** 官方 OpenAPI v2 客户端。鉴权头格式：Authorization: QQBot <access_token> */
+export class QQApi {
+  private readonly logger: Logger;
+
+  constructor(
+    private readonly config: Config,
+    private readonly tokens: TokenManager,
+    logger: Logger,
+  ) {
+    this.logger = logger.child('api');
+  }
+
+  async getGateway(): Promise<GatewayInfo> {
+    return this.request<GatewayInfo>('GET', '/gateway');
+  }
+
+  async getGatewayBot(): Promise<GatewayInfo> {
+    return this.request<GatewayInfo>('GET', '/gateway/bot');
+  }
+
+  sendGroupMessage(groupOpenid: string, message: OutgoingMessage): Promise<SendResult> {
+    return this.request<SendResult>('POST', `/v2/groups/${encodeURIComponent(groupOpenid)}/messages`, message);
+  }
+
+  sendC2CMessage(userOpenid: string, message: OutgoingMessage): Promise<SendResult> {
+    return this.request<SendResult>('POST', `/v2/users/${encodeURIComponent(userOpenid)}/messages`, message);
+  }
+
+  recallGroupMessage(groupOpenid: string, messageId: string): Promise<SendResult> {
+    return this.request<SendResult>(
+      'DELETE',
+      `/v2/groups/${encodeURIComponent(groupOpenid)}/messages/${encodeURIComponent(messageId)}`,
+    );
+  }
+
+  recallC2CMessage(userOpenid: string, messageId: string): Promise<SendResult> {
+    return this.request<SendResult>(
+      'DELETE',
+      `/v2/users/${encodeURIComponent(userOpenid)}/messages/${encodeURIComponent(messageId)}`,
+    );
+  }
+
+  /** 通过公网 URL 上传图片/文件，返回 file_info，再用 msg_type=7 发送。 */
+  uploadGroupFileByUrl(
+    groupOpenid: string,
+    url: string,
+    fileType = 1,
+    srvSendMsg = false,
+  ): Promise<FileUploadResult> {
+    return this.request('POST', `/v2/groups/${encodeURIComponent(groupOpenid)}/files`, {
+      file_type: fileType,
+      url,
+      srv_send_msg: srvSendMsg,
+    });
+  }
+
+  uploadC2CFileByUrl(
+    userOpenid: string,
+    url: string,
+    fileType = 1,
+    srvSendMsg = false,
+  ): Promise<FileUploadResult> {
+    return this.request('POST', `/v2/users/${encodeURIComponent(userOpenid)}/files`, {
+      file_type: fileType,
+      url,
+      srv_send_msg: srvSendMsg,
+    });
+  }
+
+  /** 通过 base64 上传本地图片（≤5MB），无需公网图床。fileData 为纯 base64，不含 data: 前缀。 */
+  uploadGroupFileByData(
+    groupOpenid: string,
+    fileData: string,
+    fileName: string,
+    fileType = 1,
+    srvSendMsg = false,
+  ): Promise<FileUploadResult> {
+    return this.request('POST', `/v2/groups/${encodeURIComponent(groupOpenid)}/files`, {
+      file_type: fileType,
+      file_name: fileName,
+      file_data: fileData,
+      srv_send_msg: srvSendMsg,
+    });
+  }
+
+  uploadC2CFileByData(
+    userOpenid: string,
+    fileData: string,
+    fileName: string,
+    fileType = 1,
+    srvSendMsg = false,
+  ): Promise<FileUploadResult> {
+    return this.request('POST', `/v2/users/${encodeURIComponent(userOpenid)}/files`, {
+      file_type: fileType,
+      file_name: fileName,
+      file_data: fileData,
+      srv_send_msg: srvSendMsg,
+    });
+  }
+
+  // ---------- 官方群管理接口（机器人需为群管理员） ----------
+
+  getGroupInfo(groupOpenid: string): Promise<Record<string, any>> {
+    return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/info`);
+  }
+
+  getGroupBotState(groupOpenid: string): Promise<Record<string, any>> {
+    return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/bot_state`);
+  }
+
+  getGroupMuteSetting(groupOpenid: string): Promise<Record<string, any>> {
+    return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/restrict_chat_setting`);
+  }
+
+  /** 单次最多 20 人；mute_expire_at 用 RFC3339，op=del 时可传空串。 */
+  setGroupMemberMute(
+    groupOpenid: string,
+    members: Array<{ op: 'add' | 'update' | 'del'; member_openid: string; mute_expire_at?: string }>,
+  ): Promise<Record<string, any>> {
+    return this.request('POST', `/v2/groups/${encodeURIComponent(groupOpenid)}/restrict_chat_setting`, {
+      members: members.slice(0, 20),
+    });
+  }
+
+  getGroupJoinRequests(groupOpenid: string, cursor?: string, limit = 20): Promise<Record<string, any>> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (cursor) params.set('cursor', cursor);
+    return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/join_request_list?${params}`);
+  }
+
+  approveGroupJoinRequest(
+    groupOpenid: string,
+    memberOpenid: string,
+    body: { op: 'approve' | 'decline'; join_request_id?: string; reject_reason?: string; add_to_member_blacklist?: boolean },
+  ): Promise<Record<string, any>> {
+    return this.request(
+      'POST',
+      `/v2/groups/${encodeURIComponent(groupOpenid)}/approval_join_request/${encodeURIComponent(memberOpenid)}`,
+      body,
+    );
+  }
+
+  getGroupMembers(groupOpenid: string, cursor?: string, limit = 100): Promise<Record<string, any>> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (cursor) params.set('cursor', cursor);
+    return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/members?${params}`);
+  }
+
+  /** 部分能力需要官方内邀白名单；没开通时会返回 11253。 */
+  removeGroupMember(groupOpenid: string, memberOpenid: string): Promise<Record<string, any>> {
+    return this.request(
+      'DELETE',
+      `/v2/groups/${encodeURIComponent(groupOpenid)}/members/${encodeURIComponent(memberOpenid)}`,
+    );
+  }
+
+  private async request<T>(method: string, endpoint: string, body?: unknown): Promise<T> {
+    const token = await this.tokens.get();
+    const response = await fetch(`${this.config.apiBase}${endpoint}`, {
+      method,
+      headers: {
+        Authorization: `QQBot ${token}`,
+        'Content-Type': 'application/json; charset=utf-8',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(this.config.requestTimeoutMs),
+    });
+
+    const text = await response.text();
+    let data: Record<string, any> = {};
+    if (text) {
+      try {
+        data = JSON.parse(text) as Record<string, any>;
+      } catch {
+        throw new ApiError(`OpenAPI 返回非 JSON 内容: ${text.slice(0, 160)}`, response.status);
+      }
+    }
+
+    if (!response.ok || (data.err_code !== undefined && data.err_code !== 0)) {
+      const code = data.err_code ?? response.status;
+      const traceId = data.trace_id ?? response.headers.get('x-tps-trace-id') ?? undefined;
+      // 官方有时把原因放在 message / msg 里，日志带上才能查（以前只有裸 code）
+      const detail = String(data.message ?? data.msg ?? data.error ?? '');
+      this.logger.warn('OpenAPI 调用失败', { endpoint, code, traceId, detail });
+      throw new ApiError(`OpenAPI 调用失败 code=${code}${detail ? `: ${detail}` : ''}`, code, traceId);
+    }
+    return data as T;
+  }
+}

@@ -1,0 +1,319 @@
+-- QQBot 数据库结构（MySQL 8.0+ / MariaDB 10.5+）
+-- 用法：
+--   CREATE DATABASE IF NOT EXISTS `qqbot` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+--   mysql -u qqbot -p qqbot < schema.sql
+-- 程序启动时也会自动建表，这个文件用于手动初始化 / 迁移到新库 / 核对结构。
+
+SET NAMES utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `bot_checkins` (
+  `key` VARCHAR(255) NOT NULL,
+  `name` VARCHAR(255) NOT NULL DEFAULT '',
+  `last_date` DATE DEFAULT NULL,
+  `streak` INT NOT NULL DEFAULT 0,
+  `total` INT NOT NULL DEFAULT 0,
+  `points` INT NOT NULL DEFAULT 0,
+  `spent_points` INT NOT NULL DEFAULT 0,
+  `fish_points` INT NOT NULL DEFAULT 0,
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_countdowns` (
+  `id` VARCHAR(32) NOT NULL,
+  `name` VARCHAR(255) NOT NULL,
+  `target_date` DATE NOT NULL,
+  `owner_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_logs` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `time` DATETIME(3) NOT NULL,
+  `level` VARCHAR(10) NOT NULL,
+  `scope` VARCHAR(100) NOT NULL DEFAULT '',
+  `message` TEXT NOT NULL,
+  `fields_json` TEXT DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_logs_time` (`time`),
+  KEY `idx_logs_level` (`level`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_messages` (
+  `id` VARCHAR(255) NOT NULL,
+  `scene` VARCHAR(10) NOT NULL,
+  `event_type` VARCHAR(64) NOT NULL DEFAULT '',
+  `group_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `user_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `author_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `content` TEXT NOT NULL,
+  `event_time` VARCHAR(64) NOT NULL DEFAULT '',
+  `received_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_messages_received` (`received_at`),
+  KEY `idx_messages_user` (`user_openid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_members` (
+  `openid` VARCHAR(255) NOT NULL,
+  `name` VARCHAR(255) NOT NULL DEFAULT '',
+  `scene` VARCHAR(10) NOT NULL DEFAULT '',
+  -- 群名片与 QQ 名字分列存：群里取前者、私聊取后者，互不覆盖
+  `group_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `c2c_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `last_group_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `message_count` INT NOT NULL DEFAULT 0,
+  `first_seen` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `last_seen` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`openid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_command_usage` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `command` VARCHAR(64) NOT NULL,
+  `user_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `scene` VARCHAR(10) NOT NULL DEFAULT '',
+  `used_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_usage_command` (`command`),
+  KEY `idx_usage_time` (`used_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_mc_bindings` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `qq_openid` VARCHAR(255) NOT NULL,
+  `platform` VARCHAR(10) NOT NULL,
+  `player_name` VARCHAR(64) NOT NULL,
+  `uuid` VARCHAR(64) NOT NULL DEFAULT '',
+  `bound_by` VARCHAR(255) NOT NULL DEFAULT '',
+  `note` VARCHAR(255) NOT NULL DEFAULT '',
+  `bound_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_mc_binding` (`qq_openid`, `platform`, `player_name`),
+  UNIQUE KEY `uq_mc_player` (`platform`, `player_name`),
+  KEY `idx_mc_qq` (`qq_openid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_mc_quota` (
+  `qq_openid` VARCHAR(255) NOT NULL,
+  `java_limit` INT NOT NULL DEFAULT 1,
+  `bedrock_limit` INT NOT NULL DEFAULT 1,
+  `note` VARCHAR(255) NOT NULL DEFAULT '',
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`qq_openid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_group_config` (
+  `group_openid` VARCHAR(255) NOT NULL,
+  `welcome_enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `welcome_text` VARCHAR(500) NOT NULL DEFAULT '',
+  `note` VARCHAR(255) NOT NULL DEFAULT '',
+  `chat_enabled` TINYINT(1) DEFAULT NULL,
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`group_openid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_send_targets` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `scene` VARCHAR(10) NOT NULL,
+  `openid` VARCHAR(255) NOT NULL,
+  `label` VARCHAR(100) NOT NULL DEFAULT '',
+  `use_count` INT NOT NULL DEFAULT 0,
+  `last_used_at` DATETIME(3) DEFAULT NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_send_target` (`scene`, `openid`),
+  KEY `idx_send_target_scene` (`scene`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- v2.0 新增：事件审计 / 社区功能
+
+CREATE TABLE IF NOT EXISTS `bot_events` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `event_type` VARCHAR(64) NOT NULL,
+  `scene` VARCHAR(10) NOT NULL DEFAULT '',
+  `group_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `user_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `summary` VARCHAR(500) NOT NULL DEFAULT '',
+  `raw_json` TEXT DEFAULT NULL,
+  `received_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_events_type` (`event_type`),
+  KEY `idx_events_received` (`received_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_keywords` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `scope` VARCHAR(10) NOT NULL DEFAULT 'all',
+  `group_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `match_type` VARCHAR(16) NOT NULL DEFAULT 'contains',
+  `keyword` VARCHAR(255) NOT NULL,
+  `reply` TEXT NOT NULL,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `hit_count` INT NOT NULL DEFAULT 0,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_kw_scope` (`scope`, `group_openid`, `enabled`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_ai_sessions` (
+  `user_openid` VARCHAR(255) NOT NULL,
+  `history_json` TEXT NOT NULL,
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`user_openid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- AI 问答流水：每次真正调用大模型都留一条（成功与失败都记），网页「AI 对话」页读取
+CREATE TABLE IF NOT EXISTS `bot_ai_logs` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `scene` VARCHAR(10) NOT NULL DEFAULT '',
+  `group_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `user_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `user_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `source` VARCHAR(16) NOT NULL DEFAULT '',
+  `model` VARCHAR(100) NOT NULL DEFAULT '',
+  `question` TEXT NOT NULL,
+  `answer` TEXT NOT NULL,
+  `ok` TINYINT(1) NOT NULL DEFAULT 1,
+  `error` VARCHAR(255) NOT NULL DEFAULT '',
+  `latency_ms` INT NOT NULL DEFAULT 0,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_ai_logs_time` (`created_at`),
+  KEY `idx_ai_logs_user` (`user_openid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_mod_settings` (
+  `group_openid` VARCHAR(255) NOT NULL,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `rate_limit` INT NOT NULL DEFAULT 20,
+  `repeat_limit` INT NOT NULL DEFAULT 5,
+  `action` VARCHAR(16) NOT NULL DEFAULT 'warn',
+  `mute_seconds` INT NOT NULL DEFAULT 60,
+  `blacklist_json` TEXT NOT NULL,
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`group_openid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_mod_violations` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `group_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `user_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `reason` VARCHAR(255) NOT NULL DEFAULT '',
+  `action` VARCHAR(32) NOT NULL DEFAULT '',
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_violation_group` (`group_openid`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_mutes` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `group_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `member_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `member_name` VARCHAR(100) NOT NULL DEFAULT '',
+  `action` VARCHAR(16) NOT NULL DEFAULT 'mute',
+  `seconds` INT NOT NULL DEFAULT 0,
+  `reason` VARCHAR(255) NOT NULL DEFAULT '',
+  `operator_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `operator_name` VARCHAR(100) NOT NULL DEFAULT '',
+  `expire_at` DATETIME(3) DEFAULT NULL,
+  `revoked` TINYINT(1) NOT NULL DEFAULT 0,
+  -- 预留：自动续期（官方单次禁言上限 30 天，当前不做续期，仅保持与线上库结构一致）
+  `auto_renew` TINYINT(1) NOT NULL DEFAULT 0,
+  `renew_until` DATETIME(3) DEFAULT NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_mutes_member` (`group_openid`, `member_openid`, `id`),
+  KEY `idx_mutes_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_schedules` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `scene` VARCHAR(10) NOT NULL,
+  `openid` VARCHAR(255) NOT NULL,
+  `kind` VARCHAR(10) NOT NULL,
+  `spec` VARCHAR(255) NOT NULL,
+  `content` TEXT NOT NULL,
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `next_run` DATETIME(3) DEFAULT NULL,
+  `last_run` DATETIME(3) DEFAULT NULL,
+  `created_by` VARCHAR(255) NOT NULL DEFAULT '',
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_schedule_due` (`enabled`, `next_run`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_game_stats` (
+  `user_openid` VARCHAR(255) NOT NULL,
+  `data_json` TEXT NOT NULL,
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`user_openid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_feeds` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `scene` VARCHAR(10) NOT NULL,
+  `openid` VARCHAR(255) NOT NULL,
+  `url` VARCHAR(1000) NOT NULL,
+  `keyword` VARCHAR(255) NOT NULL DEFAULT '',
+  `last_guid` VARCHAR(500) NOT NULL DEFAULT '',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_feed_enabled` (`enabled`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_member_profiles` (
+  `openid` VARCHAR(255) NOT NULL,
+  `scene` VARCHAR(10) NOT NULL DEFAULT '',
+  `note` VARCHAR(500) NOT NULL DEFAULT '',
+  `tags_json` VARCHAR(1000) NOT NULL DEFAULT '[]',
+  `favorite` TINYINT(1) NOT NULL DEFAULT 0,
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`openid`, `scene`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_gacha_logs` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `user_openid` VARCHAR(255) NOT NULL,
+  `name` VARCHAR(100) NOT NULL DEFAULT '',
+  `scene` VARCHAR(10) NOT NULL DEFAULT '',
+  `group_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `card_id` VARCHAR(64) NOT NULL,
+  `card_name` VARCHAR(100) NOT NULL,
+  `rarity` VARCHAR(4) NOT NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_gacha_user` (`user_openid`, `id`),
+  KEY `idx_gacha_rarity` (`rarity`, `id`),
+  KEY `idx_gacha_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 群友名称变更留痕（同一场景内名字真变了才记一行；群名片与 QQ 名字分开比）
+CREATE TABLE IF NOT EXISTS `bot_member_names` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `openid` VARCHAR(255) NOT NULL,
+  `scene` VARCHAR(10) NOT NULL DEFAULT '',
+  `old_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `new_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `changed_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_names_openid` (`openid`, `id`),
+  KEY `idx_names_time` (`changed_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 网页后台可改的运行参数（JSON，键如 runtime = 闲聊/小游戏参数）
+CREATE TABLE IF NOT EXISTS `bot_settings` (
+  `k` VARCHAR(64) NOT NULL,
+  `v` TEXT NOT NULL,
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`k`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 元数据（内部迁移标记，如日志时区是否已对齐）
+CREATE TABLE IF NOT EXISTS `bot_meta` (
+  `k` VARCHAR(64) NOT NULL,
+  `v` VARCHAR(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (`k`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

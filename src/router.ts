@@ -1,0 +1,179 @@
+import type { Config } from './config';
+import type { Logger } from './logger';
+import type { MessageContext, OutgoingMessage, SendResult } from './types';
+import type { QQBot } from './bot';
+
+export interface CommandContext {
+  ctx: MessageContext;
+  bot: QQBot;
+  args: string[];
+  rawArgs: string;
+  reply: (text: string) => Promise<SendResult>;
+}
+
+export type CommandResult = string | OutgoingMessage | void;
+
+export interface Command {
+  name: string;
+  aliases?: string[];
+  description: string;
+  adminOnly?: boolean;
+  cooldownMs?: number;
+  /** 返回字符串时改用 markdown 消息发送；失败自动降级为纯文本。 */
+  markdown?: boolean;
+  handler: (context: CommandContext) => Promise<CommandResult> | CommandResult;
+}
+
+export interface ParsedCommand {
+  name: string;
+  args: string[];
+  rawArgs: string;
+}
+
+/** 编辑距离（Levenshtein），用于指令纠错。 */
+export function editDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const curr = [i];
+    for (let j = 1; j <= b.length; j++) {
+      curr[j] = Math.min(
+        (curr[j - 1] ?? 0) + 1,
+        (prev[j] ?? 0) + 1,
+        (prev[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    prev = curr;
+  }
+  return prev[b.length] ?? Math.max(a.length, b.length);
+}
+
+/** 找出与输入最接近的命令名（含别名），用于 /fix 纠错提示。 */
+export function suggestCommand(input: string, names: string[]): string | null {
+  const normalized = input.toLowerCase().trim();
+  if (!normalized || names.length === 0) return null;
+  let best: string | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const name of names) {
+    const candidate = name.toLowerCase();
+    const distance = editDistance(normalized, candidate);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = name;
+    }
+  }
+  // 容许 1~2 个字差异，过远就不猜
+  const tolerance = Math.max(1, Math.floor(normalized.length / 2));
+  return bestDistance <= tolerance ? best : null;
+}
+
+export function parseCommand(content: string, prefix: string): ParsedCommand | null {
+  // 官方群聊 @机器人事件会把 <@openid> 留在 content 开头，先剥掉再解析。
+  // 可能是多个 @、后面跟空格或 CRLF，例如 "<@AAA> <@BBB>\r\n/ping"。
+  const trimmed = content
+    .trim()
+    .replace(/^(?:<@[A-Za-z0-9_-]+>\s*)+/, '')
+    .trim();
+  if (!prefix || !trimmed.startsWith(prefix)) return null;
+  const body = trimmed.slice(prefix.length).trim();
+  if (!body) return null;
+  const parts = body.split(/\s+/);
+  const name = parts[0]!.toLowerCase();
+  return {
+    name,
+    args: parts.slice(1),
+    rawArgs: body.slice(name.length).trim(),
+  };
+}
+
+export class Router {
+  private readonly commands = new Map<string, Command>();
+  private readonly lastUsed = new Map<string, number>();
+
+  constructor(
+    private readonly config: Config,
+    private readonly logger: Logger,
+  ) {}
+
+  register(command: Command): void {
+    const normalized = command.name.toLowerCase();
+    this.commands.set(normalized, command);
+    for (const alias of command.aliases ?? []) {
+      this.commands.set(alias.toLowerCase(), command);
+    }
+  }
+
+  list(): Command[] {
+    return [...new Set(this.commands.values())];
+  }
+
+  /** 所有可调用名（主名 + 别名），用于 /fix 纠错。 */
+  allNames(): string[] {
+    return [...this.commands.keys()];
+  }
+
+  async handle(ctx: MessageContext, bot: QQBot): Promise<boolean> {
+    const parsed = parseCommand(ctx.content, this.config.commandPrefix);
+    if (!parsed) return false;
+    const command = this.commands.get(parsed.name);
+    if (!command) {
+      // 指令纠错：输错命令时提示最相近的正确指令，不误伤普通聊天。
+      const suggestion = suggestCommand(parsed.name, this.allNames());
+      if (suggestion) {
+        await bot.reply(ctx, `没找到 /${parsed.name}，你是不是想输入 /${suggestion}？`);
+        return true;
+      }
+      return false;
+    }
+
+    if (command.adminOnly && !bot.isAdmin(ctx)) {
+      await bot.reply(ctx, '这条命令只有管理员能用，咕～');
+      return true;
+    }
+
+    void bot.db.recordCommand(command.name, ctx).catch(() => {});
+
+    const cooldownMs = command.cooldownMs ?? 1000;
+    const key = `${ctx.scene}:${ctx.userOpenid}:${command.name}`;
+    const now = Date.now();
+    if (now - (this.lastUsed.get(key) ?? 0) < cooldownMs) {
+      this.logger.debug('命令冷却中', { command: command.name, user: ctx.userOpenid });
+      return true;
+    }
+    this.lastUsed.set(key, now);
+
+    try {
+      const result = await command.handler({
+        ctx,
+        bot,
+        args: parsed.args,
+        rawArgs: parsed.rawArgs,
+        reply: (text) => bot.reply(ctx, text),
+      });
+      if (typeof result === 'string') {
+        if (command.markdown) {
+          try {
+            await bot.replyMarkdown(ctx, result);
+          } catch (error) {
+            // Markdown 消息需要后台权限，没开就退回纯文本，别让命令整个失败。
+            this.logger.warn('Markdown 发送失败，降级为纯文本', {
+              command: command.name,
+              error: String(error),
+            });
+            await bot.reply(ctx, result);
+          }
+        } else {
+          await bot.reply(ctx, result);
+        }
+      } else if (result && typeof result === 'object') {
+        await bot.sendTo(ctx.scene, ctx.targetOpenid, result);
+      }
+    } catch (error) {
+      this.logger.error('命令执行失败', { command: command.name, error: String(error) });
+      await bot.reply(ctx, '命令执行失败，去看看日志吧');
+    }
+    return true;
+  }
+}
