@@ -36,6 +36,7 @@
     font-family: Consolas, "Microsoft YaHei", monospace;
   }
   .desc { font-size: 12px; color: #a9c2d4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .alias { color: #5c9ec0; }
   .foot { margin-top: 12px; font-size: 12px; color: #4f6b80; text-align: right; }
 </style>
 </head>
@@ -47,21 +48,21 @@
         <div class="item"><span class="num">1.</span><span class="cmd">防刷</span><span class="desc">/防刷 开|关 [频率] [重复]…</span></div>
         <div class="item"><span class="num">2.</span><span class="cmd">黑名单</span><span class="desc">/黑名单 加|删|列表 [词]</span></div>
         <div class="item"><span class="num">3.</span><span class="cmd">违规记录</span><span class="desc">查看本群防刷屏违规记录</span></div>
-        <div class="item"><span class="num">4.</span><span class="cmd">禁言</span><span class="desc">/禁言 @群友 [时长] [原因]，支持 1s …</span></div>
-        <div class="item"><span class="num">5.</span><span class="cmd">解禁</span><span class="desc">/解禁 @群友 | /解禁 昵称 | /解禁 全部</span></div>
-        <div class="item"><span class="num">6.</span><span class="cmd">禁言列表</span><span class="desc">查看本群当前被禁言的成员</span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">禁言</span><span class="desc">/禁言 @群友 [时长] [原因]…<span class="alias">（/mute）</span></span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">解禁</span><span class="desc">/解禁 @群友 | /解禁 昵称…<span class="alias">（/unmute）</span></span></div>
+        <div class="item"><span class="num">6.</span><span class="cmd">禁言列表</span><span class="desc">查看本群当前被禁言的成员<span class="alias">（/禁言状态 /mutes）</span></span></div>
         <div class="item"><span class="num">7.</span><span class="cmd">禁言记录</span><span class="desc">查看本群最近 20 条禁言/解禁记录</span></div>
         <div class="item"><span class="num">8.</span><span class="cmd">群信息</span><span class="desc">查看本群资料与机器人状态</span></div>
-        <div class="item"><span class="num">9.</span><span class="cmd">入群申请</span><span class="desc">拉取待审批的入群申请</span></div>
+        <div class="item"><span class="num">9.</span><span class="cmd">入群申请</span><span class="desc">拉取待审批的入群申请<span class="alias">（/申请列表）</span></span></div>
         <div class="item"><span class="num">10.</span><span class="cmd">审批</span><span class="desc">/审批 @群友 approve|decline…</span></div>
         <div class="item"><span class="num">11.</span><span class="cmd">群成员</span><span class="desc">/群成员 [数量] 拉取群成员列表</span></div>
       </div>
       <div class="group">
         <h2>定时 · 订阅</h2>
-        <div class="item"><span class="num">1.</span><span class="cmd">提醒</span><span class="desc">一次性提醒</span></div>
+        <div class="item"><span class="num">1.</span><span class="cmd">提醒</span><span class="desc">一次性提醒<span class="alias">（/定时）</span></span></div>
         <div class="item"><span class="num">2.</span><span class="cmd">每天</span><span class="desc">每天定时</span></div>
         <div class="item"><span class="num">3.</span><span class="cmd">每分</span><span class="desc">每隔 N 分钟</span></div>
-        <div class="item"><span class="num">4.</span><span class="cmd">任务列表</span><span class="desc">查看定时任务</span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">任务列表</span><span class="desc">查看定时任务<span class="alias">（/任务）</span></span></div>
         <div class="item"><span class="num">5.</span><span class="cmd">任务删</span><span class="desc">删除定时任务</span></div>
         <div class="item"><span class="num">6.</span><span class="cmd">订阅</span><span class="desc">RSS/Atom 订阅</span></div>
         <div class="item"><span class="num">7.</span><span class="cmd">订阅列表</span><span class="desc">查看 RSS 订阅</span></div>
@@ -70,13 +71,18 @@
       <div class="group">
         <h2>工具 · 词库</h2>
         <div class="item"><span class="num">1.</span><span class="cmd">天气</span><span class="desc">查天气</span></div>
-        <div class="item"><span class="num">2.</span><span class="cmd">翻译</span><span class="desc">翻译</span></div>
-        <div class="item"><span class="num">3.</span><span class="cmd">群报</span><span class="desc">生成群聊日报</span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">翻译</span><span class="desc">翻译<span class="alias">（/译）</span></span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">群报</span><span class="desc">生成群聊日报<span class="alias">（/日报）</span></span></div>
         <div class="item"><span class="num">4.</span><span class="cmd">词云</span><span class="desc">群聊热词 Top 20</span></div>
-        <div class="item"><span class="num">5.</span><span class="cmd">词条加</span><span class="desc">/词条加 关键词|回复|[匹配方式]</span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">词条加</span><span class="desc">/词条加 关键词|回复|[匹配方式]<span class="alias">（/kwadd）</span></span></div>
         <div class="item"><span class="num">6.</span><span class="cmd">词条群加</span><span class="desc">/词条群加 关键词|回复|[匹配方式]</span></div>
-        <div class="item"><span class="num">7.</span><span class="cmd">词条删</span><span class="desc">/词条删 &lt;id&gt;</span></div>
-        <div class="item"><span class="num">8.</span><span class="cmd">词条列表</span><span class="desc">查看全部词条</span></div>
+        <div class="item"><span class="num">7.</span><span class="cmd">词条删</span><span class="desc">/词条删 &lt;id&gt;<span class="alias">（/kwdel）</span></span></div>
+        <div class="item"><span class="num">8.</span><span class="cmd">词条列表</span><span class="desc">查看全部词条<span class="alias">（/词条 /kwlist）</span></span></div>
+      </div>
+      <div class="group">
+        <h2>AI · 对话</h2>
+        <div class="item"><span class="num">1.</span><span class="cmd">ai</span><span class="desc">AI 对话</span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">ai清空</span><span class="desc">清空自己的 AI 对话记忆<span class="alias">（/清空记忆）</span></span></div>
       </div>
   </div>
   <div class="foot">QQBOT · MENU　/menu 回到第一页</div>

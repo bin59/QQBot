@@ -4,12 +4,15 @@ import type { PlanLookup, PlanProfile, PlanSummary } from '../plan';
 import { NullPlanReader } from '../plan';
 
 /**
- * 服务器数据查询：南瓜币排行、玩家档案、在线列表、服务器概况。
+ * 服务器数据查询：南瓜币排行、玩家档案、在线列表、玩家列表、服务器概况。
  * 全部数据来自 Plan 插件自己的只读库（plan_* 表），不碰 MC 服务器进程。
  */
 
 const PAGE_SIZE = 10;
 const MAX_PAGE = 5;
+/** 玩家列表页更大：几百号人，10 条一页会翻到天荒地老。 */
+const LIST_PAGE_SIZE = 15;
+const LIST_MAX_PAGE = 10;
 
 /** 千分位；digits=0 用于排行榜，档案里用默认 2 位。 */
 export function formatMoney(value: number, digits = 2): string {
@@ -56,6 +59,29 @@ function padName(name: string, width = 22): string {
   return text.padEnd(width, ' ');
 }
 
+/** 单个码点的显示宽度：中文 / 全角 / emoji 算 2 列。 */
+function charWidth(codePoint: number): number {
+  if (codePoint > 0xffff) return 2;
+  if (codePoint >= 0x1100 && (
+    codePoint <= 0x115f
+    || codePoint === 0x2329 || codePoint === 0x232a
+    || (codePoint >= 0x2e80 && codePoint <= 0xa4cf && codePoint !== 0x303f)
+    || (codePoint >= 0xac00 && codePoint <= 0xd7a3)
+    || (codePoint >= 0xf900 && codePoint <= 0xfaff)
+    || (codePoint >= 0xfe30 && codePoint <= 0xfe6f)
+    || (codePoint >= 0xff00 && codePoint <= 0xff60)
+    || (codePoint >= 0xffe0 && codePoint <= 0xffe6)
+  )) return 2;
+  return 1;
+}
+
+/** 按显示宽度右补空格，中文不会把列挤歪。 */
+export function padWidth(text: string, width: number): string {
+  let used = 0;
+  for (const ch of text) used += charWidth(ch.codePointAt(0) ?? 0);
+  return used >= width ? text : text + ' '.repeat(width - used);
+}
+
 /** Plan 没启用时是 NullPlanReader，给出明确原因而不是「查不到」。 */
 function planOf(bot: { plan?: PlanLookup }): PlanLookup | null {
   if (!bot.plan || bot.plan instanceof NullPlanReader) return null;
@@ -64,9 +90,36 @@ function planOf(bot: { plan?: PlanLookup }): PlanLookup | null {
 
 const NO_PLAN = '服务器数据没连上：Plan 只读库未启用（QQBOT_PLAN_ENABLED=false，或正在 dry-run）。';
 
-/** 实际能翻几页：最多 MAX_PAGE 页，避免排行榜刷屏。 */
-function pagesOf(total: number): number {
-  return Math.max(1, Math.min(MAX_PAGE, Math.ceil(total / PAGE_SIZE)));
+/** 实际能翻几页：最多 maxPage 页，避免排行榜刷屏。 */
+function pagesOf(total: number, pageSize = PAGE_SIZE, maxPage = MAX_PAGE): number {
+  return Math.max(1, Math.min(maxPage, Math.ceil(total / pageSize)));
+}
+
+/** 页码参数：纯数字且在 1~maxPage 内才认，其它一律第 1 页。 */
+function parsePage(raw: string, maxPage = MAX_PAGE): number {
+  const parsed = Number(raw.trim());
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= maxPage ? parsed : 1;
+}
+
+/** 排行榜页脚：第几页、下一页、只列前 N 名。 */
+function rankFooter(
+  page: number,
+  total: number,
+  command: string,
+  pageSize = PAGE_SIZE,
+  maxPage = MAX_PAGE,
+): string {
+  const pages = pagesOf(total, pageSize, maxPage);
+  const foot = [`第 ${page}/${pages} 页`];
+  if (page < pages) foot.push(`/${command} ${page + 1} 看下一页`);
+  if (total > maxPage * pageSize) foot.push(`只列到前 ${maxPage * pageSize} 名`);
+  return foot.join(' · ');
+}
+
+/** 空榜 / 翻过头。 */
+function rankEmpty(page: number, total: number, emptyHint: string, pageSize = PAGE_SIZE, maxPage = MAX_PAGE): string {
+  if (total === 0) return emptyHint;
+  return `没有第 ${page} 页了，一共 ${pagesOf(total, pageSize, maxPage)} 页`;
 }
 
 export function registerServerInfoCommands(router: Router, db: BotDatabase): void {
@@ -102,6 +155,96 @@ export function registerServerInfoCommands(router: Router, db: BotDatabase): voi
         return [`🎃 南瓜币排行榜 · 共 ${total} 人`, ...lines, foot.join(' · ')].join('\n');
       } catch (error) {
         return `查排行失败：${error instanceof Error ? error.message : String(error)}`;
+      }
+    },
+  });
+
+  router.register({
+    name: '在线榜',
+    aliases: ['时长榜', '在线时长', 'playtime'],
+    description: '累计在线时长排行：/在线榜 [页码]',
+    cooldownMs: 1500,
+    handler: async ({ bot, rawArgs }) => {
+      const plan = planOf(bot);
+      if (!plan) return NO_PLAN;
+      const page = parsePage(rawArgs);
+      try {
+        const [rows, total] = await Promise.all([
+          plan.topPlaytime(PAGE_SIZE, (page - 1) * PAGE_SIZE),
+          plan.rankCount('playtime'),
+        ]);
+        if (rows.length === 0) {
+          return rankEmpty(page, total, '还没有在线时长记录（进服一次后 Plan 才会开始统计）');
+        }
+        const lines = rows.map((row, i) => {
+          const rank = String((page - 1) * PAGE_SIZE + i + 1).padStart(2, ' ');
+          const tag = row.platform === 'bedrock' ? ' ·基岩' : '';
+          const sessions = row.extra > 0 ? ` · ${formatMoney(row.extra, 0)} 次登录` : '';
+          return `${rank}. ${padName(row.name)}${formatPlaytime(row.value)}${sessions}${tag}`;
+        });
+        return [`⏱ 在线时长排行 · 共 ${total} 人`, ...lines, rankFooter(page, total, '在线榜')].join('\n');
+      } catch (error) {
+        return `查在线榜失败：${error instanceof Error ? error.message : String(error)}`;
+      }
+    },
+  });
+
+  router.register({
+    name: '阵亡榜',
+    aliases: ['死亡榜', '阵亡排行', 'deaths'],
+    description: '阵亡次数排行：/阵亡榜 [页码]',
+    cooldownMs: 1500,
+    handler: async ({ bot, rawArgs }) => {
+      const plan = planOf(bot);
+      if (!plan) return NO_PLAN;
+      const page = parsePage(rawArgs);
+      try {
+        const [rows, total] = await Promise.all([
+          plan.topDeaths(PAGE_SIZE, (page - 1) * PAGE_SIZE),
+          plan.rankCount('deaths'),
+        ]);
+        if (rows.length === 0) {
+          return rankEmpty(page, total, '还没有阵亡记录（Plan 没统计到死亡，或服务器刚开）');
+        }
+        const lines = rows.map((row, i) => {
+          const rank = String((page - 1) * PAGE_SIZE + i + 1).padStart(2, ' ');
+          const tag = row.platform === 'bedrock' ? ' ·基岩' : '';
+          const pvp = row.extra > 0 ? `（被玩家 ${formatMoney(row.extra, 0)}）` : '';
+          return `${rank}. ${padName(row.name, 18)}${formatMoney(row.value, 0).padStart(6)} 次${pvp}${tag}`;
+        });
+        return [`💀 阵亡排行 · 共 ${total} 人`, ...lines, rankFooter(page, total, '阵亡榜')].join('\n');
+      } catch (error) {
+        return `查阵亡榜失败：${error instanceof Error ? error.message : String(error)}`;
+      }
+    },
+  });
+
+  router.register({
+    name: '击杀榜',
+    aliases: ['击杀排行', 'kills'],
+    description: '击杀排行（玩家 + 怪物）：/击杀榜 [页码]',
+    cooldownMs: 1500,
+    handler: async ({ bot, rawArgs }) => {
+      const plan = planOf(bot);
+      if (!plan) return NO_PLAN;
+      const page = parsePage(rawArgs);
+      try {
+        const [rows, total] = await Promise.all([
+          plan.topKills(PAGE_SIZE, (page - 1) * PAGE_SIZE),
+          plan.rankCount('kills'),
+        ]);
+        if (rows.length === 0) {
+          return rankEmpty(page, total, '还没有击杀记录（Plan 没统计到击杀，或服务器刚开）');
+        }
+        const lines = rows.map((row, i) => {
+          const rank = String((page - 1) * PAGE_SIZE + i + 1).padStart(2, ' ');
+          const tag = row.platform === 'bedrock' ? ' ·基岩' : '';
+          const pvp = row.extra > 0 ? `（玩家 ${formatMoney(row.extra, 0)}）` : '';
+          return `${rank}. ${padName(row.name, 18)}${formatMoney(row.value, 0).padStart(8)}${pvp}${tag}`;
+        });
+        return [`⚔️ 击杀排行（玩家+怪物）· 共 ${total} 人`, ...lines, rankFooter(page, total, '击杀榜')].join('\n');
+      } catch (error) {
+        return `查击杀榜失败：${error instanceof Error ? error.message : String(error)}`;
       }
     },
   });
@@ -151,6 +294,43 @@ export function registerServerInfoCommands(router: Router, db: BotDatabase): voi
         return `🎃 ${profile.name}：${formatMoney(profile.balance)} 南瓜币${rank}`;
       } catch (error) {
         return `查余额失败：${error instanceof Error ? error.message : String(error)}`;
+      }
+    },
+  });
+
+  router.register({
+    name: '玩家列表',
+    aliases: ['列表', '名单', '全部玩家', 'players'],
+    description: '服务器玩家列表（按最近在线）：/玩家列表 [页码]',
+    cooldownMs: 1500,
+    handler: async ({ bot, rawArgs }) => {
+      const plan = planOf(bot);
+      if (!plan) return NO_PLAN;
+      const page = parsePage(rawArgs, LIST_MAX_PAGE);
+      try {
+        const [rows, total] = await Promise.all([
+          plan.listPlayers(LIST_PAGE_SIZE, (page - 1) * LIST_PAGE_SIZE),
+          plan.playerCount(),
+        ]);
+        if (rows.length === 0) {
+          return rankEmpty(
+            page, total,
+            '服务器里还没有玩家记录（Plan 还没采到第一个进服的人）',
+            LIST_PAGE_SIZE, LIST_MAX_PAGE,
+          );
+        }
+        const lines = rows.map((row, i) => {
+          const rank = String((page - 1) * LIST_PAGE_SIZE + i + 1).padStart(2, ' ');
+          const when = row.online ? '🟢 在线中' : formatAgo(row.lastSeen);
+          const play = row.totalSeconds > 0 ? ` · 累计 ${formatPlaytime(row.totalSeconds)}` : '';
+          const tag = row.platform === 'bedrock' ? ' ·基岩' : '';
+          return `${rank}. ${padName(row.name, 20)}${padWidth(when, 14)}${play}${tag}`;
+        });
+        const onlineNow = rows.filter((row) => row.online).length;
+        const head = `👥 玩家列表 · 共 ${total} 人${onlineNow > 0 ? `（本页 ${onlineNow} 人在线）` : ''}`;
+        return [head, ...lines, rankFooter(page, total, '玩家列表', LIST_PAGE_SIZE, LIST_MAX_PAGE)].join('\n');
+      } catch (error) {
+        return `查玩家列表失败：${error instanceof Error ? error.message : String(error)}`;
       }
     },
   });

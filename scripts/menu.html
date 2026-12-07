@@ -36,6 +36,7 @@
     font-family: Consolas, "Microsoft YaHei", monospace;
   }
   .desc { font-size: 12px; color: #a9c2d4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .alias { color: #5c9ec0; }
   .foot { margin-top: 12px; font-size: 12px; color: #4f6b80; text-align: right; }
 </style>
 </head>
@@ -45,32 +46,32 @@
       <div class="group">
         <h2>基础 · 查询</h2>
         <div class="item"><span class="num">1.</span><span class="cmd">help</span><span class="desc">查看可用命令</span></div>
-        <div class="item"><span class="num">2.</span><span class="cmd">menu</span><span class="desc">发指令菜单图</span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">menu</span><span class="desc">发指令菜单图<span class="alias">（/菜单）</span></span></div>
         <div class="item"><span class="num">3.</span><span class="cmd">ping</span><span class="desc">测试机器人是否在线</span></div>
         <div class="item"><span class="num">4.</span><span class="cmd">echo</span><span class="desc">复读后面的内容</span></div>
-        <div class="item"><span class="num">5.</span><span class="cmd">fix</span><span class="desc">指令纠错</span></div>
-        <div class="item"><span class="num">6.</span><span class="cmd">id</span><span class="desc">查看 OpenID</span></div>
-        <div class="item"><span class="num">7.</span><span class="cmd">search</span><span class="desc">本地搜索</span></div>
-        <div class="item"><span class="num">8.</span><span class="cmd">搜索</span><span class="desc">网页搜索</span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">fix</span><span class="desc">指令纠错<span class="alias">（/纠错）</span></span></div>
+        <div class="item"><span class="num">6.</span><span class="cmd">id</span><span class="desc">查看 OpenID<span class="alias">（/查id）</span></span></div>
+        <div class="item"><span class="num">7.</span><span class="cmd">search</span><span class="desc">本地搜索<span class="alias">（/查）</span></span></div>
+        <div class="item"><span class="num">8.</span><span class="cmd">搜索</span><span class="desc">网页搜索<span class="alias">（/s）</span></span></div>
         <div class="item"><span class="num">9.</span><span class="cmd">status</span><span class="desc">查看运行状态</span></div>
-        <div class="item"><span class="num">10.</span><span class="cmd">config</span><span class="desc">群设置</span></div>
+        <div class="item"><span class="num">10.</span><span class="cmd">config</span><span class="desc">群设置<span class="alias">（/配置）</span></span></div>
       </div>
       <div class="group">
         <h2>消息 · 富媒体</h2>
         <div class="item"><span class="num">1.</span><span class="cmd">say</span><span class="desc">主动发消息</span></div>
-        <div class="item"><span class="num">2.</span><span class="cmd">发图</span><span class="desc">发图片/GIF</span></div>
-        <div class="item"><span class="num">3.</span><span class="cmd">发视频</span><span class="desc">发视频</span></div>
-        <div class="item"><span class="num">4.</span><span class="cmd">发媒体</span><span class="desc">发图片/GIF/视频，自动识别类型</span></div>
-        <div class="item"><span class="num">5.</span><span class="cmd">发语音</span><span class="desc">发语音</span></div>
-        <div class="item"><span class="num">6.</span><span class="cmd">发文件</span><span class="desc">发任意格式文件</span></div>
-        <div class="item"><span class="num">7.</span><span class="cmd">引用</span><span class="desc">引用回复</span></div>
-        <div class="item"><span class="num">8.</span><span class="cmd">撤回</span><span class="desc">撤回机器人发的消息</span></div>
-        <div class="item"><span class="num">9.</span><span class="cmd">撤回列表</span><span class="desc">看本会话最近机器人发的消息</span></div>
-        <div class="item"><span class="num">10.</span><span class="cmd">按钮</span><span class="desc">发带按钮的消息</span></div>
-        <div class="item"><span class="num">11.</span><span class="cmd">卡片</span><span class="desc">发图文卡片</span></div>
-        <div class="item"><span class="num">12.</span><span class="cmd">解析</span><span class="desc">解析小程序卡片</span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">发图</span><span class="desc">发图片/GIF<span class="alias">（/图 /img）</span></span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">发视频</span><span class="desc">发视频<span class="alias">（/发影片 /video）</span></span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">发媒体</span><span class="desc">发图片/GIF/视频，自动识别类型<span class="alias">（/media）</span></span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">发语音</span><span class="desc">发语音<span class="alias">（/音频 /voice）</span></span></div>
+        <div class="item"><span class="num">6.</span><span class="cmd">发文件</span><span class="desc">发任意格式文件<span class="alias">（/附件 /file）</span></span></div>
+        <div class="item"><span class="num">7.</span><span class="cmd">引用</span><span class="desc">引用回复<span class="alias">（/回复 /quote）</span></span></div>
+        <div class="item"><span class="num">8.</span><span class="cmd">撤回</span><span class="desc">撤回机器人发的消息<span class="alias">（/撤 /recall）</span></span></div>
+        <div class="item"><span class="num">9.</span><span class="cmd">撤回列表</span><span class="desc">看本会话最近机器人发的消息<span class="alias">（/撤回记录）</span></span></div>
+        <div class="item"><span class="num">10.</span><span class="cmd">按钮</span><span class="desc">发带按钮的消息<span class="alias">（/button）</span></span></div>
+        <div class="item"><span class="num">11.</span><span class="cmd">卡片</span><span class="desc">发图文卡片<span class="alias">（/图文 /card）</span></span></div>
+        <div class="item"><span class="num">12.</span><span class="cmd">解析</span><span class="desc">解析小程序卡片<span class="alias">（/b站 /parse）</span></span></div>
         <div class="item"><span class="num">13.</span><span class="cmd">md</span><span class="desc">用 Markdown 回复</span></div>
-        <div class="item"><span class="num">14.</span><span class="cmd">md模板</span><span class="desc">Markdown 模板</span></div>
+        <div class="item"><span class="num">14.</span><span class="cmd">md模板</span><span class="desc">Markdown 模板<span class="alias">（/mdtpl）</span></span></div>
       </div>
   </div>
   <div class="foot">QQBOT · MENU　/menu 2 下一页</div>

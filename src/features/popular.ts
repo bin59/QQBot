@@ -271,7 +271,7 @@ export function registerPopularFeatures(router: Router, db: BotDatabase): void {
 
   router.register({
     name: '一言',
-    aliases: ['quote'],
+    aliases: ['hitokoto'],
     description: '随机来一句话',
     handler: () => QUOTES[randomInt(0, QUOTES.length - 1)]!,
   });

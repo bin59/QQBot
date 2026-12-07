@@ -49,7 +49,7 @@ export function registerBuiltinCommands(router: Router): void {
 
   router.register({
     name: 'search',
-    aliases: ['搜索', '查'],
+    aliases: ['查'],
     description: '本地搜索：/search <关键词> 查玩家库与群消息记录',
     cooldownMs: 1200,
     handler: async ({ bot, rawArgs }) => {

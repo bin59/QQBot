@@ -36,6 +36,7 @@
     font-family: Consolas, "Microsoft YaHei", monospace;
   }
   .desc { font-size: 12px; color: #a9c2d4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .alias { color: #5c9ec0; }
   .foot { margin-top: 12px; font-size: 12px; color: #4f6b80; text-align: right; }
 </style>
 </head>
@@ -44,43 +45,47 @@
   <div class="columns">
       <div class="group">
         <h2>签到 · 积分 · 随机</h2>
-        <div class="item"><span class="num">1.</span><span class="cmd">签到</span><span class="desc">每日签到领积分</span></div>
-        <div class="item"><span class="num">2.</span><span class="cmd">积分榜</span><span class="desc">查看积分排行前 10</span></div>
-        <div class="item"><span class="num">3.</span><span class="cmd">我的积分</span><span class="desc">查看自己的积分</span></div>
-        <div class="item"><span class="num">4.</span><span class="cmd">倒计时</span><span class="desc">/倒计时 名称 日期 或 /倒计时 查看 或…</span></div>
-        <div class="item"><span class="num">5.</span><span class="cmd">骰子</span><span class="desc">/骰子 [次数]d[面数]，例如 /骰子 3d6</span></div>
-        <div class="item"><span class="num">6.</span><span class="cmd">猜拳</span><span class="desc">/猜拳 石头|剪刀|布</span></div>
-        <div class="item"><span class="num">7.</span><span class="cmd">硬币</span><span class="desc">抛一枚硬币</span></div>
-        <div class="item"><span class="num">8.</span><span class="cmd">抽签</span><span class="desc">抽一签看看今日运气</span></div>
+        <div class="item"><span class="num">1.</span><span class="cmd">签到</span><span class="desc">每日签到领积分<span class="alias">（/qd）</span></span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">积分榜</span><span class="desc">查看积分排行前 10<span class="alias">（/积分 /rank）</span></span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">我的积分</span><span class="desc">查看自己的积分<span class="alias">（/me）</span></span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">倒计时</span><span class="desc">/倒计时 名称 日期 或 /倒计时 查看…<span class="alias">（/cd）</span></span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">骰子</span><span class="desc">/骰子 [次数]d[面数]，例如…<span class="alias">（/dice）</span></span></div>
+        <div class="item"><span class="num">6.</span><span class="cmd">猜拳</span><span class="desc">/猜拳 石头|剪刀|布<span class="alias">（/rps）</span></span></div>
+        <div class="item"><span class="num">7.</span><span class="cmd">硬币</span><span class="desc">抛一枚硬币<span class="alias">（/coin）</span></span></div>
+        <div class="item"><span class="num">8.</span><span class="cmd">抽签</span><span class="desc">抽一签看看今日运气<span class="alias">（/draw）</span></span></div>
         <div class="item"><span class="num">9.</span><span class="cmd">运势</span><span class="desc">每日运势</span></div>
-        <div class="item"><span class="num">10.</span><span class="cmd">随机数</span><span class="desc">/随机数 [最小值] [最大值]</span></div>
+        <div class="item"><span class="num">10.</span><span class="cmd">随机数</span><span class="desc">/随机数 [最小值] [最大值]<span class="alias">（/random）</span></span></div>
       </div>
       <div class="group">
         <h2>MC 角色绑定</h2>
-        <div class="item"><span class="num">1.</span><span class="cmd">绑定</span><span class="desc">绑定 MC 角色</span></div>
-        <div class="item"><span class="num">2.</span><span class="cmd">解绑</span><span class="desc">解绑自己的 MC 角色</span></div>
-        <div class="item"><span class="num">3.</span><span class="cmd">我的绑定</span><span class="desc">查看自己的绑定与名额</span></div>
+        <div class="item"><span class="num">1.</span><span class="cmd">绑定</span><span class="desc">绑定 MC 角色<span class="alias">（/bind）</span></span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">解绑</span><span class="desc">解绑自己的 MC 角色<span class="alias">（/unbind）</span></span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">我的绑定</span><span class="desc">查看自己的绑定与名额<span class="alias">（/mybind）</span></span></div>
         <div class="item"><span class="num">4.</span><span class="cmd">绑定列表</span><span class="desc">查看全部绑定</span></div>
-        <div class="item"><span class="num">5.</span><span class="cmd">名额</span><span class="desc">设置/查看 QQ 绑定名额</span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">名额</span><span class="desc">设置/查看 QQ 绑定名额<span class="alias">（/quota）</span></span></div>
         <div class="item"><span class="num">6.</span><span class="cmd">代绑</span><span class="desc">管理员给指定 QQ 绑定角色</span></div>
         <div class="item"><span class="num">7.</span><span class="cmd">强制解绑</span><span class="desc">管理员解绑指定 QQ</span></div>
       </div>
       <div class="group">
         <h2>服务器数据（Plan）</h2>
-        <div class="item"><span class="num">1.</span><span class="cmd">南瓜币</span><span class="desc">南瓜币排行榜</span></div>
-        <div class="item"><span class="num">2.</span><span class="cmd">我的南瓜币</span><span class="desc">我的南瓜币余额</span></div>
-        <div class="item"><span class="num">3.</span><span class="cmd">玩家</span><span class="desc">玩家档案</span></div>
-        <div class="item"><span class="num">4.</span><span class="cmd">在线</span><span class="desc">当前在线的服务器玩家</span></div>
-        <div class="item"><span class="num">5.</span><span class="cmd">服务器</span><span class="desc">服务器概况</span></div>
+        <div class="item"><span class="num">1.</span><span class="cmd">南瓜币</span><span class="desc">南瓜币排行榜<span class="alias">（/富豪榜）</span></span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">我的南瓜币</span><span class="desc">我的南瓜币余额<span class="alias">（/余额）</span></span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">在线榜</span><span class="desc">累计在线时长排行<span class="alias">（/时长榜）</span></span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">阵亡榜</span><span class="desc">阵亡次数排行<span class="alias">（/死亡榜 /deaths）</span></span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">击杀榜</span><span class="desc">击杀排行<span class="alias">（/击杀排行 /kills）</span></span></div>
+        <div class="item"><span class="num">6.</span><span class="cmd">玩家列表</span><span class="desc">服务器玩家列表<span class="alias">（/列表）</span></span></div>
+        <div class="item"><span class="num">7.</span><span class="cmd">玩家</span><span class="desc">玩家档案<span class="alias">（/查玩家 /player）</span></span></div>
+        <div class="item"><span class="num">8.</span><span class="cmd">在线</span><span class="desc">当前在线的服务器玩家<span class="alias">（/谁在线 /online）</span></span></div>
+        <div class="item"><span class="num">9.</span><span class="cmd">服务器</span><span class="desc">服务器概况<span class="alias">（/服况 /tps）</span></span></div>
       </div>
       <div class="group">
         <h2>娱乐</h2>
         <div class="item"><span class="num">1.</span><span class="cmd">一言</span><span class="desc">随机来一句话</span></div>
-        <div class="item"><span class="num">2.</span><span class="cmd">钓鱼</span><span class="desc">钓一条鱼攒积分，每天限次</span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">钓鱼</span><span class="desc">钓一条鱼攒积分，每天限次<span class="alias">（/fish）</span></span></div>
         <div class="item"><span class="num">3.</span><span class="cmd">抽卡</span><span class="desc">抽一张角色卡，消耗 10 积分，每天限次</span></div>
         <div class="item"><span class="num">4.</span><span class="cmd">成语</span><span class="desc">成语接龙</span></div>
-        <div class="item"><span class="num">5.</span><span class="cmd">真心话</span><span class="desc">随机真心话</span></div>
-        <div class="item"><span class="num">6.</span><span class="cmd">我的战绩</span><span class="desc">查看钓鱼/抽卡战绩</span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">真心话</span><span class="desc">随机真心话<span class="alias">（/truth）</span></span></div>
+        <div class="item"><span class="num">6.</span><span class="cmd">我的战绩</span><span class="desc">查看钓鱼/抽卡战绩<span class="alias">（/战绩）</span></span></div>
       </div>
   </div>
   <div class="foot">QQBOT · MENU　/menu 3 下一页</div>

@@ -46,6 +46,34 @@ export interface PlanProfile {
   opped: boolean;
 }
 
+/** 排行榜类型：累计在线时长 / 阵亡次数 / 击杀数。 */
+export type PlanRankKind = 'playtime' | 'deaths' | 'kills';
+
+/** 排行榜的一行。value 是主指标，extra 是次要指标（含义随榜单）。 */
+export interface PlanRankRow {
+  uuid: string;
+  name: string;
+  platform: 'java' | 'bedrock';
+  /** 主指标：在线秒数 / 阵亡次数 / 总击杀 */
+  value: number;
+  /** 次要指标：登录次数 / 被玩家击杀 / 玩家击杀 */
+  extra: number;
+}
+
+/** 玩家列表的一行：名字、最近在线、累计时长。 */
+export interface PlanPlayerRow {
+  uuid: string;
+  name: string;
+  platform: 'java' | 'bedrock';
+  /** 最近一次上线，epoch 毫秒；从没进过服是 0 */
+  lastSeen: number;
+  /** 当前是否在服里 */
+  online: boolean;
+  /** 累计在线秒数（已扣 AFK，在线中的会话按现在算） */
+  totalSeconds: number;
+  sessions: number;
+}
+
 /** 当前在线的玩家。 */
 export interface PlanOnlinePlayer {
   name: string;
@@ -83,6 +111,18 @@ export interface PlanLookup {
   balanceCount(): Promise<number>;
   /** 按游戏 ID / 中文昵称 / UUID 找一个人，附带他在服里的全部统计。 */
   profile(keyword: string): Promise<PlanProfile | null>;
+  /** 累计在线时长排行（已扣 AFK，在线中的会话按当前时间算）。 */
+  topPlaytime(limit: number, offset: number): Promise<PlanRankRow[]>;
+  /** 阵亡次数排行。 */
+  topDeaths(limit: number, offset: number): Promise<PlanRankRow[]>;
+  /** 击杀排行：玩家击杀 + 怪物击杀 的总和。 */
+  topKills(limit: number, offset: number): Promise<PlanRankRow[]>;
+  /** 榜单上有数据的玩家数（不是总玩家数）。 */
+  rankCount(kind: PlanRankKind): Promise<number>;
+  /** 玩家列表：按最近在线倒序，在服的排最前。 */
+  listPlayers(limit: number, offset: number): Promise<PlanPlayerRow[]>;
+  /** 注册过的玩家总数（不是在线人数）。 */
+  playerCount(): Promise<number>;
   onlinePlayers(): Promise<PlanOnlinePlayer[]>;
   summary(): Promise<PlanSummary | null>;
   close(): Promise<void>;
@@ -246,8 +286,9 @@ export class PlanReader implements PlanLookup {
 
     const [session] = await this.rows<RowDataPacket>(
       `SELECT COUNT(*) AS n,
-              COALESCE(SUM(CASE WHEN s.session_end > s.session_start
-                                THEN s.session_end - s.session_start ELSE 0 END), 0) AS ms,
+              COALESCE(SUM(CASE WHEN COALESCE(NULLIF(s.session_end, 0), ?) > s.session_start
+                                THEN COALESCE(NULLIF(s.session_end, 0), ?) - s.session_start
+                                ELSE 0 END), 0) AS ms,
               COALESCE(SUM(s.afk_time), 0) AS afk,
               COALESCE(SUM(s.mob_kills), 0) AS mobKills,
               COALESCE(SUM(s.deaths), 0) AS deaths,
@@ -255,7 +296,7 @@ export class PlanReader implements PlanLookup {
               COALESCE(MAX(s.session_start), 0) AS lastStart,
               SUM(CASE WHEN s.session_end IS NULL OR s.session_end = 0 THEN 1 ELSE 0 END) AS live
        FROM ${this.tbl}.\`plan_sessions\` s WHERE s.user_id = ?`,
-      [userId],
+      [Date.now(), Date.now(), userId],
     );
 
     const [pvp] = await this.rows<RowDataPacket>(
@@ -311,6 +352,174 @@ export class PlanReader implements PlanLookup {
       avgPing: ping?.avg == null ? null : Number(ping.avg),
       banned: Number(info?.banned ?? 0) === 1,
       opped: Number(info?.opped ?? 0) === 1,
+    };
+  }
+
+  /** 累计在线时长排行：只算已扣 AFK 的部分，在线中的会话按「现在」结算。 */
+  async topPlaytime(limit = 10, offset = 0): Promise<PlanRankRow[]> {
+    const now = Date.now();
+    const rows = await this.rows<RowDataPacket>(
+      `SELECT u.uuid AS uuid, u.name AS name,
+              COALESCE(SUM(CASE WHEN COALESCE(NULLIF(s.session_end, 0), ?) > s.session_start
+                                THEN COALESCE(NULLIF(s.session_end, 0), ?) - s.session_start
+                                ELSE 0 END), 0) - COALESCE(SUM(s.afk_time), 0) AS ms,
+              COUNT(*) AS sessions
+       FROM ${this.tbl}.\`plan_sessions\` s
+       JOIN ${this.tbl}.\`plan_users\` u ON u.id = s.user_id
+       GROUP BY u.id, u.uuid, u.name
+       HAVING ms > 0
+       ORDER BY ms DESC
+       LIMIT ? OFFSET ?`,
+      [now, now, limit, offset],
+    );
+    return rows.map((row) => this.toRankRow(
+      row,
+      Math.round(Number(row.ms ?? 0) / 1000),
+      Number(row.sessions ?? 0),
+    ));
+  }
+
+  /** 阵亡排行：总死亡次数，extra 是被玩家击杀的次数。 */
+  async topDeaths(limit = 10, offset = 0): Promise<PlanRankRow[]> {
+    const rows = await this.rows<RowDataPacket>(
+      `SELECT u.uuid AS uuid, u.name AS name,
+              COALESCE(SUM(s.deaths), 0) AS deaths,
+              (SELECT COUNT(*) FROM ${this.tbl}.\`plan_kills\` k
+               WHERE k.victim_uuid = u.uuid) AS pvp
+       FROM ${this.tbl}.\`plan_sessions\` s
+       JOIN ${this.tbl}.\`plan_users\` u ON u.id = s.user_id
+       GROUP BY u.id, u.uuid, u.name
+       HAVING deaths > 0
+       ORDER BY deaths DESC, pvp DESC
+       LIMIT ? OFFSET ?`,
+      [limit, offset],
+    );
+    return rows.map((row) => this.toRankRow(
+      row,
+      Number(row.deaths ?? 0),
+      Number(row.pvp ?? 0),
+    ));
+  }
+
+  /** 击杀排行：怪物击杀 + 玩家击杀，extra 是其中的玩家击杀。 */
+  async topKills(limit = 10, offset = 0): Promise<PlanRankRow[]> {
+    const rows = await this.rows<RowDataPacket>(
+      `SELECT t.uuid AS uuid, t.name AS name, t.mob AS mob, t.pvp AS pvp
+       FROM (
+         SELECT u.uuid AS uuid, u.name AS name,
+                COALESCE(SUM(s.mob_kills), 0) AS mob,
+                (SELECT COUNT(*) FROM ${this.tbl}.\`plan_kills\` k
+                 WHERE k.killer_uuid = u.uuid) AS pvp
+         FROM ${this.tbl}.\`plan_sessions\` s
+         JOIN ${this.tbl}.\`plan_users\` u ON u.id = s.user_id
+         GROUP BY u.id, u.uuid, u.name
+       ) t
+       WHERE t.mob + t.pvp > 0
+       ORDER BY (t.mob + t.pvp) DESC
+       LIMIT ? OFFSET ?`,
+      [limit, offset],
+    );
+    return rows.map((row) => this.toRankRow(
+      row,
+      Number(row.mob ?? 0) + Number(row.pvp ?? 0),
+      Number(row.pvp ?? 0),
+    ));
+  }
+
+  async rankCount(kind: PlanRankKind): Promise<number> {
+    const now = Date.now();
+    let sql: string;
+    let args: unknown[] = [];
+    if (kind === 'playtime') {
+      sql = `SELECT COUNT(*) AS n FROM (
+               SELECT u.id,
+                      COALESCE(SUM(CASE WHEN COALESCE(NULLIF(s.session_end, 0), ?) > s.session_start
+                                        THEN COALESCE(NULLIF(s.session_end, 0), ?) - s.session_start
+                                        ELSE 0 END), 0) - COALESCE(SUM(s.afk_time), 0) AS ms
+               FROM ${this.tbl}.\`plan_sessions\` s
+               JOIN ${this.tbl}.\`plan_users\` u ON u.id = s.user_id
+               GROUP BY u.id
+               HAVING ms > 0
+             ) t`;
+      args = [now, now];
+    } else if (kind === 'deaths') {
+      sql = `SELECT COUNT(*) AS n FROM (
+               SELECT u.id, COALESCE(SUM(s.deaths), 0) AS deaths
+               FROM ${this.tbl}.\`plan_sessions\` s
+               JOIN ${this.tbl}.\`plan_users\` u ON u.id = s.user_id
+               GROUP BY u.id
+               HAVING deaths > 0
+             ) t`;
+    } else {
+      sql = `SELECT COUNT(*) AS n FROM (
+               SELECT u.id,
+                      COALESCE(SUM(s.mob_kills), 0)
+                      + (SELECT COUNT(*) FROM ${this.tbl}.\`plan_kills\` k
+                         WHERE k.killer_uuid = u.uuid) AS total
+               FROM ${this.tbl}.\`plan_sessions\` s
+               JOIN ${this.tbl}.\`plan_users\` u ON u.id = s.user_id
+               GROUP BY u.id
+             ) t WHERE t.total > 0`;
+    }
+    const [row] = await this.rows<RowDataPacket>(sql, args);
+    return Number(row?.n ?? 0);
+  }
+
+  /**
+   * 玩家列表：在服的排最前，其次按最近上线时间倒序。
+   * 用 LEFT JOIN，从没进过服（只有注册记录）的人也会出来，排在最后。
+   */
+  async listPlayers(limit = 15, offset = 0): Promise<PlanPlayerRow[]> {
+    const now = Date.now();
+    const rows = await this.rows<RowDataPacket>(
+      `SELECT t.uuid, t.name, t.ms, t.sessions, t.live, t.last_seen
+       FROM (
+         SELECT u.id AS id, u.uuid AS uuid, u.name AS name,
+                COALESCE(SUM(CASE WHEN COALESCE(NULLIF(s.session_end, 0), ?) > s.session_start
+                                  THEN COALESCE(NULLIF(s.session_end, 0), ?) - s.session_start
+                                  ELSE 0 END), 0) - COALESCE(SUM(s.afk_time), 0) AS ms,
+                COUNT(s.user_id) AS sessions,
+                COALESCE(SUM(CASE WHEN s.user_id IS NOT NULL
+                                   AND (s.session_end IS NULL OR s.session_end = 0)
+                                  THEN 1 ELSE 0 END), 0) AS live,
+                COALESCE(MAX(GREATEST(COALESCE(s.session_end, 0), COALESCE(s.session_start, 0))), 0) AS last_seen
+         FROM ${this.tbl}.\`plan_users\` u
+         LEFT JOIN ${this.tbl}.\`plan_sessions\` s ON s.user_id = u.id
+         GROUP BY u.id, u.uuid, u.name
+       ) t
+       ORDER BY (t.live > 0) DESC, t.last_seen DESC, t.name ASC
+       LIMIT ? OFFSET ?`,
+      [now, now, Math.max(1, Math.min(50, Math.floor(limit))), Math.max(0, Math.floor(offset))],
+    );
+    return rows.map((row) => {
+      const name = stripColors(String(row.name ?? ''));
+      return {
+        uuid: String(row.uuid ?? ''),
+        name,
+        platform: name.startsWith('.') ? 'bedrock' : 'java',
+        lastSeen: Number(row.last_seen ?? 0),
+        online: Number(row.live ?? 0) > 0,
+        totalSeconds: Math.max(0, Math.round(Number(row.ms ?? 0) / 1000)),
+        sessions: Number(row.sessions ?? 0),
+      };
+    });
+  }
+
+  async playerCount(): Promise<number> {
+    const [row] = await this.rows<RowDataPacket>(
+      `SELECT COUNT(*) AS n FROM ${this.tbl}.\`plan_users\``,
+    );
+    return Number(row?.n ?? 0);
+  }
+
+  private toRankRow(row: RowDataPacket, value: number, extra: number): PlanRankRow {
+    const name = stripColors(String(row.name ?? ''));
+    return {
+      uuid: String(row.uuid ?? ''),
+      name,
+      platform: name.startsWith('.') ? 'bedrock' : 'java',
+      value: Math.max(0, Math.round(value)),
+      extra: Math.max(0, Math.round(extra)),
     };
   }
 
@@ -404,6 +613,24 @@ export class NullPlanReader implements PlanLookup {
   }
   async profile(_keyword: string): Promise<PlanProfile | null> {
     return null;
+  }
+  async topPlaytime(_limit = 10, _offset = 0): Promise<PlanRankRow[]> {
+    return [];
+  }
+  async topDeaths(_limit = 10, _offset = 0): Promise<PlanRankRow[]> {
+    return [];
+  }
+  async topKills(_limit = 10, _offset = 0): Promise<PlanRankRow[]> {
+    return [];
+  }
+  async rankCount(_kind: PlanRankKind): Promise<number> {
+    return 0;
+  }
+  async listPlayers(_limit = 15, _offset = 0): Promise<PlanPlayerRow[]> {
+    return [];
+  }
+  async playerCount(): Promise<number> {
+    return 0;
   }
   async onlinePlayers(): Promise<PlanOnlinePlayer[]> {
     return [];

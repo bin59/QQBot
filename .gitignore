@@ -10,3 +10,5 @@ dist-deploy/
 deploy/data.sql
 deploy/sync/
 deploy/deploy.env
+.workbuddy/memory
+.history/

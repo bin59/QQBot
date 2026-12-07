@@ -50,7 +50,7 @@ registerGameCommands(bot.router, bot.db);
 registerCardCommands(bot.router);
 registerServerInfoCommands(bot.router, bot.db);
 
-const commands = new Map(bot.router.list().map((item) => [item.name, item.description]));
+const commands = new Map(bot.router.list().map((item) => [item.name, item]));
 
 const pages = [
   {
@@ -65,7 +65,7 @@ const pages = [
     groups: [
       { name: '签到 · 积分 · 随机', items: ['签到', '积分榜', '我的积分', '倒计时', '骰子', '猜拳', '硬币', '抽签', '运势', '随机数'] },
       { name: 'MC 角色绑定', items: ['绑定', '解绑', '我的绑定', '绑定列表', '名额', '代绑', '强制解绑'] },
-      { name: '服务器数据（Plan）', items: ['南瓜币', '我的南瓜币', '玩家', '在线', '服务器'] },
+      { name: '服务器数据（Plan）', items: ['南瓜币', '我的南瓜币', '在线榜', '阵亡榜', '击杀榜', '玩家列表', '玩家', '在线', '服务器'] },
       { name: '娱乐', items: ['一言', '钓鱼', '抽卡', '成语', '真心话', '我的战绩'] },
     ],
   },
@@ -75,15 +75,16 @@ const pages = [
       { name: '群管 · 审核', items: ['防刷', '黑名单', '违规记录', '禁言', '解禁', '禁言列表', '禁言记录', '群信息', '入群申请', '审批', '群成员'] },
       { name: '定时 · 订阅', items: ['提醒', '每天', '每分', '任务列表', '任务删', '订阅', '订阅列表', '订阅删'] },
       { name: '工具 · 词库', items: ['天气', '翻译', '群报', '词云', '词条加', '词条群加', '词条删', '词条列表'] },
+      { name: 'AI · 对话', items: ['ai', 'ai清空'] },
     ],
   },
 ];
 
 /**
- * 不上海报的命令：命令本身照常可用（/help 里也有），只是不出现在群菜单图上。
+ * 不上菜单的命令（留空表示所有注册命令都上图）。
  * 校验时一并跳过，否则「真实命令必须全部进菜单」会报错。
  */
-const HIDDEN = new Set(['ai', 'ai清空']);
+const HIDDEN = new Set([]);
 
 // 校验：分类里的命令必须真实存在；真实命令必须全部出现在菜单里。
 const listed = new Set();
@@ -103,18 +104,41 @@ const esc = (value) => String(value).replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[c]));
 
+/**
+ * 菜单描述里要露出的常用别名。
+ * 规则：中文别名优先（短的在前），没有中文就挑 ≤6 字母的英文别名；
+ * 最多两个，太长（比如 hitokoto / translate）就不露，免得把描述挤没。
+ */
+function aliasHint(name) {
+  const command = commands.get(name);
+  const aliases = (command?.aliases ?? [])
+    .map((alias) => String(alias).trim())
+    .filter((alias) => alias && alias.toLowerCase() !== name.toLowerCase());
+  if (aliases.length === 0) return '';
+  const isCn = (text) => /[\u4e00-\u9fa5]/.test(text);
+  const byLen = (a, b) => a.length - b.length || a.localeCompare(b);
+  const picked = [
+    ...aliases.filter(isCn).sort(byLen).slice(0, 1),
+    ...aliases.filter((alias) => !isCn(alias) && alias.length <= 6).sort(byLen).slice(0, 1),
+  ];
+  if (picked.length === 0) return '';
+  // 两个加起来太长就只留中文那个
+  if (picked.join(' ').length > 10) picked.length = 1;
+  return picked.map((alias) => `/${alias}`).join(' ');
+}
+
 /** 菜单只显示简短用途，完整参数用法由 /help 提供。 */
-function shortDesc(text) {
+function shortDesc(text, max = 26) {
   let value = String(text ?? '').trim();
   value = value.replace(/（[^）]*）/g, '').replace(/\([^)]*\)/g, '').trim();
   if (/^管理员[：:]/.test(value)) value = value.replace(/^管理员[：:]\s*/, '');
   const head = value.split(/[：:；;]/)[0].trim();
   const out = head.length >= 2 ? head : value;
-  if (out.length <= 26) return out;
+  if (out.length <= max) return out;
   // 超长就在空格/斜杠处断开并加省略号，避免把「支持 1s /」这类切一半
-  const cut = out.slice(0, 26);
+  const cut = out.slice(0, max);
   const stop = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('/'), cut.lastIndexOf('，'), cut.lastIndexOf('、'));
-  const body = (stop >= 12 ? cut.slice(0, stop) : cut).trim().replace(/[，/、,]$/, '');
+  const body = (stop >= Math.min(12, max) ? cut.slice(0, stop) : cut).trim().replace(/[，/、,]$/, '');
   return `${body}…`;
 }
 
@@ -125,7 +149,12 @@ function renderPage(index) {
   const groups = page.groups.map((group) => `
       <div class="group">
         <h2>${esc(group.name)}</h2>
-        ${group.items.map((name, i) => `<div class="item"><span class="num">${i + 1}.</span><span class="cmd">${esc(name)}</span><span class="desc">${esc(shortDesc(commands.get(name)))}</span></div>`).join('\n        ')}
+        ${group.items.map((name, i) => {
+    const hint = aliasHint(name);
+    const desc = shortDesc(commands.get(name).description, hint ? Math.max(10, 24 - hint.length) : 26);
+    const alias = hint ? `<span class="alias">（${esc(hint)}）</span>` : '';
+    return `<div class="item"><span class="num">${i + 1}.</span><span class="cmd">${esc(name)}</span><span class="desc">${esc(desc)}${alias}</span></div>`;
+  }).join('\n        ')}
       </div>`).join('');
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -165,6 +194,7 @@ function renderPage(index) {
     font-family: Consolas, "Microsoft YaHei", monospace;
   }
   .desc { font-size: 12px; color: #a9c2d4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .alias { color: #5c9ec0; }
   .foot { margin-top: 12px; font-size: 12px; color: #4f6b80; text-align: right; }
 </style>
 </head>

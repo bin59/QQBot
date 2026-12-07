@@ -310,7 +310,7 @@ export function registerCardCommands(
 ): void {
   router.register({
     name: '解析',
-    aliases: ['card', '卡片解析', 'b站'],
+    aliases: ['卡片解析', 'b站', 'parse'],
     description: '解析小程序卡片：引用那张卡片发 /解析；或 /解析 <标题> 按标题搜 B 站',
     cooldownMs: 3000,
     handler: async ({ ctx, rawArgs }) => {

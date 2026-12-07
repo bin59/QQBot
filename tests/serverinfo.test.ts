@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Router } from '../src/router';
 import { NullDatabase, type BotDatabase } from '../src/db';
-import { NullPlanReader, type PlanBalance, type PlanLookup, type PlanProfile } from '../src/plan';
+import { NullPlanReader, type PlanBalance, type PlanLookup, type PlanPlayerRow, type PlanProfile, type PlanRankRow } from '../src/plan';
 import {
   formatAgo,
   formatMoney,
@@ -42,12 +42,31 @@ function profileRow(patch: Partial<PlanProfile> = {}): PlanProfile {
   };
 }
 
+function rankRow(name: string, value: number, extra = 0, platform: 'java' | 'bedrock' = 'java'): PlanRankRow {
+  return { uuid: `uuid-${name}`, name, platform, value, extra };
+}
+
+function playerRow(patch: Partial<PlanPlayerRow> = {}): PlanPlayerRow {
+  return {
+    uuid: 'uuid-1', name: 'PumpkinVegetable', platform: 'java',
+    lastSeen: Date.now() - 3 * 3_600_000, online: false,
+    totalSeconds: 695667, sessions: 628,
+    ...patch,
+  };
+}
+
 function fakePlan(patch: Partial<PlanLookup> = {}): PlanLookup {
   return {
     search: async () => [],
     topBalances: async () => [],
     balanceCount: async () => 0,
     profile: async () => null,
+    topPlaytime: async () => [],
+    topDeaths: async () => [],
+    topKills: async () => [],
+    rankCount: async () => 0,
+    listPlayers: async () => [],
+    playerCount: async () => 0,
     onlinePlayers: async () => [],
     summary: async () => null,
     close: async () => {},
@@ -151,6 +170,127 @@ test('/玩家：找不到人时给出下一步', async () => {
   await router.handle(makeCtx('/玩家 不存在的人'), bot);
   assert.match(replies[0]!, /没有「不存在的人」/);
   assert.match(replies[0]!, /\/id/);
+});
+
+test('/在线榜：时长、登录次数、翻页', async () => {
+  const plan = fakePlan({
+    topPlaytime: async (_limit, offset) => (offset === 0
+      ? [rankRow('tiebi', 695667, 628), rankRow('.Player1', 3600, 3, 'bedrock')]
+      : [rankRow('last', 600, 1)]),
+    rankCount: async () => 15,
+  });
+  const router = makeRouter(plan);
+  const { bot, replies } = makeBot(plan);
+
+  await router.handle(makeCtx('/在线榜'), bot);
+  const text = replies[0]!;
+  assert.match(text, /在线时长排行 · 共 15 人/);
+  assert.match(text, /1\. tiebi\s+8 天 1 小时 · 628 次登录/);
+  assert.match(text, /2\. \.Player1\s+1 小时 · 3 次登录 ·基岩/);
+  assert.match(text, /第 1\/2 页 · \/在线榜 2 看下一页/);
+
+  let captured = -1;
+  const page2 = fakePlan({
+    topPlaytime: async (_limit, offset) => { captured = offset; return [rankRow('last', 600, 1)]; },
+    rankCount: async () => 15,
+  });
+  const router2 = makeRouter(page2);
+  const bot2 = makeBot(page2);
+  await router2.handle(makeCtx('/在线榜 2', { userOpenid: 'U2' }), bot2.bot);
+  assert.equal(captured, 10);
+  assert.match(bot2.replies[0]!, /11\. last/);
+});
+
+test('/阵亡榜：次数与被玩家击杀', async () => {
+  const plan = fakePlan({
+    topDeaths: async () => [rankRow('tiebi', 1234, 56), rankRow('newbie', 3)],
+    rankCount: async () => 2,
+  });
+  const router = makeRouter(plan);
+  const { bot, replies } = makeBot(plan);
+  await router.handle(makeCtx('/阵亡榜'), bot);
+  const text = replies[0]!;
+  assert.match(text, /阵亡排行 · 共 2 人/);
+  assert.match(text, /1\. tiebi\s+1,234 次（被玩家 56）/);
+  assert.match(text, /2\. newbie\s+3 次$/m);
+  assert.match(text, /第 1\/1 页/);
+});
+
+test('/击杀榜：总击杀与其中的玩家击杀', async () => {
+  const plan = fakePlan({
+    topKills: async () => [rankRow('tiebi', 2345, 120), rankRow('.Player2', 88, 0, 'bedrock')],
+    rankCount: async () => 2,
+  });
+  const router = makeRouter(plan);
+  const { bot, replies } = makeBot(plan);
+  await router.handle(makeCtx('/击杀榜'), bot);
+  const text = replies[0]!;
+  assert.match(text, /击杀排行（玩家\+怪物）· 共 2 人/);
+  assert.match(text, /1\. tiebi\s+2,345（玩家 120）/);
+  assert.match(text, /2\. \.Player2\s+88 ·基岩/);
+});
+
+test('三个排行榜：没数据时说明原因', async () => {
+  const plan = fakePlan();
+  const router = makeRouter(plan);
+  const { bot, replies } = makeBot(plan);
+  await router.handle(makeCtx('/在线榜', { userOpenid: 'A' }), bot);
+  await router.handle(makeCtx('/阵亡榜', { userOpenid: 'B' }), bot);
+  await router.handle(makeCtx('/击杀榜', { userOpenid: 'C' }), bot);
+  assert.match(replies[0]!, /还没有在线时长记录/);
+  assert.match(replies[1]!, /还没有阵亡记录/);
+  assert.match(replies[2]!, /还没有击杀记录/);
+});
+
+test('/玩家列表：在线标记、最近在线、翻页', async () => {
+  const now = Date.now();
+  const plan = fakePlan({
+    listPlayers: async (_limit, offset) => (offset === 0
+      ? [
+        playerRow({
+          name: '.Player60748935', platform: 'bedrock', online: true,
+          lastSeen: now - 600_000, totalSeconds: 1_245_600, sessions: 851,
+        }),
+        playerRow(),
+      ]
+      : [playerRow({ name: 'lastone', lastSeen: now - 30 * 86_400_000, totalSeconds: 0, sessions: 0 })]),
+    playerCount: async () => 285,
+  });
+  const router = makeRouter(plan);
+  const { bot, replies } = makeBot(plan);
+
+  await router.handle(makeCtx('/玩家列表'), bot);
+  const text = replies[0]!;
+  assert.match(text, /玩家列表 · 共 285 人（本页 1 人在线）/);
+  assert.match(text, /1\. \.Player60748935\s+🟢 在线中\s+· 累计 14 天 10 小时 ·基岩/);
+  assert.match(text, /2\. PumpkinVegetable\s+3 小时前\s+· 累计 8 天 1 小时/);
+  assert.match(text, /第 1\/10 页 · \/玩家列表 2 看下一页 · 只列到前 150 名/);
+
+  let captured = -1;
+  const page2 = fakePlan({
+    listPlayers: async (_limit, offset) => { captured = offset; return [playerRow({ name: 'lastone' })]; },
+    playerCount: async () => 285,
+  });
+  const router2 = makeRouter(page2);
+  const bot2 = makeBot(page2);
+  await router2.handle(makeCtx('/玩家列表 2', { userOpenid: 'U2' }), bot2.bot);
+  assert.equal(captured, 15);
+  assert.match(bot2.replies[0]!, /16\. lastone/);
+  assert.doesNotMatch(bot2.replies[0]!, /人在线/);
+});
+
+test('/玩家列表：没有记录与翻过头', async () => {
+  const empty = fakePlan({ listPlayers: async () => [], playerCount: async () => 0 });
+  const router = makeRouter(empty);
+  const bot1 = makeBot(empty);
+  await router.handle(makeCtx('/玩家列表'), bot1.bot);
+  assert.match(bot1.replies[0]!, /还没有玩家记录/);
+
+  const gone = fakePlan({ listPlayers: async () => [], playerCount: async () => 3 });
+  const router2 = makeRouter(gone);
+  const bot2 = makeBot(gone);
+  await router2.handle(makeCtx('/玩家列表 2', { userOpenid: 'U2' }), bot2.bot);
+  assert.match(bot2.replies[0]!, /没有第 2 页了，一共 1 页/);
 });
 
 test('/在线：空列表与有数据', async () => {
