@@ -62,6 +62,11 @@ for f in deploy/*; do
 done
 [ -f deploy/data.sql ] && cp -f deploy/data.sql "${DEST}/deploy/"
 [ -f deploy/data.sql ] && ok "已包含 deploy/data.sql"
+# 增量迁移目录（老库只补新表时用）
+if [ -d deploy/migrations ]; then
+  cp -a deploy/migrations "${DEST}/deploy/"
+  ok "已包含 deploy/migrations/"
+fi
 if [ -f deploy/deploy.env ]; then
   printf '\033[33m  ! 已排除 deploy/deploy.env（含密钥），云端请从 deploy.env.example 复制\033[0m\n'
 fi

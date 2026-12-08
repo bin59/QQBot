@@ -2,6 +2,8 @@ import type { Config } from './config';
 import type { BotDatabase } from './db';
 import type { Logger } from './logger';
 import { FISH_DAILY_LIMIT, GACHA_COST, GACHA_DAILY_LIMIT } from './features/games';
+import { MAX_MUTE_SECONDS, MIN_MUTE_SECONDS } from './features/mute';
+import { cloneDefaultChatRules, type ChatRuleSetting } from './features/chatrules';
 
 /**
  * 网页后台可改的运行参数。
@@ -20,6 +22,8 @@ export interface ChatSettings {
   userCooldownMs: number;
   useAi: boolean;
   systemPrompt: string;
+  /** 本地台词规则，网页后台可增删改、启停、排序。 */
+  rules: ChatRuleSetting[];
 }
 
 /** 大模型接入参数（OpenAI 兼容接口）。 */
@@ -41,14 +45,30 @@ export interface GameSettings {
   fishDailyLimit: number;
 }
 
+/** 自动禁言（全局生效，优先于 /防刷 里的按群动作）。 */
+export interface RepeatSettings {
+  enabled: boolean;
+  /** 同一人连发几条完全相同的内容算刷屏（默认 5）。 */
+  repeatCount: number;
+  /** 命中任意关键词也直接禁言（空数组 = 不启用关键词规则）。 */
+  keywords: string[];
+  /** 命中后禁言秒数（默认 300 = 5 分钟，QQ 官方上限 30 天）。 */
+  muteSeconds: number;
+}
+
 export interface RuntimeSettings {
   chat: ChatSettings;
   ai: AiSettings;
   games: GameSettings;
+  repeat: RepeatSettings;
 }
 
 /** `bot_settings` 里的键：一条 JSON 存全部可调参数，读一次就够。 */
 export const SETTINGS_KEY = 'runtime';
+
+export const DEFAULT_REPEAT_SETTINGS: RepeatSettings = {
+  enabled: true, repeatCount: 5, keywords: [], muteSeconds: 300,
+};
 
 export function defaultGameSettings(): GameSettings {
   return { gachaCost: GACHA_COST, gachaDailyLimit: GACHA_DAILY_LIMIT, fishDailyLimit: FISH_DAILY_LIMIT };
@@ -57,9 +77,10 @@ export function defaultGameSettings(): GameSettings {
 /** 从 .env 推导的默认值（每次返回新对象，调用方随便改）。 */
 export function defaultSettings(config: Config): RuntimeSettings {
   return {
-    chat: { ...config.chat },
+    chat: { ...config.chat, rules: cloneDefaultChatRules() },
     ai: { ...config.ai },
     games: defaultGameSettings(),
+    repeat: { ...DEFAULT_REPEAT_SETTINGS },
   };
 }
 
@@ -106,6 +127,84 @@ function asNumber(
   return parsed;
 }
 
+/** 触发禁言的关键词：支持数组或一行/逗号分隔的字符串，去空去重。 */
+function asKeywordList(value: unknown, errors: string[]): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  const raw = Array.isArray(value)
+    ? value.map((item) => String(item ?? ''))
+    : String(value).split(/[,，、\n\r]+/);
+  const out: string[] = [];
+  for (const item of raw) {
+    const word = item.trim();
+    if (!word) continue;
+    if (word.length > 50) {
+      errors.push('触发关键词每个最多 50 个字');
+      continue;
+    }
+    if (!out.includes(word)) out.push(word);
+  }
+  if (out.length > 50) {
+    errors.push('触发关键词最多 50 个');
+    return undefined;
+  }
+  return out;
+}
+
+/** 本地台词规则：按顺序匹配，正则要能编译，回复至少一条。 */
+function asChatRules(value: unknown, errors: string[]): ChatRuleSetting[] | undefined {
+  if (!Array.isArray(value)) {
+    errors.push('本地台词需要是规则数组');
+    return undefined;
+  }
+  if (value.length > 100) {
+    errors.push('本地台词最多 100 条');
+    return undefined;
+  }
+  const names = new Set<string>();
+  const out: ChatRuleSetting[] = [];
+  for (const [index, item] of value.entries()) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      errors.push(`第 ${index + 1} 条台词格式不对`);
+      continue;
+    }
+    const row = item as Record<string, unknown>;
+    const name = String(row.name ?? '').trim();
+    if (!name || name.length > 40) {
+      errors.push(`第 ${index + 1} 条台词的名字要填，且不超过 40 个字`);
+      continue;
+    }
+    if (names.has(name)) {
+      errors.push(`台词名字「${name}」重复了`);
+      continue;
+    }
+    names.add(name);
+    const pattern = String(row.pattern ?? '').trim();
+    if (!pattern || pattern.length > 300) {
+      errors.push(`台词「${name}」的正则要填，且不超过 300 个字符`);
+      continue;
+    }
+    try {
+      new RegExp(pattern, 'i');
+    } catch {
+      errors.push(`台词「${name}」的正则写错了`);
+      continue;
+    }
+    const replies = Array.isArray(row.replies)
+      ? row.replies.map((reply) => String(reply ?? '').trim()).filter(Boolean)
+      : [];
+    if (replies.length === 0 || replies.length > 20) {
+      errors.push(`台词「${name}」的回复要 1~20 条`);
+      continue;
+    }
+    if (replies.some((reply) => reply.length > 300)) {
+      errors.push(`台词「${name}」的单条回复最多 300 字`);
+      continue;
+    }
+    out.push({ name, pattern, replies, enabled: row.enabled !== false && row.enabled !== '0' && row.enabled !== 0 });
+  }
+  return out;
+}
+
 /**
  * 把网页提交的片段合并到当前值上。
  * 只认已知字段，非法值收集成错误列表整批拒绝（不会写一半）。
@@ -119,6 +218,7 @@ export function applySettingsPatch(
     chat: { ...current.chat },
     ai: { ...current.ai },
     games: { ...current.games },
+    repeat: { ...DEFAULT_REPEAT_SETTINGS, ...current.repeat },
   };
   if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
     return { value: next, errors: ['请求体需要是对象'] };
@@ -127,6 +227,7 @@ export function applySettingsPatch(
   const chat = body.chat && typeof body.chat === 'object' ? body.chat as Record<string, unknown> : {};
   const ai = body.ai && typeof body.ai === 'object' ? body.ai as Record<string, unknown> : {};
   const games = body.games && typeof body.games === 'object' ? body.games as Record<string, unknown> : {};
+  const repeat = body.repeat && typeof body.repeat === 'object' ? body.repeat as Record<string, unknown> : {};
 
   const enabled = asBool(chat.enabled, '接话开关', errors);
   if (enabled !== undefined) next.chat.enabled = enabled;
@@ -154,6 +255,11 @@ export function applySettingsPatch(
     if (!prompt) errors.push('闲聊人设提示词不能为空');
     else if (prompt.length > 800) errors.push('闲聊人设提示词最多 800 字');
     else next.chat.systemPrompt = prompt;
+  }
+
+  if (chat.rules !== undefined) {
+    const rules = asChatRules(chat.rules, errors);
+    if (rules !== undefined) next.chat.rules = rules;
   }
 
   // ---- 大模型接入 ----
@@ -209,6 +315,16 @@ export function applySettingsPatch(
 
   const fishDailyLimit = asNumber(games.fishDailyLimit, '每日钓鱼次数', 1, 100, errors);
   if (fishDailyLimit !== undefined) next.games.fishDailyLimit = fishDailyLimit;
+
+  // ---- 连续重复刷屏 ----
+  const repeatEnabled = asBool(repeat.enabled, '连续重复禁言开关', errors);
+  if (repeatEnabled !== undefined) next.repeat.enabled = repeatEnabled;
+  const repeatCount = asNumber(repeat.repeatCount, '连续重复次数', 2, 50, errors);
+  if (repeatCount !== undefined) next.repeat.repeatCount = repeatCount;
+  const muteKeywords = asKeywordList(repeat.keywords, errors);
+  if (muteKeywords !== undefined) next.repeat.keywords = muteKeywords;
+  const repeatMuteSeconds = asNumber(repeat.muteSeconds, '重复禁言秒数', MIN_MUTE_SECONDS, MAX_MUTE_SECONDS, errors);
+  if (repeatMuteSeconds !== undefined) next.repeat.muteSeconds = repeatMuteSeconds;
 
   return { value: next, errors };
 }
@@ -298,9 +414,10 @@ export class SettingsStore {
       if (saved) this.updatedAtText = saved;
       this.log?.info('运行参数已更新', {
         by,
-        chat: `${this.current.chat.enabled ? '开' : '关'} / ${this.current.chat.nickname} / ${Math.round(this.current.chat.rate * 100)}%`,
+        chat: `${this.current.chat.enabled ? '开' : '关'} / ${this.current.chat.nickname} / ${Math.round(this.current.chat.rate * 100)}% / 台词 ${this.current.chat.rules.length} 条`,
         ai: `${this.current.ai.enabled ? '开' : '关'} / ${this.current.ai.model} / 密钥${this.current.ai.apiKey ? '已配' : '未配'}`,
         games: `抽卡 ${this.current.games.gachaCost} 分 × ${this.current.games.gachaDailyLimit} 次，钓鱼 ${this.current.games.fishDailyLimit} 次`,
+        repeat: `${this.current.repeat.enabled ? '开' : '关'} / 连续 ${this.current.repeat.repeatCount} 次 / 关键词 ${this.current.repeat.keywords.length} 个 / 禁言 ${this.current.repeat.muteSeconds} 秒`,
       });
     } catch (error) {
       this.log?.warn('运行参数写库失败，仅本次运行生效', { error: String(error) });

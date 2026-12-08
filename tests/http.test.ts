@@ -93,3 +93,78 @@ test('网页管理：页面、鉴权、概览、日志与数据接口', async ()
     server.stop();
   }
 });
+
+test('网页管理：公会总览与详情接口', async () => {
+  const env = {
+    ...process.env,
+    QQBOT_HTTP_PORT: '0',
+    QQBOT_HTTP_TOKEN: 'test-token',
+    QQBOT_DB_ENABLED: 'false',
+  };
+  const config = loadConfig({ dryRun: true }, env);
+  const logger = new Logger('info', undefined, 50);
+  const bot = new QQBot(config, logger);
+  bot.logger = logger;
+
+  const guild = {
+    id: 7, name: '南瓜派', notice: '今晚团本', description: '休闲公会，欢迎养老玩家', ownerOpenid: 'O1', joinMode: 'approve' as const,
+    createdAt: '2026-12-08 21:00:00', memberCount: 2, contribution: 120,
+  };
+  let capturedSort = '';
+  const db: any = new NullDatabase();
+  db.listGuilds = async (_limit: number, _offset: number, sort: string) => { capturedSort = sort; return [guild]; };
+  db.counts = async () => ({ guild_announcements: 3 });
+  let memberScene = '';
+  db.getMember = async (_openid: string, scene: string) => {
+    memberScene = scene;
+    return { name: '狂笑南瓜切蔬菜', groupName: 'PumpkinVegetable' };
+  };
+  db.countGuildRequests = async () => 1;
+  db.countGuildAnnouncements = async () => 2;
+  db.getGuildById = async (id: number) => (id === 7 ? guild : null);
+  db.listGuildMembers = async () => [{
+    guildId: 7, openid: 'O1', displayName: '南瓜', role: 'leader', contribution: 100,
+    chatPoints: 60, donatedPoints: 40, joinedAt: '2026-12-08 21:00:00', lastActive: '',
+  }];
+  db.listGuildAnnouncements = async () => [{
+    id: 1, guildId: 7, authorOpenid: 'O1', authorName: '南瓜',
+    content: '集合', atAll: true, createdAt: '2026-12-08 22:15',
+  }];
+  db.listGuildRequests = async () => [{
+    guildId: 7, openid: 'O2', displayName: '鱼片', createdAt: '2026-12-08 22:10',
+  }];
+  db.getGuildPlayerNames = async () => new Map([['O1', 'PumpkinVegetable']]);
+  bot.db = db;
+  registerBuiltinCommands(bot.router);
+
+  const server = new LocalHttpServer(bot, logger);
+  server.start();
+  const base = `http://127.0.0.1:${await waitPort(server)}`;
+  const headers = { 'X-Local-Token': 'test-token' };
+
+  try {
+    assert.equal((await fetch(`${base}/api/guilds`)).status, 401);
+
+    const list = await (await fetch(`${base}/api/guilds?sort=contribution`, { headers })).json();
+    assert.equal(list.guilds.length, 1);
+    assert.equal(list.guilds[0].ownerName, 'PumpkinVegetable');
+    assert.equal(list.guilds[0].description, '休闲公会，欢迎养老玩家');
+    assert.equal(memberScene, 'group');
+    assert.equal(list.guilds[0].pending, 1);
+    assert.equal(list.guilds[0].announcementCount, 2);
+    assert.deepEqual(list.totals, { guilds: 1, members: 2, contribution: 120, announcements: 3 });
+    assert.equal(capturedSort, 'contribution');
+
+    const detail = await (await fetch(`${base}/api/guild/detail?id=7`, { headers })).json();
+    assert.equal(detail.guild.name, '南瓜派');
+    assert.equal(detail.ownerName, 'PumpkinVegetable');
+    assert.equal(detail.members[0].gameName, 'PumpkinVegetable');
+    assert.equal(detail.announcements[0].atAll, true);
+    assert.equal(detail.requests[0].displayName, '鱼片');
+
+    assert.equal((await fetch(`${base}/api/guild/detail?id=abc`, { headers })).status, 400);
+    assert.equal((await fetch(`${base}/api/guild/detail?id=99`, { headers })).status, 404);
+  } finally {
+    server.stop();
+  }
+});

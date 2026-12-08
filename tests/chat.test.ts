@@ -105,11 +105,23 @@ test('触发优先级：被 @ 一定接，其次叫名字，最后才轮到概�
 test('台词表按意图命中，命不中就交给兜底池', () => {
   assert.match(String(ruleReply('你好', 0)), /在|咕|说|醒/);
   assert.match(String(ruleReply('哈哈哈哈', 0)), /笑|开心|没好事/);
-  assert.match(String(ruleReply('你是谁啊', 0)), /大肥鱼|鲸鱼娘/);
+  assert.match(String(ruleReply('你是谁啊', 0)), /大肥鱼|鲸鱼娘|你爹/);
   assert.match(String(ruleReply('好累啊不想动', 0)), /歇|撑|本鱼在/);
   assert.equal(ruleReply('这个区块怎么挖', 0), null);
   assert.equal(ruleReply('这个区块怎么挖'), null);
   assert.ok(chatCorpus().includes(fallbackReply(0)));
+});
+
+test('网页配的台词规则生效：自定义正则、停用与顺序', () => {
+  const rules = [
+    { name: 'custom', pattern: '^喵', replies: ['汪'], enabled: true },
+    { name: 'off', pattern: '喵', replies: ['不该出现'], enabled: false },
+  ];
+  assert.equal(ruleReply('喵一下', 0, rules), '汪');
+  assert.equal(ruleReply('你好', 0, rules), null);
+  assert.equal(ruleReply('喵一下', 0, []), null);
+  assert.ok(chatCorpus(rules).includes('汪'));
+  assert.ok(!chatCorpus(rules).includes('不该出现'));
 });
 
 test('台词表里的句子都短、不冒充真人、不报内部信息', () => {

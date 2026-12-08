@@ -70,6 +70,11 @@ export interface Config {
     enabled: boolean;
     database: string;
   };
+  skin: {
+    enabled: boolean;
+    /** 皮肤站地址（LittleSkin），用作 yggdrasil 查询 */
+    apiBase: string;
+  };
   tools: {
     weatherUrl: string;
     translateUrl: string;
@@ -235,6 +240,10 @@ export function loadConfig(options: { dryRun?: boolean } = {}, env: NodeJS.Proce
     plan: {
       enabled: (env.QQBOT_PLAN_ENABLED ?? 'true').toLowerCase() !== 'false',
       database: env.QQBOT_PLAN_DB?.trim() || 'plan',
+    },
+    skin: {
+      enabled: (env.QQBOT_SKIN_ENABLED ?? 'true').toLowerCase() !== 'false',
+      apiBase: (env.QQBOT_SKIN_API?.trim() || 'https://littleskin.cn').replace(/\/+$/, ''),
     },
     tools: {
       weatherUrl: env.QQBOT_TOOL_WEATHER_URL?.trim() || 'https://wttr.in/{city}?format=3',

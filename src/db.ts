@@ -308,6 +308,57 @@ export interface McBindResult {
   binding?: McBindingRow;
 }
 
+/** 公会里的身份：会长唯一，副会长可多个。 */
+export type GuildRole = 'leader' | 'vice' | 'member';
+/** 加入方式：自由加入 / 需要审批。 */
+export type GuildJoinMode = 'open' | 'approve';
+
+export interface GuildRow {
+  id: number;
+  name: string;
+  notice: string;
+  /** 公会长期介绍：宗旨、招募要求等，跟公告分开存 */
+  description: string;
+  ownerOpenid: string;
+  joinMode: GuildJoinMode;
+  createdAt: string;
+  /** 成员数、总贡献：列表与名片用的聚合值 */
+  memberCount: number;
+  contribution: number;
+}
+
+export interface GuildMemberRow {
+  guildId: number;
+  openid: string;
+  displayName: string;
+  role: GuildRole;
+  /** 贡献 = 发言 + 捐献 */
+  contribution: number;
+  chatPoints: number;
+  donatedPoints: number;
+  joinedAt: string;
+  lastActive: string;
+}
+
+export interface GuildRequestRow {
+  guildId: number;
+  openid: string;
+  displayName: string;
+  createdAt: string;
+}
+
+/** 公会公告历史：每次发布留底，名片上的 notice 只是最新一条。 */
+export interface GuildAnnouncementRow {
+  id: number;
+  guildId: number;
+  authorOpenid: string;
+  authorName: string;
+  content: string;
+  /** 发布时是否 @ 了公会全体成员 */
+  atAll: boolean;
+  createdAt: string;
+}
+
 export interface GroupConfigRow {
   groupOpenid: string;
   welcomeEnabled: boolean;
@@ -387,6 +438,36 @@ export interface KeywordRow {
   matchType: KeywordMatch;
   keyword: string;
   reply: string;
+  enabled: boolean;
+  hitCount: number;
+  createdAt: string;
+}
+
+/** 命令名统一格式：去前导斜杠和空白、转小写。内置命令名与自定义命令名都按这个比。 */
+export function normalizeCommandName(value: unknown): string {
+  return String(value ?? '').trim().replace(/^\/+/, '').trim().toLowerCase();
+}
+
+/** 别名输入按逗号 / 中文逗号 / 顿号 / 空白 / 换行拆分，去重去空。 */
+export function parseCommandAliases(value: unknown): string[] {
+  const raw = Array.isArray(value) ? value.join(',') : String(value ?? '');
+  const out: string[] = [];
+  for (const part of raw.split(/[,，、\s]+/)) {
+    const name = normalizeCommandName(part);
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+/** 网页后台定义的自定义命令：群里发 /name 或任一 /aliases 时回复同一段 reply。 */
+export interface CustomCommandRow {
+  id: number;
+  name: string;
+  /** 别名列表（已小写）；和 name 指向同一条回复、共用命中计数。 */
+  aliases: string[];
+  reply: string;
+  scope: 'all' | 'group';
+  groupOpenid: string;
   enabled: boolean;
   hitCount: number;
   createdAt: string;
@@ -723,6 +804,21 @@ export class Database {
           KEY \`idx_kw_scope\` (\`scope\`, \`group_openid\`, \`enabled\`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+        `CREATE TABLE IF NOT EXISTS ${this.t('custom_commands')} (
+          \`id\` BIGINT NOT NULL AUTO_INCREMENT,
+          \`name\` VARCHAR(64) NOT NULL,
+          \`aliases\` VARCHAR(1000) NOT NULL DEFAULT '',
+          \`reply\` TEXT NOT NULL,
+          \`scope\` VARCHAR(10) NOT NULL DEFAULT 'all',
+          \`group_openid\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`enabled\` TINYINT(1) NOT NULL DEFAULT 1,
+          \`hit_count\` INT NOT NULL DEFAULT 0,
+          \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`id\`),
+          UNIQUE KEY \`uk_cc_name\` (\`name\`),
+          KEY \`idx_cc_scope\` (\`scope\`, \`group_openid\`, \`enabled\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
         `CREATE TABLE IF NOT EXISTS ${this.t('ai_sessions')} (
           \`user_openid\` VARCHAR(255) NOT NULL,
           \`history_json\` TEXT NOT NULL,
@@ -854,6 +950,55 @@ export class Database {
           KEY \`idx_gacha_created\` (\`created_at\`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+        `CREATE TABLE IF NOT EXISTS ${this.t('guilds')} (
+          \`id\` BIGINT NOT NULL AUTO_INCREMENT,
+          \`name\` VARCHAR(32) NOT NULL,
+          \`notice\` VARCHAR(500) NOT NULL DEFAULT '',
+          \`description\` VARCHAR(1000) NOT NULL DEFAULT '',
+          \`owner_openid\` VARCHAR(255) NOT NULL,
+          \`join_mode\` VARCHAR(10) NOT NULL DEFAULT 'approve',
+          \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`id\`),
+          UNIQUE KEY \`uq_guild_name\` (\`name\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        `CREATE TABLE IF NOT EXISTS ${this.t('guild_members')} (
+          \`guild_id\` BIGINT NOT NULL,
+          \`user_openid\` VARCHAR(255) NOT NULL,
+          \`role\` VARCHAR(10) NOT NULL DEFAULT 'member',
+          \`display_name\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`contribution\` INT NOT NULL DEFAULT 0,
+          \`chat_points\` INT NOT NULL DEFAULT 0,
+          \`donated_points\` INT NOT NULL DEFAULT 0,
+          \`joined_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          \`last_active\` DATETIME(3) DEFAULT NULL,
+          PRIMARY KEY (\`guild_id\`, \`user_openid\`),
+          UNIQUE KEY \`uq_guild_member\` (\`user_openid\`),
+          KEY \`idx_guild_contribution\` (\`guild_id\`, \`contribution\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        `CREATE TABLE IF NOT EXISTS ${this.t('guild_requests')} (
+          \`id\` BIGINT NOT NULL AUTO_INCREMENT,
+          \`guild_id\` BIGINT NOT NULL,
+          \`user_openid\` VARCHAR(255) NOT NULL,
+          \`display_name\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`id\`),
+          UNIQUE KEY \`uq_guild_request\` (\`guild_id\`, \`user_openid\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        `CREATE TABLE IF NOT EXISTS ${this.t('guild_announcements')} (
+          \`id\` BIGINT NOT NULL AUTO_INCREMENT,
+          \`guild_id\` BIGINT NOT NULL,
+          \`author_openid\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`author_name\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`content\` VARCHAR(500) NOT NULL,
+          \`at_all\` TINYINT(1) NOT NULL DEFAULT 0,
+          \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`id\`),
+          KEY \`idx_guild_announcement\` (\`guild_id\`, \`id\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
         `CREATE TABLE IF NOT EXISTS ${this.t('settings')} (
           \`k\` VARCHAR(64) NOT NULL,
           \`v\` TEXT NOT NULL,
@@ -872,6 +1017,8 @@ export class Database {
       await this.migrateCheckinColumns(conn);
       await this.migrateGroupConfigColumns(conn);
       await this.migrateMemberNameColumns(conn);
+      await this.ensureColumn(conn, 'custom_commands', 'aliases', "`aliases` VARCHAR(1000) NOT NULL DEFAULT ''");
+      await this.ensureColumn(conn, 'guilds', 'description', "`description` VARCHAR(1000) NOT NULL DEFAULT ''");
       await this.migrateLogTimezone(conn);
     } finally {
       conn.release();
@@ -1042,7 +1189,7 @@ export class Database {
    */
   private async ensureColumn(
     conn: PoolConnection,
-    table: 'checkins' | 'group_config' | 'members',
+    table: 'checkins' | 'group_config' | 'members' | 'custom_commands' | 'guilds',
     column: string,
     ddl: string,
   ): Promise<void> {
@@ -2156,8 +2303,110 @@ export class Database {
     return result.affectedRows;
   }
 
+  /** 网页后台改词条：只更新传进来的字段，返回受影响行数。 */
+  async updateKeyword(
+    id: number,
+    patch: Partial<Pick<KeywordRow, 'scope' | 'groupOpenid' | 'matchType' | 'keyword' | 'reply' | 'enabled'>>,
+  ): Promise<number> {
+    const fields: string[] = [];
+    const values: (string | number | boolean | null)[] = [];
+    if (patch.scope !== undefined) { fields.push('`scope` = ?'); values.push(patch.scope); }
+    if (patch.groupOpenid !== undefined) { fields.push('`group_openid` = ?'); values.push(patch.groupOpenid); }
+    if (patch.matchType !== undefined) { fields.push('`match_type` = ?'); values.push(patch.matchType); }
+    if (patch.keyword !== undefined) { fields.push('`keyword` = ?'); values.push(patch.keyword); }
+    if (patch.reply !== undefined) { fields.push('`reply` = ?'); values.push(patch.reply); }
+    if (patch.enabled !== undefined) { fields.push('`enabled` = ?'); values.push(patch.enabled ? 1 : 0); }
+    if (fields.length === 0) return 0;
+    values.push(id);
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('keywords')} SET ${fields.join(', ')} WHERE \`id\` = ?`, values,
+    );
+    return result.affectedRows;
+  }
+
   async deleteKeyword(id: number): Promise<number> {
     const result = await this.q<ResultSetHeader>(`DELETE FROM ${this.t('keywords')} WHERE \`id\` = ?`, [id]);
+    return result.affectedRows;
+  }
+
+  // ---------- 自定义命令（网页配置，群里打 /名字 触发） ----------
+
+  private customCommandSelect(): string {
+    return `SELECT \`id\`, \`name\`, \`aliases\`, \`reply\`, \`scope\`, \`group_openid\` AS \`groupOpenid\`,
+                   \`enabled\`, \`hit_count\` AS \`hitCount\`,
+                   DATE_FORMAT(\`created_at\`, '%Y-%m-%d %H:%i:%s') AS \`createdAt\`
+            FROM ${this.t('custom_commands')}`;
+  }
+
+  private toCustomCommand(row: RowDataPacket): CustomCommandRow {
+    return { ...(row as unknown as CustomCommandRow), aliases: parseCommandAliases(row.aliases) };
+  }
+
+  /** 某场景可见的启用命令：全局 + 该群。 */
+  async getCustomCommands(groupOpenid?: string): Promise<CustomCommandRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `${this.customCommandSelect()} WHERE \`enabled\` = 1 AND (\`scope\` = 'all' OR \`group_openid\` = ?)
+       ORDER BY \`name\``,
+      [groupOpenid ?? ''],
+    );
+    return rows.map((row) => this.toCustomCommand(row));
+  }
+
+  async getCustomCommandList(limit = 200): Promise<CustomCommandRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `${this.customCommandSelect()} ORDER BY \`id\` DESC LIMIT ${Math.max(1, Math.min(500, Math.floor(limit)))}`,
+    );
+    return rows.map((row) => this.toCustomCommand(row));
+  }
+
+  async addCustomCommand(
+    name: string, reply: string, scope: 'all' | 'group', groupOpenid: string, aliases: string[] = [],
+  ): Promise<CustomCommandRow> {
+    const result = await this.q<ResultSetHeader>(
+      `INSERT INTO ${this.t('custom_commands')} (\`name\`, \`aliases\`, \`reply\`, \`scope\`, \`group_openid\`)
+       VALUES (?, ?, ?, ?, ?)`,
+      [name, aliases.join(','), reply, scope, scope === 'group' ? groupOpenid : ''],
+    );
+    return {
+      id: Number(result.insertId), name, aliases, reply, scope,
+      groupOpenid: scope === 'group' ? groupOpenid : '',
+      enabled: true, hitCount: 0, createdAt: '',
+    };
+  }
+
+  async updateCustomCommand(
+    id: number,
+    patch: Partial<Pick<CustomCommandRow, 'name' | 'aliases' | 'reply' | 'scope' | 'groupOpenid' | 'enabled'>>,
+  ): Promise<number> {
+    const fields: string[] = [];
+    const values: (string | number | boolean | null)[] = [];
+    if (patch.name !== undefined) { fields.push('`name` = ?'); values.push(patch.name); }
+    if (patch.aliases !== undefined) { fields.push('`aliases` = ?'); values.push(patch.aliases.join(',')); }
+    if (patch.reply !== undefined) { fields.push('`reply` = ?'); values.push(patch.reply); }
+    if (patch.scope !== undefined) { fields.push('`scope` = ?'); values.push(patch.scope); }
+    if (patch.groupOpenid !== undefined) { fields.push('`group_openid` = ?'); values.push(patch.groupOpenid); }
+    if (patch.enabled !== undefined) { fields.push('`enabled` = ?'); values.push(patch.enabled ? 1 : 0); }
+    if (fields.length === 0) return 0;
+    values.push(id);
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('custom_commands')} SET ${fields.join(', ')} WHERE \`id\` = ?`, values,
+    );
+    return result.affectedRows;
+  }
+
+  async setCustomCommandEnabled(id: number, enabled: boolean): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('custom_commands')} SET \`enabled\` = ? WHERE \`id\` = ?`, [enabled ? 1 : 0, id],
+    );
+    return result.affectedRows;
+  }
+
+  async hitCustomCommand(id: number): Promise<void> {
+    await this.q(`UPDATE ${this.t('custom_commands')} SET \`hit_count\` = \`hit_count\` + 1 WHERE \`id\` = ?`, [id]);
+  }
+
+  async deleteCustomCommand(id: number): Promise<number> {
+    const result = await this.q<ResultSetHeader>(`DELETE FROM ${this.t('custom_commands')} WHERE \`id\` = ?`, [id]);
     return result.affectedRows;
   }
 
@@ -2677,8 +2926,429 @@ export class Database {
     return (await this.getSetting(key))?.updatedAt ?? '';
   }
 
+  // ---- 公会 ----
+
+  /** 公会行 + 成员数 / 总贡献两个聚合值，单条查询也走这套列。 */
+  private guildColumns(): string {
+    const members = this.t('guild_members');
+    return [
+      'g.`id`, g.`name`, g.`notice`, g.`description`, g.`owner_openid` AS `ownerOpenid`,',
+      "g.`join_mode` AS `joinMode`, DATE_FORMAT(g.`created_at`, '%Y-%m-%d %H:%i:%s') AS `createdAt`,",
+      `(SELECT COUNT(*) FROM ${members} gm WHERE gm.\`guild_id\` = g.\`id\`) AS \`memberCount\`,`,
+      `(SELECT COALESCE(SUM(gm.\`contribution\`), 0) FROM ${members} gm WHERE gm.\`guild_id\` = g.\`id\`) AS \`contribution\``,
+    ].join(' ');
+  }
+
+  private normalizeGuild(row: RowDataPacket): GuildRow {
+    return {
+      id: Number(row.id),
+      name: String(row.name ?? ''),
+      notice: String(row.notice ?? ''),
+      description: String(row.description ?? ''),
+      ownerOpenid: String(row.ownerOpenid ?? ''),
+      joinMode: String(row.joinMode) === 'approve' ? 'approve' : 'open',
+      createdAt: String(row.createdAt ?? ''),
+      memberCount: Number(row.memberCount ?? 0),
+      contribution: Number(row.contribution ?? 0),
+    };
+  }
+
+  private normalizeGuildMember(row: RowDataPacket): GuildMemberRow {
+    const role = String(row.role);
+    return {
+      guildId: Number(row.guildId),
+      openid: String(row.openid ?? ''),
+      displayName: String(row.displayName ?? ''),
+      role: role === 'leader' || role === 'vice' ? role : 'member',
+      contribution: Number(row.contribution ?? 0),
+      chatPoints: Number(row.chatPoints ?? 0),
+      donatedPoints: Number(row.donatedPoints ?? 0),
+      joinedAt: String(row.joinedAt ?? ''),
+      lastActive: String(row.lastActive ?? ''),
+    };
+  }
+
+  async getGuildByName(name: string): Promise<GuildRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.guildColumns()} FROM ${this.t('guilds')} g WHERE g.\`name\` = ? LIMIT 1`,
+      [name.trim()],
+    );
+    return rows[0] ? this.normalizeGuild(rows[0]) : null;
+  }
+
+  async getGuildById(id: number): Promise<GuildRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.guildColumns()} FROM ${this.t('guilds')} g WHERE g.\`id\` = ? LIMIT 1`,
+      [id],
+    );
+    return rows[0] ? this.normalizeGuild(rows[0]) : null;
+  }
+
+  /** 某人所在的公会（一个人最多在一个公会里）。 */
+  async getGuildOfMember(openid: string): Promise<{ guild: GuildRow; member: GuildMemberRow } | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT m.\`guild_id\` AS \`guildId\`, m.\`role\`, m.\`display_name\` AS \`displayName\`,
+              m.\`contribution\`, m.\`chat_points\` AS \`chatPoints\`, m.\`donated_points\` AS \`donatedPoints\`,
+              DATE_FORMAT(m.\`joined_at\`, '%Y-%m-%d %H:%i:%s') AS \`joinedAt\`,
+              DATE_FORMAT(m.\`last_active\`, '%Y-%m-%d %H:%i:%s') AS \`lastActive\`
+       FROM ${this.t('guild_members')} m WHERE m.\`user_openid\` = ? LIMIT 1`,
+      [openid],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    const guild = await this.getGuildById(Number(row.guildId));
+    if (!guild) return null;
+    return { guild, member: this.normalizeGuildMember({ ...row, openid } as RowDataPacket) };
+  }
+
+  async getGuildMember(guildId: number, openid: string): Promise<GuildMemberRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`guild_id\` AS \`guildId\`, \`user_openid\` AS \`openid\`, \`role\`, \`display_name\` AS \`displayName\`,
+              \`contribution\`, \`chat_points\` AS \`chatPoints\`, \`donated_points\` AS \`donatedPoints\`,
+              DATE_FORMAT(\`joined_at\`, '%Y-%m-%d %H:%i:%s') AS \`joinedAt\`,
+              DATE_FORMAT(\`last_active\`, '%Y-%m-%d %H:%i:%s') AS \`lastActive\`
+       FROM ${this.t('guild_members')} WHERE \`guild_id\` = ? AND \`user_openid\` = ? LIMIT 1`,
+      [guildId, openid],
+    );
+    return rows[0] ? this.normalizeGuildMember(rows[0]) : null;
+  }
+
+  /** 建公会：名字唯一，创建者直接成为会长；一人只能有一个公会。 */
+  async createGuild(
+    name: string,
+    ownerOpenid: string,
+    displayName: string,
+  ): Promise<{ ok: boolean; message: string; guild?: GuildRow }> {
+    const trimmed = name.trim();
+    if (trimmed.length < 2 || trimmed.length > 16) {
+      return { ok: false, message: '公会名要 2~16 个字' };
+    }
+    const mine = await this.getGuildOfMember(ownerOpenid);
+    if (mine) return { ok: false, message: `你已经在「${mine.guild.name}」了，先 /公会 退出 再说` };
+    if (await this.getGuildByName(trimmed)) {
+      return { ok: false, message: `「${trimmed}」这个名字已经被占了，换一个` };
+    }
+
+    let guildId = 0;
+    try {
+      const result = await this.q<ResultSetHeader>(
+        `INSERT INTO ${this.t('guilds')} (\`name\`, \`owner_openid\`, \`join_mode\`) VALUES (?, ?, 'approve')`,
+        [trimmed, ownerOpenid],
+      );
+      guildId = Number(result.insertId);
+    } catch (error) {
+      if ((error as { code?: string }).code === 'ER_DUP_ENTRY') {
+        return { ok: false, message: `「${trimmed}」这个名字已经被占了，换一个` };
+      }
+      throw error;
+    }
+
+    await this.q(
+      `INSERT INTO ${this.t('guild_members')}
+       (\`guild_id\`, \`user_openid\`, \`role\`, \`display_name\`, \`last_active\`)
+       VALUES (?, ?, 'leader', ?, NOW(3))`,
+      [guildId, ownerOpenid, displayName.slice(0, 255)],
+    );
+    // 建会时顺手清掉自己之前的申请记录
+    await this.q(
+      `DELETE FROM ${this.t('guild_requests')} WHERE \`user_openid\` = ?`,
+      [ownerOpenid],
+    );
+    const guild = await this.getGuildById(guildId);
+    return { ok: true, message: `公会「${trimmed}」建好了，你是会长；默认需审批，/公会 模式 自由 可改成直接进`, guild: guild ?? undefined };
+  }
+
+  async addGuildMember(
+    guildId: number,
+    openid: string,
+    role: GuildRole,
+    displayName: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const mine = await this.getGuildOfMember(openid);
+    if (mine) {
+      return {
+        ok: false,
+        message: mine.guild.id === guildId ? 'TA 已经在公会里了' : `TA 已经在「${mine.guild.name}」了`,
+      };
+    }
+    try {
+      await this.q(
+        `INSERT INTO ${this.t('guild_members')}
+         (\`guild_id\`, \`user_openid\`, \`role\`, \`display_name\`, \`last_active\`)
+         VALUES (?, ?, ?, ?, NOW(3))`,
+        [guildId, openid, role, displayName.slice(0, 255)],
+      );
+    } catch (error) {
+      if ((error as { code?: string }).code === 'ER_DUP_ENTRY') {
+        return { ok: false, message: 'TA 已经在公会里了' };
+      }
+      throw error;
+    }
+    await this.q(
+      `DELETE FROM ${this.t('guild_requests')} WHERE \`guild_id\` = ? AND \`user_openid\` = ?`,
+      [guildId, openid],
+    );
+    return { ok: true, message: '已加入' };
+  }
+
+  async removeGuildMember(guildId: number, openid: string): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      `DELETE FROM ${this.t('guild_members')} WHERE \`guild_id\` = ? AND \`user_openid\` = ?`,
+      [guildId, openid],
+    );
+    return result.affectedRows;
+  }
+
+  async listGuildMembers(guildId: number, limit = 20): Promise<GuildMemberRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`guild_id\` AS \`guildId\`, \`user_openid\` AS \`openid\`, \`role\`, \`display_name\` AS \`displayName\`,
+              \`contribution\`, \`chat_points\` AS \`chatPoints\`, \`donated_points\` AS \`donatedPoints\`,
+              DATE_FORMAT(\`joined_at\`, '%Y-%m-%d %H:%i:%s') AS \`joinedAt\`,
+              DATE_FORMAT(\`last_active\`, '%Y-%m-%d %H:%i:%s') AS \`lastActive\`
+       FROM ${this.t('guild_members')}
+       WHERE \`guild_id\` = ?
+       ORDER BY FIELD(\`role\`, 'leader', 'vice', 'member'), \`contribution\` DESC, \`joined_at\` ASC
+       LIMIT ${Math.max(1, Math.trunc(limit))}`,
+      [guildId],
+    );
+    return rows.map((row) => this.normalizeGuildMember(row));
+  }
+
+  async listGuilds(limit = 10, offset = 0, sort: 'members' | 'contribution' = 'members'): Promise<GuildRow[]> {
+    const order = sort === 'contribution'
+      ? '`contribution` DESC, `memberCount` DESC'
+      : '`memberCount` DESC, `contribution` DESC';
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.guildColumns()} FROM ${this.t('guilds')} g
+       ORDER BY ${order}, g.\`created_at\` ASC
+       LIMIT ${Math.max(1, Math.trunc(limit))} OFFSET ${Math.max(0, Math.trunc(offset))}`,
+    );
+    return rows.map((row) => this.normalizeGuild(row));
+  }
+
+  async countGuilds(): Promise<number> {
+    const rows = await this.q<RowDataPacket[]>(`SELECT COUNT(*) AS \`n\` FROM ${this.t('guilds')}`);
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  async updateGuildSettings(
+    guildId: number,
+    patch: { notice?: string; description?: string; joinMode?: GuildJoinMode },
+  ): Promise<void> {
+    const sets: string[] = [];
+    const params: Array<string | number> = [];
+    if (patch.notice !== undefined) {
+      sets.push('`notice` = ?');
+      params.push(patch.notice.slice(0, 500));
+    }
+    if (patch.description !== undefined) {
+      sets.push('`description` = ?');
+      params.push(patch.description.slice(0, 500));
+    }
+    if (patch.joinMode !== undefined) {
+      sets.push('`join_mode` = ?');
+      params.push(patch.joinMode);
+    }
+    if (sets.length === 0) return;
+    params.push(guildId);
+    await this.q(`UPDATE ${this.t('guilds')} SET ${sets.join(', ')} WHERE \`id\` = ?`, params);
+  }
+
+  /** 转让会长：原会长降为普通成员，新会长升为 leader。 */
+  async transferGuild(guildId: number, toOpenid: string): Promise<void> {
+    await this.q(`UPDATE ${this.t('guilds')} SET \`owner_openid\` = ? WHERE \`id\` = ?`, [toOpenid, guildId]);
+    await this.q(
+      `UPDATE ${this.t('guild_members')} SET \`role\` = 'member'
+       WHERE \`guild_id\` = ? AND \`role\` = 'leader'`,
+      [guildId],
+    );
+    await this.q(
+      `UPDATE ${this.t('guild_members')} SET \`role\` = 'leader'
+       WHERE \`guild_id\` = ? AND \`user_openid\` = ?`,
+      [guildId, toOpenid],
+    );
+  }
+
+  async setGuildRole(guildId: number, openid: string, role: GuildRole): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('guild_members')} SET \`role\` = ?
+       WHERE \`guild_id\` = ? AND \`user_openid\` = ?`,
+      [role, guildId, openid],
+    );
+    return result.affectedRows;
+  }
+
+  async countGuildVices(guildId: number): Promise<number> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`n\` FROM ${this.t('guild_members')}
+       WHERE \`guild_id\` = ? AND \`role\` = 'vice'`,
+      [guildId],
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  async deleteGuild(guildId: number): Promise<void> {
+    await this.q(`DELETE FROM ${this.t('guild_members')} WHERE \`guild_id\` = ?`, [guildId]);
+    await this.q(`DELETE FROM ${this.t('guild_requests')} WHERE \`guild_id\` = ?`, [guildId]);
+    await this.q(`DELETE FROM ${this.t('guild_announcements')} WHERE \`guild_id\` = ?`, [guildId]);
+    await this.q(`DELETE FROM ${this.t('guilds')} WHERE \`id\` = ?`, [guildId]);
+  }
+
+  /** 发布公告留底，返回记录 id（历史里按这个倒序）。 */
+  async addGuildAnnouncement(
+    guildId: number,
+    authorOpenid: string,
+    authorName: string,
+    content: string,
+    atAll: boolean,
+  ): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      `INSERT INTO ${this.t('guild_announcements')}
+       (\`guild_id\`, \`author_openid\`, \`author_name\`, \`content\`, \`at_all\`)
+       VALUES (?, ?, ?, ?, ?)`,
+      [guildId, authorOpenid, authorName.slice(0, 255), content.slice(0, 500), atAll ? 1 : 0],
+    );
+    return Number(result.insertId);
+  }
+
+  /** 历史公告：最新在前，分页给命令用。 */
+  async listGuildAnnouncements(guildId: number, limit = 5, offset = 0): Promise<GuildAnnouncementRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`id\`, \`guild_id\` AS \`guildId\`, \`author_openid\` AS \`authorOpenid\`,
+              \`author_name\` AS \`authorName\`, \`content\`, \`at_all\` AS \`atAll\`,
+              DATE_FORMAT(\`created_at\`, '%Y-%m-%d %H:%i') AS \`createdAt\`
+       FROM ${this.t('guild_announcements')} WHERE \`guild_id\` = ?
+       ORDER BY \`id\` DESC
+       LIMIT ${Math.max(1, Math.trunc(limit))} OFFSET ${Math.max(0, Math.trunc(offset))}`,
+      [guildId],
+    );
+    return rows.map((row) => ({
+      id: Number(row.id),
+      guildId: Number(row.guildId),
+      authorOpenid: String(row.authorOpenid ?? ''),
+      authorName: String(row.authorName ?? ''),
+      content: String(row.content ?? ''),
+      atAll: Number(row.atAll ?? 0) === 1,
+      createdAt: String(row.createdAt ?? ''),
+    }));
+  }
+
+  async countGuildAnnouncements(guildId: number): Promise<number> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`n\` FROM ${this.t('guild_announcements')} WHERE \`guild_id\` = ?`,
+      [guildId],
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  async addGuildRequest(
+    guildId: number,
+    openid: string,
+    displayName: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    try {
+      await this.q(
+        `INSERT INTO ${this.t('guild_requests')} (\`guild_id\`, \`user_openid\`, \`display_name\`)
+         VALUES (?, ?, ?)`,
+        [guildId, openid, displayName.slice(0, 255)],
+      );
+    } catch (error) {
+      if ((error as { code?: string }).code === 'ER_DUP_ENTRY') {
+        return { ok: false, message: '你已经申请过了，等会长或副会长审批' };
+      }
+      throw error;
+    }
+    return { ok: true, message: '申请已提交，等会长或副会长审批' };
+  }
+
+  async listGuildRequests(guildId: number, limit = 15): Promise<GuildRequestRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`guild_id\` AS \`guildId\`, \`user_openid\` AS \`openid\`, \`display_name\` AS \`displayName\`,
+              DATE_FORMAT(\`created_at\`, '%Y-%m-%d %H:%i:%s') AS \`createdAt\`
+       FROM ${this.t('guild_requests')} WHERE \`guild_id\` = ?
+       ORDER BY \`id\` ASC LIMIT ${Math.max(1, Math.trunc(limit))}`,
+      [guildId],
+    );
+    return rows.map((row) => ({
+      guildId: Number(row.guildId),
+      openid: String(row.openid ?? ''),
+      displayName: String(row.displayName ?? ''),
+      createdAt: String(row.createdAt ?? ''),
+    }));
+  }
+
+  async countGuildRequests(guildId: number): Promise<number> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`n\` FROM ${this.t('guild_requests')} WHERE \`guild_id\` = ?`,
+      [guildId],
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  async removeGuildRequest(guildId: number, openid: string): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      `DELETE FROM ${this.t('guild_requests')} WHERE \`guild_id\` = ? AND \`user_openid\` = ?`,
+      [guildId, openid],
+    );
+    return result.affectedRows;
+  }
+
+  /** 捐献积分：贡献 = 发言 + 捐献，两边一起加。 */
+  async addGuildDonation(guildId: number, openid: string, points: number): Promise<number> {
+    await this.q(
+      `UPDATE ${this.t('guild_members')}
+       SET \`donated_points\` = \`donated_points\` + ?, \`contribution\` = \`contribution\` + ?,
+           \`last_active\` = NOW(3)
+       WHERE \`guild_id\` = ? AND \`user_openid\` = ?`,
+      [points, points, guildId, openid],
+    );
+    const member = await this.getGuildMember(guildId, openid);
+    return member?.contribution ?? 0;
+  }
+
+  /**
+   * 群发言累计贡献：插件把一段时间内的发言攒成一批再写，避免每条消息一次 UPDATE。
+   * 顺便刷新群名片，成员列表里能显示最新昵称。
+   */
+  async addGuildChatPoints(entries: Array<{ openid: string; points: number; name?: string }>): Promise<number> {
+    let touched = 0;
+    for (const entry of entries) {
+      const points = Math.max(0, Math.trunc(entry.points));
+      if (points === 0) continue;
+      const name = (entry.name ?? '').slice(0, 255);
+      const result = await this.q<ResultSetHeader>(
+        `UPDATE ${this.t('guild_members')}
+         SET \`chat_points\` = \`chat_points\` + ?, \`contribution\` = \`contribution\` + ?,
+             \`last_active\` = NOW(3), \`display_name\` = COALESCE(NULLIF(?, ''), \`display_name\`)
+         WHERE \`user_openid\` = ?`,
+        [points, points, name, entry.openid],
+      );
+      touched += result.affectedRows;
+    }
+    return touched;
+  }
+
+  /** 公会成员绑定的游戏 ID（Java 优先），成员列表显示用。 */
+  async getGuildPlayerNames(openids: string[]): Promise<Map<string, string>> {
+    const map = new Map<string, string>();
+    if (openids.length === 0) return map;
+    const placeholders = openids.map(() => '?').join(', ');
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`qq_openid\` AS \`openid\`, \`platform\`, \`player_name\` AS \`playerName\`
+       FROM ${this.t('mc_bindings')}
+       WHERE \`qq_openid\` IN (${placeholders})
+       ORDER BY FIELD(\`platform\`, 'java', 'bedrock')`,
+      openids,
+    );
+    for (const row of rows) {
+      const openid = String(row.openid);
+      if (!map.has(openid)) map.set(openid, String(row.playerName));
+    }
+    return map;
+  }
+
   async counts(): Promise<Record<string, number>> {
-    const names = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'command_usage', 'mc_bindings', 'mc_quota', 'group_config', 'send_targets', 'events', 'keywords', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'settings', 'meta'];
+    const names = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'command_usage', 'mc_bindings', 'mc_quota', 'group_config', 'send_targets', 'events', 'keywords', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'settings', 'meta'];
     const output: Record<string, number> = {};
     for (const name of names) {
       const rows = await this.q<RowDataPacket[]>(`SELECT COUNT(*) AS \`n\` FROM ${this.t(name)}`);
@@ -2773,7 +3443,19 @@ export class NullDatabase {
   }
   async hitKeyword(): Promise<void> {}
   async setKeywordEnabled(): Promise<number> { return 0; }
+  async updateKeyword(): Promise<number> { return 0; }
   async deleteKeyword(): Promise<number> { return 0; }
+  async getCustomCommands(): Promise<CustomCommandRow[]> { return []; }
+  async getCustomCommandList(): Promise<CustomCommandRow[]> { return []; }
+  async addCustomCommand(
+    name: string, reply: string, scope: 'all' | 'group', groupOpenid: string, aliases: string[] = [],
+  ): Promise<CustomCommandRow> {
+    return { id: 0, name, aliases, reply, scope, groupOpenid, enabled: true, hitCount: 0, createdAt: '' };
+  }
+  async updateCustomCommand(): Promise<number> { return 0; }
+  async setCustomCommandEnabled(): Promise<number> { return 0; }
+  async hitCustomCommand(): Promise<void> {}
+  async deleteCustomCommand(): Promise<number> { return 0; }
   async getAiHistory(): Promise<AiSessionRow | null> { return null; }
   async setAiHistory(): Promise<void> {}
   async clearAiHistory(): Promise<void> {}
@@ -2822,6 +3504,33 @@ export class NullDatabase {
   async updateFeedGuid(): Promise<void> {}
   async deleteFeed(): Promise<number> { return 0; }
   async getSetting(): Promise<{ value: string; updatedAt: string } | null> { return null; }
+  async getGuildByName(): Promise<GuildRow | null> { return null; }
+  async getGuildById(): Promise<GuildRow | null> { return null; }
+  async getGuildOfMember(): Promise<{ guild: GuildRow; member: GuildMemberRow } | null> { return null; }
+  async getGuildMember(): Promise<GuildMemberRow | null> { return null; }
+  async createGuild(): Promise<{ ok: boolean; message: string; guild?: GuildRow }> {
+    return { ok: false, message: '数据库没启用，公会系统用不了' };
+  }
+  async addGuildMember(): Promise<{ ok: boolean; message: string }> { return { ok: false, message: '数据库没启用' }; }
+  async removeGuildMember(): Promise<number> { return 0; }
+  async listGuildMembers(): Promise<GuildMemberRow[]> { return []; }
+  async listGuilds(): Promise<GuildRow[]> { return []; }
+  async countGuilds(): Promise<number> { return 0; }
+  async updateGuildSettings(): Promise<void> {}
+  async transferGuild(): Promise<void> {}
+  async setGuildRole(): Promise<number> { return 0; }
+  async countGuildVices(): Promise<number> { return 0; }
+  async deleteGuild(): Promise<void> {}
+  async addGuildAnnouncement(): Promise<number> { return 0; }
+  async listGuildAnnouncements(): Promise<GuildAnnouncementRow[]> { return []; }
+  async countGuildAnnouncements(): Promise<number> { return 0; }
+  async addGuildRequest(): Promise<{ ok: boolean; message: string }> { return { ok: false, message: '数据库没启用' }; }
+  async listGuildRequests(): Promise<GuildRequestRow[]> { return []; }
+  async countGuildRequests(): Promise<number> { return 0; }
+  async removeGuildRequest(): Promise<number> { return 0; }
+  async addGuildDonation(): Promise<number> { return 0; }
+  async addGuildChatPoints(): Promise<number> { return 0; }
+  async getGuildPlayerNames(): Promise<Map<string, string>> { return new Map(); }
   async saveSetting(): Promise<string> { return ''; }
   async counts(): Promise<Record<string, number>> { return {}; }
   async close(): Promise<void> {}

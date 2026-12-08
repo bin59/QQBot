@@ -5,8 +5,13 @@ import type { QQBot } from './bot';
 import type { Logger, LogEntry } from './logger';
 import type { OutgoingMessage, Scene } from './types';
 import type { MediaKind } from './image';
-import { normalizeMcPlatform, normalizeMcUuid } from './db';
+import {
+  normalizeMcPlatform, normalizeMcUuid, normalizeCommandName, parseCommandAliases,
+  type KeywordMatch,
+} from './db';
 import { GACHA_CARDS } from './features/games';
+import { invalidateKeywords } from './features/keywords';
+import { invalidateCustomCommands } from './features/customcommands';
 import { DEFAULT_MUTE_SECONDS, MAX_MUTE_SECONDS, clampMuteSeconds, describeMuteError, formatDateTime, parseMuteDuration } from './features/mute';
 import { pickConsoleTarget, runConsoleCommand } from './console';
 import { chatCompletion } from './features/ai';
@@ -66,6 +71,93 @@ function parseTags(value: string): string[] {
   } catch {
     return [];
   }
+}
+
+const KEYWORD_MATCH_TYPES: KeywordMatch[] = ['exact', 'contains', 'prefix', 'regex'];
+
+/** 网页后台新增/编辑固定回复的参数校验。reply 保留原样（允许换行），只 trim 判空。 */
+function parseKeywordInput(body: Record<string, any>):
+  | { ok: true; value: { scope: 'all' | 'group'; groupOpenid: string; matchType: KeywordMatch; keyword: string; reply: string } }
+  | { ok: false; error: string } {
+  const keyword = String(body.keyword ?? '').trim();
+  const reply = String(body.reply ?? '');
+  if (!keyword) return { ok: false, error: '触发词不能为空' };
+  if (keyword.length > 255) return { ok: false, error: '触发词不能超过 255 字' };
+  if (!reply.trim()) return { ok: false, error: '回复内容不能为空' };
+  if (reply.length > 4000) return { ok: false, error: '回复内容不能超过 4000 字' };
+  const matchType = String(body.matchType ?? 'contains').trim().toLowerCase() as KeywordMatch;
+  if (!KEYWORD_MATCH_TYPES.includes(matchType)) {
+    return { ok: false, error: `匹配方式只能是 ${KEYWORD_MATCH_TYPES.join(' / ')}` };
+  }
+  if (matchType === 'regex') {
+    try { new RegExp(keyword, 'i'); } catch { return { ok: false, error: '正则表达式不合法，请检查括号、反斜杠等' }; }
+  }
+  const scope = body.scope === 'group' ? 'group' : 'all';
+  const groupOpenid = scope === 'group' ? String(body.groupOpenid ?? '').trim() : '';
+  if (scope === 'group' && !groupOpenid) return { ok: false, error: '本群词条需要填群 OpenID（群里 @机器人 发 /id）' };
+  return { ok: true, value: { scope, groupOpenid, matchType, keyword, reply } };
+}
+
+/** 网页后台自定义命令参数校验。命令名不许跟已有命令（含别名）重复。 */
+const CUSTOM_NAME_RE = /^[\w\u4e00-\u9fa5-]+$/u;
+
+/** 检查一个命令名是否合法（主命令名与别名共用）。 */
+function customNameError(name: string): string | null {
+  if (!name) return '命令名不能为空';
+  if (name.length < 2 || name.length > 32) return '命令名要 2~32 个字符';
+  if (!CUSTOM_NAME_RE.test(name)) return '命令名只能用中英文、数字、下划线、短横线';
+  return null;
+}
+
+function parseCustomCommandInput(body: Record<string, any>, takenNames: string[]):
+  | { ok: true; value: { name: string; aliases: string[]; reply: string; scope: 'all' | 'group'; groupOpenid: string } }
+  | { ok: false; error: string } {
+  const name = normalizeCommandName(body.name);
+  const reply = String(body.reply ?? '');
+  const nameError = customNameError(name);
+  if (nameError) return { ok: false, error: nameError };
+  if (takenNames.some((item) => item.toLowerCase() === name)) {
+    return { ok: false, error: `/${name} 已经被已有命令占用，换一个名字` };
+  }
+  const aliases = parseCommandAliases(body.aliases).filter((alias) => alias !== name);
+  if (aliases.length > 12) return { ok: false, error: '一条命令最多 12 个别名' };
+  for (const alias of aliases) {
+    const error = customNameError(alias);
+    if (error) return { ok: false, error: `别名 /${alias} 不合法：${error}` };
+    if (takenNames.some((item) => item.toLowerCase() === alias)) {
+      return { ok: false, error: `别名 /${alias} 已经被已有命令占用，换一个` };
+    }
+  }
+  if (!reply.trim()) return { ok: false, error: '回复内容不能为空' };
+  if (reply.length > 4000) return { ok: false, error: '回复内容不能超过 4000 字' };
+  const scope = body.scope === 'group' ? 'group' : 'all';
+  const groupOpenid = scope === 'group' ? String(body.groupOpenid ?? '').trim() : '';
+  if (scope === 'group' && !groupOpenid) return { ok: false, error: '本群命令需要填群 OpenID（群里 @机器人 发 /id）' };
+  return { ok: true, value: { name, aliases, reply, scope, groupOpenid } };
+}
+
+/**
+ * 别名也要避开其它自定义命令的主命令名和别名（数据库唯一键只管主命令名）。
+ * excludeId 用于编辑时跳过自己。
+ */
+async function customCommandConflict(
+  bot: QQBot, name: string, aliases: string[], excludeId = 0,
+): Promise<string | null> {
+  const triggers = [name, ...aliases];
+  const rows = await bot.db.getCustomCommandList(500);
+  for (const row of rows) {
+    if (row.id === excludeId) continue;
+    const taken = [row.name, ...(row.aliases ?? [])];
+    const hit = triggers.find((item) => taken.includes(item));
+    if (hit) return `/${hit} 已被自定义命令 /${row.name} 使用`;
+  }
+  return null;
+}
+
+/** MySQL 唯一键冲突翻译成人话。 */
+function isDuplicateEntry(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  return code === 'ER_DUP_ENTRY' || code === 'ER_DUP_KEY';
 }
 
 function daysUntil(target: string): number | null {
@@ -425,6 +517,200 @@ export class LocalHttpServer {
         return;
       }
 
+      // 固定回复（关键词自动回复）：网页增删改后立刻让机器人侧缓存失效
+      if (method === 'GET' && url.pathname === '/api/keywords') {
+        const keyword = url.searchParams.get('keyword')?.trim().toLowerCase() ?? '';
+        const scope = url.searchParams.get('scope')?.trim() ?? '';
+        let rows = await this.bot.db.getKeywordList(500);
+        if (scope === 'all' || scope === 'group') rows = rows.filter((row) => row.scope === scope);
+        if (keyword) {
+          rows = rows.filter((row) =>
+            row.keyword.toLowerCase().includes(keyword) || row.reply.toLowerCase().includes(keyword));
+        }
+        json(res, 200, { ok: true, keywords: rows });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/keywords') {
+        const parsed = parseKeywordInput(await readJson(req));
+        if (!parsed.ok) {
+          json(res, 400, { ok: false, error: parsed.error });
+          return;
+        }
+        const row = await this.bot.db.addKeyword(
+          parsed.value.scope, parsed.value.groupOpenid,
+          parsed.value.matchType, parsed.value.keyword, parsed.value.reply,
+        );
+        invalidateKeywords();
+        json(res, 200, { ok: true, keyword: row });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/keywords/update') {
+        const body = await readJson(req);
+        const id = Number(body.id);
+        if (!Number.isInteger(id) || id <= 0) {
+          json(res, 400, { ok: false, error: '词条 id 不合法' });
+          return;
+        }
+        const parsed = parseKeywordInput(body);
+        if (!parsed.ok) {
+          json(res, 400, { ok: false, error: parsed.error });
+          return;
+        }
+        const changed = await this.bot.db.updateKeyword(id, parsed.value);
+        invalidateKeywords();
+        if (changed === 0) {
+          json(res, 404, { ok: false, error: `没找到词条 ${id}` });
+          return;
+        }
+        json(res, 200, { ok: true, changed });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/keywords/toggle') {
+        const body = await readJson(req);
+        const id = Number(body.id);
+        if (!Number.isInteger(id) || id <= 0 || body.enabled === undefined) {
+          json(res, 400, { ok: false, error: '需要 id 与 enabled' });
+          return;
+        }
+        const enabled = body.enabled === true || body.enabled === 1 || body.enabled === '1';
+        const changed = await this.bot.db.setKeywordEnabled(id, enabled);
+        invalidateKeywords();
+        if (changed === 0) {
+          json(res, 404, { ok: false, error: `没找到词条 ${id}` });
+          return;
+        }
+        json(res, 200, { ok: true, changed, enabled });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/keywords/delete') {
+        const body = await readJson(req);
+        const id = Number(body.id);
+        if (!Number.isInteger(id) || id <= 0) {
+          json(res, 400, { ok: false, error: '词条 id 不合法' });
+          return;
+        }
+        const removed = await this.bot.db.deleteKeyword(id);
+        invalidateKeywords();
+        json(res, 200, { ok: true, removed });
+        return;
+      }
+
+      // 自定义命令：群里发 /名字 回网页配好的内容（不抢已有命令）
+      if (method === 'GET' && url.pathname === '/api/custom-commands') {
+        const keyword = url.searchParams.get('keyword')?.trim().toLowerCase() ?? '';
+        const scope = url.searchParams.get('scope')?.trim() ?? '';
+        let rows = await this.bot.db.getCustomCommandList(500);
+        if (scope === 'all' || scope === 'group') rows = rows.filter((row) => row.scope === scope);
+        if (keyword) {
+          rows = rows.filter((row) =>
+            row.name.toLowerCase().includes(keyword)
+            || (row.aliases ?? []).some((alias) => alias.toLowerCase().includes(keyword))
+            || row.reply.toLowerCase().includes(keyword));
+        }
+        json(res, 200, { ok: true, commands: rows, takenNames: this.bot.router.allNames() });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/custom-commands') {
+        const parsed = parseCustomCommandInput(await readJson(req), this.bot.router.allNames());
+        if (!parsed.ok) {
+          json(res, 400, { ok: false, error: parsed.error });
+          return;
+        }
+        try {
+          const conflict = await customCommandConflict(
+            this.bot, parsed.value.name, parsed.value.aliases,
+          );
+          if (conflict) {
+            json(res, 400, { ok: false, error: conflict });
+            return;
+          }
+          const row = await this.bot.db.addCustomCommand(
+            parsed.value.name, parsed.value.reply, parsed.value.scope,
+            parsed.value.groupOpenid, parsed.value.aliases,
+          );
+          invalidateCustomCommands();
+          json(res, 200, { ok: true, command: row });
+        } catch (error) {
+          json(res, isDuplicateEntry(error) ? 400 : 500, {
+            ok: false,
+            error: isDuplicateEntry(error) ? `/${parsed.value.name} 已经存在了` : String(error),
+          });
+        }
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/custom-commands/update') {
+        const body = await readJson(req);
+        const id = Number(body.id);
+        if (!Number.isInteger(id) || id <= 0) {
+          json(res, 400, { ok: false, error: '命令 id 不合法' });
+          return;
+        }
+        const parsed = parseCustomCommandInput(body, this.bot.router.allNames());
+        if (!parsed.ok) {
+          json(res, 400, { ok: false, error: parsed.error });
+          return;
+        }
+        try {
+          const conflict = await customCommandConflict(
+            this.bot, parsed.value.name, parsed.value.aliases, id,
+          );
+          if (conflict) {
+            json(res, 400, { ok: false, error: conflict });
+            return;
+          }
+          const changed = await this.bot.db.updateCustomCommand(id, parsed.value);
+          invalidateCustomCommands();
+          if (changed === 0) {
+            json(res, 404, { ok: false, error: `没找到命令 ${id}` });
+            return;
+          }
+          json(res, 200, { ok: true, changed });
+        } catch (error) {
+          json(res, isDuplicateEntry(error) ? 400 : 500, {
+            ok: false,
+            error: isDuplicateEntry(error) ? `/${parsed.value.name} 已经存在了` : String(error),
+          });
+        }
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/custom-commands/toggle') {
+        const body = await readJson(req);
+        const id = Number(body.id);
+        if (!Number.isInteger(id) || id <= 0 || body.enabled === undefined) {
+          json(res, 400, { ok: false, error: '需要 id 与 enabled' });
+          return;
+        }
+        const enabled = body.enabled === true || body.enabled === 1 || body.enabled === '1';
+        const changed = await this.bot.db.setCustomCommandEnabled(id, enabled);
+        invalidateCustomCommands();
+        if (changed === 0) {
+          json(res, 404, { ok: false, error: `没找到命令 ${id}` });
+          return;
+        }
+        json(res, 200, { ok: true, changed, enabled });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/custom-commands/delete') {
+        const body = await readJson(req);
+        const id = Number(body.id);
+        if (!Number.isInteger(id) || id <= 0) {
+          json(res, 400, { ok: false, error: '命令 id 不合法' });
+          return;
+        }
+        const removed = await this.bot.db.deleteCustomCommand(id);
+        invalidateCustomCommands();
+        json(res, 200, { ok: true, removed });
+        return;
+      }
+
       if (method === 'POST' && url.pathname === '/api/command') {
         const body = await readJson(req);
         const input = String(body.input ?? '').trim();
@@ -664,6 +950,68 @@ export class LocalHttpServer {
           'Cache-Control': 'no-store',
         });
         res.end(`\uFEFF${lines.join('\r\n')}\r\n`);
+        return;
+      }
+
+      // 公会面板：列表带会长名 / 待审批数 / 公告数，详情一次给齐成员、公告历史和待审批。
+      if (method === 'GET' && url.pathname === '/api/guilds') {
+        const sort: 'members' | 'contribution' = url.searchParams.get('sort') === 'contribution'
+          ? 'contribution' : 'members';
+        const limit = clampLimit(url.searchParams.get('limit'), 100, 500);
+        const rows = await this.bot.db.listGuilds(limit, 0, sort);
+        const guilds = await Promise.all(rows.map(async (guild) => {
+          const [owner, pending, announcements] = await Promise.all([
+            this.bot.db.getMember(guild.ownerOpenid, 'group'),
+            this.bot.db.countGuildRequests(guild.id),
+            this.bot.db.countGuildAnnouncements(guild.id),
+          ]);
+          return {
+            ...guild,
+            ownerName: owner?.groupName || owner?.name || '',
+            pending,
+            announcementCount: announcements,
+          };
+        }));
+        const counts = await this.bot.db.counts();
+        json(res, 200, {
+          ok: true,
+          guilds,
+          totals: {
+            guilds: guilds.length,
+            members: guilds.reduce((sum, guild) => sum + guild.memberCount, 0),
+            contribution: guilds.reduce((sum, guild) => sum + guild.contribution, 0),
+            announcements: counts.guild_announcements ?? 0,
+          },
+        });
+        return;
+      }
+
+      if (method === 'GET' && url.pathname === '/api/guild/detail') {
+        const id = Number(url.searchParams.get('id'));
+        if (!Number.isInteger(id) || id <= 0) {
+          json(res, 400, { ok: false, error: 'id 必须是正整数' });
+          return;
+        }
+        const guild = await this.bot.db.getGuildById(id);
+        if (!guild) {
+          json(res, 404, { ok: false, error: '没有这个公会' });
+          return;
+        }
+        const [owner, members, announcements, requests] = await Promise.all([
+          this.bot.db.getMember(guild.ownerOpenid, 'group'),
+          this.bot.db.listGuildMembers(guild.id, 200),
+          this.bot.db.listGuildAnnouncements(guild.id, 50, 0),
+          this.bot.db.listGuildRequests(guild.id, 50),
+        ]);
+        const games = await this.bot.db.getGuildPlayerNames(members.map((member) => member.openid));
+        json(res, 200, {
+          ok: true,
+          guild,
+          ownerName: owner?.groupName || owner?.name || '',
+          members: members.map((member) => ({ ...member, gameName: games.get(member.openid) || '' })),
+          announcements,
+          requests,
+        });
         return;
       }
 

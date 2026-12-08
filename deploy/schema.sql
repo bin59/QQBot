@@ -157,6 +157,22 @@ CREATE TABLE IF NOT EXISTS `bot_keywords` (
   KEY `idx_kw_scope` (`scope`, `group_openid`, `enabled`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 自定义命令：群里发 /名字 回网页配好的内容；名字全局唯一，不抢已有命令
+CREATE TABLE IF NOT EXISTS `bot_custom_commands` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `name` VARCHAR(64) NOT NULL,
+  `aliases` VARCHAR(1000) NOT NULL DEFAULT '',
+  `reply` TEXT NOT NULL,
+  `scope` VARCHAR(10) NOT NULL DEFAULT 'all',
+  `group_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
+  `hit_count` INT NOT NULL DEFAULT 0,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_cc_name` (`name`),
+  KEY `idx_cc_scope` (`scope`, `group_openid`, `enabled`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `bot_ai_sessions` (
   `user_openid` VARCHAR(255) NOT NULL,
   `history_json` TEXT NOT NULL,
@@ -316,4 +332,57 @@ CREATE TABLE IF NOT EXISTS `bot_meta` (
   `k` VARCHAR(64) NOT NULL,
   `v` VARCHAR(255) NOT NULL DEFAULT '',
   PRIMARY KEY (`k`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 公会：名字唯一，会长 openid 记在这里，join_mode = open|approve
+CREATE TABLE IF NOT EXISTS `bot_guilds` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `name` VARCHAR(32) NOT NULL,
+  `notice` VARCHAR(500) NOT NULL DEFAULT '',
+  `description` VARCHAR(1000) NOT NULL DEFAULT '',
+  `owner_openid` VARCHAR(255) NOT NULL,
+  `join_mode` VARCHAR(10) NOT NULL DEFAULT 'approve',
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_guild_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 公会成员：一个 QQ 只能在一个公会（uq_guild_member），贡献 = 发言 + 捐献
+CREATE TABLE IF NOT EXISTS `bot_guild_members` (
+  `guild_id` BIGINT NOT NULL,
+  `user_openid` VARCHAR(255) NOT NULL,
+  `role` VARCHAR(10) NOT NULL DEFAULT 'member',
+  `display_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `contribution` INT NOT NULL DEFAULT 0,
+  `chat_points` INT NOT NULL DEFAULT 0,
+  `donated_points` INT NOT NULL DEFAULT 0,
+  `joined_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `last_active` DATETIME(3) DEFAULT NULL,
+  PRIMARY KEY (`guild_id`, `user_openid`),
+  UNIQUE KEY `uq_guild_member` (`user_openid`),
+  KEY `idx_guild_contribution` (`guild_id`, `contribution`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 待审批的入会申请
+CREATE TABLE IF NOT EXISTS `bot_guild_requests` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `guild_id` BIGINT NOT NULL,
+  `user_openid` VARCHAR(255) NOT NULL,
+  `display_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_guild_request` (`guild_id`, `user_openid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 公告历史：每次发公告留底，at_all 记这次是否 @ 过公会全员
+CREATE TABLE IF NOT EXISTS `bot_guild_announcements` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `guild_id` BIGINT NOT NULL,
+  `author_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `author_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `content` VARCHAR(500) NOT NULL,
+  `at_all` TINYINT(1) NOT NULL DEFAULT 0,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_guild_announcement` (`guild_id`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

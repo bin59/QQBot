@@ -2,6 +2,7 @@ import type { Router } from '../router';
 import type { BotDatabase } from '../db';
 import type { PlanLookup, PlanProfile, PlanSummary } from '../plan';
 import { NullPlanReader } from '../plan';
+import { skinPngFor } from '../skin';
 
 /**
  * 服务器数据查询：南瓜币排行、玩家档案、在线列表、玩家列表、服务器概况。
@@ -53,10 +54,28 @@ export function formatAgo(ms: number, now = Date.now()): string {
   return formatWhen(ms).slice(0, 10);
 }
 
-/** 名字列对齐：22 个字符宽（游戏 ID 都是 ASCII），超长截断。 */
-function padName(name: string, width = 22): string {
-  const text = name.length > width ? `${name.slice(0, width - 1)}…` : name;
-  return text.padEnd(width, ' ');
+/** 榜单分隔线：等宽字符，任何字体下都不会歪。 */
+const RULE = '──────────────────';
+
+/** 名次徽章：前三名奖牌，4~10 名键帽数字，再往后就是普通序号。 */
+export function rankBadge(rank: number): string {
+  const medals = ['🥇', '🥈', '🥉'];
+  if (rank >= 1 && rank <= 3) return medals[rank - 1]!;
+  const keycaps = ['4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
+  if (rank <= 10) return keycaps[rank - 4]!;
+  return `${rank}.`;
+}
+
+/** 玩家名：基岩角色补一个平台标记，省得看到前导点发愣。 */
+function who(name: string, platform: 'java' | 'bedrock'): string {
+  return platform === 'bedrock' ? `${name}（基岩）` : name;
+}
+
+/** 榜单外壳：标题 → 分隔线 → 条目 → 分隔线 → 页脚；页脚为空就省掉第二根线。 */
+function board(title: string, total: number, lines: string[], footer: string): string {
+  const out = [`${title} · 共 ${total} 人`, RULE, ...lines];
+  if (footer) out.push(RULE, footer);
+  return out.join('\n');
 }
 
 /** 单个码点的显示宽度：中文 / 全角 / emoji 算 2 列。 */
@@ -101,7 +120,7 @@ function parsePage(raw: string, maxPage = MAX_PAGE): number {
   return Number.isInteger(parsed) && parsed >= 1 && parsed <= maxPage ? parsed : 1;
 }
 
-/** 排行榜页脚：第几页、下一页、只列前 N 名。 */
+/** 排行榜页脚：第几页、下一页、只列前 N 名；单页且没截断时留空，不占版面。 */
 function rankFooter(
   page: number,
   total: number,
@@ -110,9 +129,10 @@ function rankFooter(
   maxPage = MAX_PAGE,
 ): string {
   const pages = pagesOf(total, pageSize, maxPage);
-  const foot = [`第 ${page}/${pages} 页`];
+  const foot: string[] = [];
+  if (pages > 1) foot.push(`第 ${page}/${pages} 页`);
   if (page < pages) foot.push(`/${command} ${page + 1} 看下一页`);
-  if (total > maxPage * pageSize) foot.push(`只列到前 ${maxPage * pageSize} 名`);
+  if (total > maxPage * pageSize) foot.push(`只列前 ${maxPage * pageSize} 名`);
   return foot.join(' · ');
 }
 
@@ -122,7 +142,12 @@ function rankEmpty(page: number, total: number, emptyHint: string, pageSize = PA
   return `没有第 ${page} 页了，一共 ${pagesOf(total, pageSize, maxPage)} 页`;
 }
 
-export function registerServerInfoCommands(router: Router, db: BotDatabase): void {
+export function registerServerInfoCommands(
+  router: Router,
+  db: BotDatabase,
+  deps: { skinOf?: (uuid: string, apiBase: string) => Promise<Buffer | null> } = {},
+): void {
+  const loadSkin = deps.skinOf ?? ((uuid: string, apiBase: string) => skinPngFor(uuid, { apiBase }));
   router.register({
     name: '南瓜币',
     aliases: ['富豪榜', '金币榜', 'balance', 'pumpkin'],
@@ -143,16 +168,11 @@ export function registerServerInfoCommands(router: Router, db: BotDatabase): voi
             ? '还没有南瓜币采样数据（Plan 的经济扩展还没记录到余额）'
             : `没有第 ${page} 页了，一共 ${pagesOf(total)} 页`;
         }
-        const pages = pagesOf(total);
         const lines = rows.map((row, i) => {
-          const rank = String((page - 1) * PAGE_SIZE + i + 1).padStart(2, ' ');
-          const tag = row.platform === 'bedrock' ? ' ·基岩' : '';
-          return `${rank}. ${padName(row.name)}${formatMoney(row.balance, 0).padStart(10)}${tag}`;
+          const rank = (page - 1) * PAGE_SIZE + i + 1;
+          return `${rankBadge(rank)} ${who(row.name, row.platform)} · ${formatMoney(row.balance, 0)}`;
         });
-        const foot: string[] = [`第 ${page}/${pages} 页`];
-        if (page < pages) foot.push(`/南瓜币 ${page + 1} 看下一页`);
-        if (total > MAX_PAGE * PAGE_SIZE) foot.push(`只列到前 ${MAX_PAGE * PAGE_SIZE} 名`);
-        return [`🎃 南瓜币排行榜 · 共 ${total} 人`, ...lines, foot.join(' · ')].join('\n');
+        return board('🎃 南瓜币排行榜', total, lines, rankFooter(page, total, '南瓜币'));
       } catch (error) {
         return `查排行失败：${error instanceof Error ? error.message : String(error)}`;
       }
@@ -162,7 +182,7 @@ export function registerServerInfoCommands(router: Router, db: BotDatabase): voi
   router.register({
     name: '在线榜',
     aliases: ['时长榜', '在线时长', 'playtime'],
-    description: '累计在线时长排行：/在线榜 [页码]',
+    description: '累计在线时长排行（含挂机）：/在线榜 [页码]',
     cooldownMs: 1500,
     handler: async ({ bot, rawArgs }) => {
       const plan = planOf(bot);
@@ -177,12 +197,11 @@ export function registerServerInfoCommands(router: Router, db: BotDatabase): voi
           return rankEmpty(page, total, '还没有在线时长记录（进服一次后 Plan 才会开始统计）');
         }
         const lines = rows.map((row, i) => {
-          const rank = String((page - 1) * PAGE_SIZE + i + 1).padStart(2, ' ');
-          const tag = row.platform === 'bedrock' ? ' ·基岩' : '';
+          const rank = (page - 1) * PAGE_SIZE + i + 1;
           const sessions = row.extra > 0 ? ` · ${formatMoney(row.extra, 0)} 次登录` : '';
-          return `${rank}. ${padName(row.name)}${formatPlaytime(row.value)}${sessions}${tag}`;
+          return `${rankBadge(rank)} ${who(row.name, row.platform)} · ${formatPlaytime(row.value)}${sessions}`;
         });
-        return [`⏱ 在线时长排行 · 共 ${total} 人`, ...lines, rankFooter(page, total, '在线榜')].join('\n');
+        return board('⏱ 在线时长榜（含挂机）', total, lines, rankFooter(page, total, '在线榜'));
       } catch (error) {
         return `查在线榜失败：${error instanceof Error ? error.message : String(error)}`;
       }
@@ -207,12 +226,11 @@ export function registerServerInfoCommands(router: Router, db: BotDatabase): voi
           return rankEmpty(page, total, '还没有阵亡记录（Plan 没统计到死亡，或服务器刚开）');
         }
         const lines = rows.map((row, i) => {
-          const rank = String((page - 1) * PAGE_SIZE + i + 1).padStart(2, ' ');
-          const tag = row.platform === 'bedrock' ? ' ·基岩' : '';
-          const pvp = row.extra > 0 ? `（被玩家 ${formatMoney(row.extra, 0)}）` : '';
-          return `${rank}. ${padName(row.name, 18)}${formatMoney(row.value, 0).padStart(6)} 次${pvp}${tag}`;
+          const rank = (page - 1) * PAGE_SIZE + i + 1;
+          const pvp = row.extra > 0 ? ` · 被玩家杀 ${formatMoney(row.extra, 0)} 次` : '';
+          return `${rankBadge(rank)} ${who(row.name, row.platform)} · ${formatMoney(row.value, 0)} 次${pvp}`;
         });
-        return [`💀 阵亡排行 · 共 ${total} 人`, ...lines, rankFooter(page, total, '阵亡榜')].join('\n');
+        return board('💀 阵亡榜', total, lines, rankFooter(page, total, '阵亡榜'));
       } catch (error) {
         return `查阵亡榜失败：${error instanceof Error ? error.message : String(error)}`;
       }
@@ -237,12 +255,11 @@ export function registerServerInfoCommands(router: Router, db: BotDatabase): voi
           return rankEmpty(page, total, '还没有击杀记录（Plan 没统计到击杀，或服务器刚开）');
         }
         const lines = rows.map((row, i) => {
-          const rank = String((page - 1) * PAGE_SIZE + i + 1).padStart(2, ' ');
-          const tag = row.platform === 'bedrock' ? ' ·基岩' : '';
-          const pvp = row.extra > 0 ? `（玩家 ${formatMoney(row.extra, 0)}）` : '';
-          return `${rank}. ${padName(row.name, 18)}${formatMoney(row.value, 0).padStart(8)}${pvp}${tag}`;
+          const rank = (page - 1) * PAGE_SIZE + i + 1;
+          const pvp = row.extra > 0 ? ` · 玩家 ${formatMoney(row.extra, 0)}` : '';
+          return `${rankBadge(rank)} ${who(row.name, row.platform)} · ${formatMoney(row.value, 0)} 杀${pvp}`;
         });
-        return [`⚔️ 击杀排行（玩家+怪物）· 共 ${total} 人`, ...lines, rankFooter(page, total, '击杀榜')].join('\n');
+        return board('⚔️ 击杀榜', total, lines, rankFooter(page, total, '击杀榜'));
       } catch (error) {
         return `查击杀榜失败：${error instanceof Error ? error.message : String(error)}`;
       }
@@ -252,19 +269,39 @@ export function registerServerInfoCommands(router: Router, db: BotDatabase): voi
   router.register({
     name: '玩家',
     aliases: ['查玩家', '玩家信息', 'player'],
-    description: '玩家档案：/玩家 <游戏ID>',
+    description: '玩家档案（含皮肤展示）：/玩家 <游戏ID>',
     cooldownMs: 1500,
-    handler: async ({ bot, rawArgs }) => {
+    handler: async ({ ctx, bot, rawArgs }) => {
       const plan = planOf(bot);
       if (!plan) return NO_PLAN;
       const keyword = rawArgs.trim();
       if (!keyword) return '用法: /玩家 <游戏ID>\n例: /玩家 PumpkinVegetable\n也认中文昵称，基岩玩家可以不带前面的点';
+      let profile: PlanProfile | null;
       try {
-        const profile = await plan.profile(keyword);
-        if (!profile) return `服务器记录里没有「${keyword}」。可以用 /id <关键词> 先搜一下游戏 ID。`;
-        return renderProfile(profile);
+        profile = await plan.profile(keyword);
       } catch (error) {
         return `查玩家失败：${error instanceof Error ? error.message : String(error)}`;
+      }
+      if (!profile) return `服务器记录里没有「${keyword}」。可以用 /id <关键词> 先搜一下游戏 ID。`;
+
+      const text = renderProfile(profile);
+      const skinConfig = bot.config.skin;
+      if (!skinConfig?.enabled) return text;
+      // 基岩版皮肤存在客户端，服务端手里没有图，直接说明，省得用户以为查漏了
+      if (profile.platform === 'bedrock') {
+        return `${text}\n🔎 基岩版皮肤只存在客户端，服务端拿不到图`;
+      }
+
+      await bot.reply(ctx, text);
+      try {
+        const png = await loadSkin(profile.uuid, skinConfig.apiBase);
+        if (!png) {
+          await bot.reply(ctx, '🔎 皮肤站上没查到这套皮肤，游戏里显示的是默认皮肤');
+          return;
+        }
+        await bot.replyMedia(ctx, png.toString('base64'));
+      } catch (error) {
+        await bot.reply(ctx, `🔎 皮肤拉取失败：${error instanceof Error ? error.message : String(error)}`);
       }
     },
   });
@@ -290,8 +327,8 @@ export function registerServerInfoCommands(router: Router, db: BotDatabase): voi
         if (profile.balance === null) {
           return `${profile.name} 还没有南瓜币采样记录（进服一次后 Plan 才会记下余额）。`;
         }
-        const rank = profile.balanceRank ? ` · 第 ${profile.balanceRank} 名` : '';
-        return `🎃 ${profile.name}：${formatMoney(profile.balance)} 南瓜币${rank}`;
+        const rank = profile.balanceRank ? `（第 ${profile.balanceRank} 名）` : '';
+        return `🎃 ${profile.name} · ${formatMoney(profile.balance)} 南瓜币${rank}`;
       } catch (error) {
         return `查余额失败：${error instanceof Error ? error.message : String(error)}`;
       }
@@ -301,7 +338,7 @@ export function registerServerInfoCommands(router: Router, db: BotDatabase): voi
   router.register({
     name: '玩家列表',
     aliases: ['列表', '名单', '全部玩家', 'players'],
-    description: '服务器玩家列表（按最近在线）：/玩家列表 [页码]',
+    description: '服务器玩家列表（按最近在线，累计含挂机）：/玩家列表 [页码]',
     cooldownMs: 1500,
     handler: async ({ bot, rawArgs }) => {
       const plan = planOf(bot);
@@ -320,15 +357,17 @@ export function registerServerInfoCommands(router: Router, db: BotDatabase): voi
           );
         }
         const lines = rows.map((row, i) => {
-          const rank = String((page - 1) * LIST_PAGE_SIZE + i + 1).padStart(2, ' ');
+          const idx = String((page - 1) * LIST_PAGE_SIZE + i + 1).padStart(2, '0');
           const when = row.online ? '🟢 在线中' : formatAgo(row.lastSeen);
           const play = row.totalSeconds > 0 ? ` · 累计 ${formatPlaytime(row.totalSeconds)}` : '';
-          const tag = row.platform === 'bedrock' ? ' ·基岩' : '';
-          return `${rank}. ${padName(row.name, 20)}${padWidth(when, 14)}${play}${tag}`;
+          return `${idx} · ${who(row.name, row.platform)} · ${when}${play}`;
         });
         const onlineNow = rows.filter((row) => row.online).length;
-        const head = `👥 玩家列表 · 共 ${total} 人${onlineNow > 0 ? `（本页 ${onlineNow} 人在线）` : ''}`;
-        return [head, ...lines, rankFooter(page, total, '玩家列表', LIST_PAGE_SIZE, LIST_MAX_PAGE)].join('\n');
+        const head = onlineNow > 0 ? `🎮 本页 ${onlineNow} 人在线` : '';
+        const out = [`👥 玩家列表 · 共 ${total} 人`, ...(head ? [head] : []), RULE, ...lines];
+        const foot = rankFooter(page, total, '玩家列表', LIST_PAGE_SIZE, LIST_MAX_PAGE);
+        if (foot) out.push(RULE, foot);
+        return out.join('\n');
       } catch (error) {
         return `查玩家列表失败：${error instanceof Error ? error.message : String(error)}`;
       }
@@ -345,13 +384,12 @@ export function registerServerInfoCommands(router: Router, db: BotDatabase): voi
       if (!plan) return NO_PLAN;
       try {
         const rows = await plan.onlinePlayers();
-        if (rows.length === 0) return '🟢 现在服里没人。';
+        if (rows.length === 0) return '🟢 现在服里没人，安静得像本鱼的鱼缸。';
         const lines = rows.map((row, i) => {
           const ping = row.ping === null ? '' : ` · ${Math.round(row.ping)}ms`;
-          const tag = row.platform === 'bedrock' ? ' ·基岩' : '';
-          return `${i + 1}. ${row.name} · 已在线 ${formatPlaytime(row.seconds)}${ping}${tag}`;
+          return `${String(i + 1).padStart(2, '0')} · ${who(row.name, row.platform)} · 已在线 ${formatPlaytime(row.seconds)}${ping}`;
         });
-        return [`🟢 当前在线 ${rows.length} 人`, ...lines].join('\n');
+        return [`🟢 当前在线 ${rows.length} 人`, RULE, ...lines].join('\n');
       } catch (error) {
         return `查在线失败：${error instanceof Error ? error.message : String(error)}`;
       }
@@ -377,28 +415,43 @@ export function registerServerInfoCommands(router: Router, db: BotDatabase): voi
   });
 }
 
+/** 最近在线：一周内给相对时间 + 日期，更早只给日期，免得日期重复两遍。 */
+function lastSeenText(ms: number): string {
+  const ago = formatAgo(ms);
+  const stamp = formatWhen(ms);
+  // formatAgo 超过一周就退回「2026-12-01」这种日期，这时再拼时间戳会重复
+  return /^\d{4}-\d{2}-\d{2}$/.test(ago) ? stamp : `${ago} · ${stamp}`;
+}
+
 function renderProfile(profile: PlanProfile): string {
-  const lines = [
-    `🎃 玩家档案 · ${profile.name}${profile.nickname && profile.nickname !== profile.name ? `（${profile.nickname}）` : ''}`,
-    `平台  ${profile.platform === 'bedrock' ? '基岩' : 'Java'}${profile.opped ? ' · OP' : ''}${profile.banned ? ' · 封禁中' : ''}` +
-      `${profile.online ? ' · 🟢 在服里' : ''}`,
-  ];
+  const label = (text: string): string => padWidth(text, 8);
+  const nick = profile.nickname && profile.nickname !== profile.name ? `（${profile.nickname}）` : '';
+  const tags = [
+    profile.platform === 'bedrock' ? '基岩' : 'Java',
+    profile.opped ? 'OP' : '',
+    profile.banned ? '⛔ 封禁中' : '',
+    profile.online ? '🟢 在服里' : '',
+  ].filter(Boolean).join(' · ');
 
-  lines.push(profile.balance === null
-    ? '南瓜币  还没有采样记录'
-    : `南瓜币  ${formatMoney(profile.balance)}${profile.balanceRank ? `（第 ${profile.balanceRank} 名）` : ''}`);
-
-  lines.push(`在线  累计 ${formatPlaytime(profile.totalSeconds)} · 登录 ${profile.sessions} 次`);
-  lines.push(`最近  ${profile.online ? '现在还在玩' : formatWhen(profile.lastSeen)}（${formatAgo(profile.lastSeen)}）`);
-  lines.push(`击杀  怪物 ${formatMoney(profile.mobKills, 0)} · 玩家 ${formatMoney(profile.pvpKills, 0)}`);
-  lines.push(`阵亡  ${formatMoney(profile.deaths, 0)} 次${profile.pvpDeaths > 0 ? `（被玩家 ${profile.pvpDeaths} 次）` : ''}`);
-  lines.push(`延迟  ${profile.avgPing === null ? '没有采样' : `平均 ${Math.round(profile.avgPing)} ms`}`);
-  lines.push(`首次  ${formatWhen(profile.registered).slice(0, 10)}`);
-  return lines.join('\n');
+  return [
+    `🎃 玩家档案 · ${profile.name}${nick}`,
+    RULE,
+    `${label('平台')}${tags}`,
+    `${label('南瓜币')}${profile.balance === null
+      ? '还没有采样记录'
+      : `${formatMoney(profile.balance)}${profile.balanceRank ? `（第 ${profile.balanceRank} 名）` : ''}`}`,
+    `${label('在线')}${formatPlaytime(profile.totalSeconds)}（含挂机）· 登录 ${profile.sessions} 次`,
+    `${label('最近')}${profile.online ? '现在还在玩' : lastSeenText(profile.lastSeen)}`,
+    `${label('击杀')}怪物 ${formatMoney(profile.mobKills, 0)} · 玩家 ${formatMoney(profile.pvpKills, 0)}`,
+    `${label('阵亡')}${formatMoney(profile.deaths, 0)} 次${profile.pvpDeaths > 0 ? `（被玩家 ${profile.pvpDeaths} 次）` : ''}`,
+    `${label('延迟')}${profile.avgPing === null ? '没有采样' : `平均 ${Math.round(profile.avgPing)} ms`}`,
+    `${label('首次')}${formatWhen(profile.registered).slice(0, 10)}`,
+  ].join('\n');
 }
 
 function renderSummary(summary: PlanSummary): string {
   const tps = summary.tps === null ? '—' : summary.tps.toFixed(2);
+  const health = summary.tps === null ? '' : summary.tps >= 18 ? ' 🟢' : summary.tps >= 15 ? ' 🟡' : ' 🔴';
   const mspt = summary.mspt === null ? '—' : `${summary.mspt.toFixed(1)} ms`;
   const cpu = summary.cpu === null ? '—' : `${summary.cpu.toFixed(1)}%`;
   const ram = summary.ramMb === null ? '—' : `${(summary.ramMb / 1024).toFixed(1)} GB`;
@@ -406,7 +459,8 @@ function renderSummary(summary: PlanSummary): string {
   const chunks = summary.chunks === null ? '—' : formatMoney(summary.chunks, 0);
   return [
     `🖥 服务器概况 · Plan ${summary.version}`,
-    `TPS ${tps} · MSPT ${mspt} · CPU ${cpu}`,
+    RULE,
+    `TPS ${tps}${health} · MSPT ${mspt} · CPU ${cpu}`,
     `内存 ${ram} · 实体 ${entities} · 区块 ${chunks}`,
     `玩家 ${summary.players} 人 · 在线 ${summary.online} · 今日活跃 ${summary.todayActive} · 本周新增 ${summary.weekNew}`,
   ].join('\n');

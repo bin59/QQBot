@@ -36,7 +36,7 @@ sudo bash deploy/deploy.sh
 1. 检查/安装 Node ≥18（没有就从 npmmirror 下官方二进制，不用配源）
 2. 检查/安装 MySQL，启动并等就绪
 3. 建库 `qqbot`、建账号 `qqbot`（密码自动生成）、授权
-4. 导入 `deploy/schema.sql`，建好 25 张 `bot_` 表
+4. 导入 `deploy/schema.sql`，建好 26 张 `bot_` 表
 5. 同步程序到 `/opt/qqbot`，`npm ci --omit=dev`
 6. 生成 `.env`（已存在则不动，先备份到 `/tmp/qqbot.env.bak`）
 7. 建系统用户 `qqbot`，写 systemd 单元，开机自启
@@ -138,8 +138,68 @@ journalctl -u qqbot -n 200 --no-pager
 | `/opt/qqbot/public` | 网页后台与菜单图 |
 | `/opt/qqbot/.env` | 运行配置（600，仅 qqbot 用户可读） |
 | `/etc/systemd/system/qqbot.service` | 服务单元 |
-| `deploy/schema.sql` | 表结构（25 张） |
+| `deploy/schema.sql` | 表结构（30 张） |
+| `deploy/migrations/002-custom-commands.sql` | 老库增量迁移：只建 `bot_custom_commands` 一张表 |
+| `deploy/migrations/003-custom-command-aliases.sql` | 老库增量迁移：给 `bot_custom_commands` 补 `aliases` 列 |
+| `deploy/migrations/004-guilds.sql` | 老库增量迁移：建公会三张表 `bot_guilds` / `bot_guild_members` / `bot_guild_requests` |
+| `deploy/migrations/005-guild-announcements.sql` | 老库增量迁移：建 `bot_guild_announcements`（公告历史） |
+| `deploy/migrations/006-guild-default-approve.sql` | 老库增量迁移：`bot_guilds.join_mode` 默认值改为 `approve`（不改已有公会） |
+| `deploy/migrations/007-guild-description.sql` | 老库增量迁移：给 `bot_guilds` 补 `description`（公会介绍）列 |
+| `scripts/backfill-guild-chat-points.cjs` | 一次性回填历史群发言贡献（默认预览，`--apply` 写库） |
 | `deploy/Caddyfile.example` | Caddy 反代示例（含 Webhook 分流写法） |
+
+### 老库升级（数据库在云端、不想重导时）
+
+程序启动时会自动建表，一般不用手动跑 SQL。若启动日志报 `bot_custom_commands` 不存在，或想先建好再重启：
+
+```bash
+cd /opt/qqbot
+mysql -u qqbot -p qqbot < deploy/migrations/002-custom-commands.sql
+sudo systemctl restart qqbot
+```
+
+如果老库已有 `bot_custom_commands` 表但没有 `aliases` 列（自定义命令别名功能），再执行：
+
+```bash
+mysql -u qqbot -p qqbot < deploy/migrations/003-custom-command-aliases.sql
+```
+
+公会功能（2.20）需要三张新表，老库升级时补跑一次：
+
+```bash
+mysql -u qqbot -p qqbot < deploy/migrations/004-guilds.sql
+```
+
+公告历史（2.21）再补一张表：
+
+```bash
+mysql -u qqbot -p qqbot < deploy/migrations/005-guild-announcements.sql
+```
+
+公会默认审批（2.24）改的是新公会的默认值，老库可补跑一次（程序建会时也会显式写 `approve`，漏跑也生效）：
+
+```bash
+mysql -u qqbot -p qqbot < deploy/migrations/006-guild-default-approve.sql
+```
+
+公会介绍（2.25）给 `bot_guilds` 加一列 `description`，老库可补跑：
+
+```bash
+mysql -u qqbot -p qqbot < deploy/migrations/007-guild-description.sql
+```
+
+所有迁移都幂等，重复执行不会报错、不动任何现有数据（006 只调整 `join_mode` 的默认值，已有公会的加入方式保持不变）。全新部署用 `schema.sql` 即可，不用跑它们。
+
+**公会贡献全是 0（2.25.1 修复）**：旧版内置插件的 `setup()` 没被调用，发言贡献只攒在内存里从没落库。部署修复版时，建议**先回填历史、再重启**：
+
+```bash
+cd /opt/qqbot
+node scripts/backfill-guild-chat-points.cjs                  # 预览，不写库
+node scripts/backfill-guild-chat-points.cjs --apply          # 确认后写库
+sudo systemctl restart qqbot
+```
+
+脚本按「同一人 60 秒只算一次」从 `bot_messages` 重算，命令不计、非公会成员不计；`bot_meta.guild_chat_backfill_v1` 会记住截止时间防重复。只想补某段历史就加 `--until=2026-12-08T23:00:00+08:00`。
 
 ## 六、常见问题
 

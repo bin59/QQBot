@@ -4,6 +4,8 @@ import { Logger, type LogEntry } from './logger';
 import { createFileLogSink } from './logfile';
 import { QQBot } from './bot';
 import { createKeywordPlugin } from './features/keywords';
+import { createCustomCommandPlugin } from './features/customcommands';
+import { createGuildActivityPlugin } from './features/guild';
 import { createAiPlugin } from './features/ai';
 import { createChatPlugin } from './features/chat';
 import { createModerationPlugin } from './features/moderation';
@@ -75,15 +77,19 @@ async function main(): Promise<void> {
 
     registerAllCommands(bot, account.config, database, logger);
     bot.plugins.push(
+      createCustomCommandPlugin(database, logger),
       createKeywordPlugin(database, logger),
       createModerationPlugin(database, logger),
       // 闲聊要排在 AI 自动回复之前：它先判断要不要接话，接了就不会重复回
       createChatPlugin(account.config, database, logger),
       createAiPlugin(account.config, database, logger),
       createCardPlugin(),
+      createGuildActivityPlugin(database, logger),
       ...plugins,
     );
-    for (const plugin of plugins) await plugin.setup?.(bot);
+    // 内置插件也要 setup：公会发言贡献靠 guild-activity 的定时器落库，
+    // 以前只遍历外置 plugins，导致 chat_points / contribution 永远是 0。
+    for (const plugin of bot.plugins) await plugin.setup?.(bot);
     bots.push(bot);
   }
 

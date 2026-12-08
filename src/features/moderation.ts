@@ -40,7 +40,7 @@ function parseBlacklist(json: string): string[] {
   }
 }
 
-/** 防刷屏插件：频率 / 连续重复 / 黑名单。官方不允许撤回他人消息，动作只有 warn / silent / mute。 */
+/** 防刷屏插件：频率 / 连续重复 / 触发关键词 / 黑名单。官方不允许撤回他人消息，动作只有 warn / silent / mute。 */
 export function createModerationPlugin(db: BotDatabase, logger: Logger): Plugin {
   const rateBuckets = new Map<string, number[]>();
   const repeats = new Map<string, { text: string; count: number; last: number }>();
@@ -69,20 +69,41 @@ export function createModerationPlugin(db: BotDatabase, logger: Logger): Plugin 
           : { text: ctx.content, count: 1, last: now };
         repeats.set(repeatKey, repeat);
 
+        // 连续重复 / 触发关键词：全局参数优先，直接禁言，不受本群 warn/silent 设置影响。
+        const muteRule = bot.settings?.get?.().repeat;
+        const ruleOn = muteRule?.enabled === true;
+        const repeatHit = ruleOn && repeat.count >= muteRule.repeatCount;
+        const keywordHit = ruleOn
+          ? (muteRule.keywords ?? []).find((word) => ctx.content.toLowerCase().includes(word.toLowerCase()))
+          : undefined;
+        const repeatWarn = repeat.count > setting.repeatLimit;
+
         const reasons: string[] = [];
         if (times.length > setting.rateLimit) reasons.push(`1 分钟发 ${times.length} 条`);
-        if (repeat.count > setting.repeatLimit) reasons.push(`连续重复 ${repeat.count} 次`);
+        if (repeatHit || repeatWarn) reasons.push(`连续重复 ${repeat.count} 次`);
+        if (keywordHit) reasons.push(`触发关键词「${keywordHit}」`);
         const hit = parseBlacklist(setting.blacklistJson).find((word) => ctx.content.includes(word));
         if (hit) reasons.push(`黑名单词「${hit}」`);
         if (reasons.length === 0) return false;
+        const forcedMute = repeatHit || Boolean(keywordHit);
+
+        // 处罚后重新计数，禁言失败时也不会连着几条都命中
+        if (forcedMute) {
+          repeats.delete(repeatKey);
+          rateBuckets.delete(userKey);
+        }
 
         const reason = reasons.join('；');
+        const muted = setting.action === 'mute' || forcedMute;
         void db.insertViolation({
-          groupOpenid: ctx.targetOpenid, userOpenid: ctx.userOpenid, reason, action: setting.action,
+          groupOpenid: ctx.targetOpenid, userOpenid: ctx.userOpenid, reason,
+          action: muted ? 'mute' : setting.action,
         }).catch(() => {});
 
-        if (setting.action === 'mute') {
-          const seconds = clampMuteSeconds(setting.muteSeconds);
+        if (muted) {
+          const seconds = clampMuteSeconds(
+            forcedMute ? (muteRule?.muteSeconds ?? setting.muteSeconds) : setting.muteSeconds,
+          );
           const expireMs = now + seconds * 1000;
           const expire = new Date(expireMs).toISOString();
           await bot.api.setGroupMemberMute(ctx.targetOpenid, [{
@@ -100,7 +121,7 @@ export function createModerationPlugin(db: BotDatabase, logger: Logger): Plugin 
             operatorName: '防刷屏',
             expireAt: formatDateTime(expireMs),
           }).catch(() => {});
-          await bot.reply(ctx, `${ctx.authorName} 触发防刷屏（${reason}），禁言 ${setting.muteSeconds} 秒。`);
+          await bot.reply(ctx, `${ctx.authorName} 触发防刷屏（${reason}），禁言 ${seconds} 秒。`);
           return true;
         }
         if (setting.action === 'warn') {

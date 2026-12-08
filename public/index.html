@@ -184,6 +184,80 @@
   .tag.red { color: var(--red); border-color: var(--red); }
   .table-wrap { overflow-x: auto; }
   .table-wrap th { white-space: nowrap; }
+  .kw-reply { max-width: 340px; word-break: break-all; }
+  .kw-ops { white-space: nowrap; }
+
+  /* 公会面板 */
+  .guild-hero {
+    display: flex; align-items: center; gap: 14px; padding: 16px 18px; margin-bottom: 14px;
+    background: linear-gradient(100deg, var(--accent-soft), transparent 68%);
+    border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+  .guild-hero .crest {
+    width: 46px; height: 46px; flex: 0 0 46px; display: grid; place-items: center;
+    font-size: 24px; border: 1px solid var(--accent); border-radius: 6px;
+    background: var(--surface); box-shadow: var(--glow);
+  }
+  .guild-hero .grow { flex: 1; min-width: 0; }
+  .guild-hero h2 { margin: 0; font-size: 16px; }
+  .guild-hero .hint { margin: 2px 0 0; }
+  .guild-layout { display: grid; grid-template-columns: 292px minmax(0, 1fr); gap: 14px; align-items: start; }
+  @media (max-width: 1180px) { .guild-layout { grid-template-columns: 1fr; } }
+  .guild-list { padding: 10px; max-height: 780px; overflow-y: auto; }
+  .guild-list-head { display: flex; gap: 8px; margin-bottom: 10px; }
+  .guild-list-head input { padding: 6px 9px; font-size: 12px; }
+  .guild-item {
+    display: block; width: 100%; text-align: left; border: 1px solid transparent;
+    background: transparent; color: var(--text); border-radius: 4px; padding: 10px 11px;
+    cursor: pointer; font: inherit; margin: 0 0 5px;
+  }
+  .guild-item:hover { background: var(--surface-2); }
+  .guild-item.active { background: var(--accent-soft); border-color: var(--accent); box-shadow: var(--glow); }
+  .guild-item-title { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13px; }
+  .guild-item-title .rank { color: var(--orange); font-size: 12px; width: 20px; flex: 0 0 20px; }
+  .guild-item-note { color: var(--muted); font-size: 11px; margin-top: 4px; line-height: 1.5; overflow-wrap: anywhere; }
+  .guild-item-note b { color: var(--text); font-weight: 600; }
+  .guild-detail { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+  .guild-banner { overflow: hidden; position: relative; }
+  .guild-banner::after {
+    content: ''; position: absolute; right: -42px; top: -58px; width: 170px; height: 170px;
+    border: 1px solid var(--accent-soft); border-radius: 50%; pointer-events: none;
+  }
+  .guild-banner h2 { margin: 0 0 8px; font-size: 20px; }
+  .guild-banner .meta { display: flex; gap: 7px; flex-wrap: wrap; }
+  .guild-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: 10px; margin-top: 14px; }
+  .guild-metric { background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; padding: 9px 11px; }
+  .guild-metric b { display: block; font-size: 18px; line-height: 1.35; }
+  .guild-metric span { color: var(--muted); font-size: 11px; }
+  .guild-notice {
+    margin-top: 12px; padding: 10px 12px; border-left: 2px solid var(--orange);
+    background: var(--surface-2); border-radius: 3px; font-size: 13px;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .guild-notice.empty { color: var(--muted); border-left-color: var(--border); }
+  .guild-intro {
+    margin-top: 12px; padding: 10px 12px; border-left: 2px solid var(--blue);
+    background: var(--surface-2); border-radius: 3px; font-size: 13px;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .guild-intro.empty { color: var(--muted); border-left-color: var(--border); }
+  .guild-section-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .guild-section-title h3 { margin: 0; font-size: 13px; }
+  .guild-member-name { font-weight: 600; }
+  .guild-contrib { min-width: 160px; }
+  .guild-contrib-val { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); }
+  .guild-contrib-val b { color: var(--text); }
+  .guild-bar { height: 4px; background: var(--surface-2); border-radius: 3px; margin-top: 5px; overflow: hidden; }
+  .guild-bar i { display: block; height: 100%; background: var(--accent); box-shadow: var(--glow); }
+  .guild-ann-item { position: relative; padding: 0 0 14px 16px; border-left: 1px solid var(--border); }
+  .guild-ann-item:last-child { border-left-color: transparent; padding-bottom: 0; }
+  .guild-ann-item::before {
+    content: ''; position: absolute; left: -4px; top: 6px; width: 7px; height: 7px;
+    border-radius: 50%; background: var(--accent); box-shadow: var(--glow);
+  }
+  .guild-ann-meta { font-size: 11px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .guild-ann-text { margin-top: 5px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .guild-empty { color: var(--muted); font-size: 12px; padding: 16px; text-align: center; }
 
   /* 群友档案 */
   .member-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0 0; }
@@ -310,8 +384,12 @@
       <button class="nav-item active" data-tab="overview"><span class="ico">▦</span>概览</button>
       <button class="nav-item" data-tab="send"><span class="ico">➤</span>发消息</button>
       <button class="nav-item" data-tab="commands"><span class="ico">⌘</span>命令列表</button>
+      <button class="nav-item" data-tab="keywords"><span class="ico">↩</span>固定回复</button>
+      <button class="nav-item" data-tab="custom"><span class="ico">✦</span>自定义命令</button>
+      <button class="nav-item" data-tab="rules"><span class="ico">❝</span>本地台词</button>
       <button class="nav-item" data-tab="data"><span class="ico">▤</span>数据管理</button>
       <button class="nav-item" data-tab="mcbind"><span class="ico">⬡</span>MC 绑定</button>
+      <button class="nav-item" data-tab="guild"><span class="ico">🏰</span>公会</button>
       <button class="nav-item" data-tab="messages"><span class="ico">✉</span>消息记录</button>
       <button class="nav-item" data-tab="ai"><span class="ico">✧</span>AI 对话</button>
       <button class="nav-item" data-tab="events"><span class="ico">⚡</span>事件记录</button>
@@ -468,6 +546,168 @@
       </div>
     </section>
 
+    <!-- 固定回复 -->
+    <section class="tab" id="tab-keywords">
+      <div class="section">
+        <h2 id="kwFormTitle">添加固定回复</h2>
+        <form id="kwForm">
+          <div class="field">
+            <label for="kwKeyword">触发词</label>
+            <input id="kwKeyword" maxlength="255" placeholder="例如：群规" required>
+            <div class="hint">机器人收到消息后按下面的匹配方式比对，命中就自动回复；命令消息永远优先，不会被词条抢走。</div>
+          </div>
+          <div class="field">
+            <label for="kwReply">回复内容</label>
+            <textarea id="kwReply" maxlength="4000" placeholder="例如：本群禁止广告，违规禁言 5 分钟～" required></textarea>
+            <div class="hint">支持多行；一行一条的话可以用换行分隔。</div>
+          </div>
+          <div class="field">
+            <div class="input-row">
+              <select id="kwMatch" style="max-width:190px">
+                <option value="contains">包含触发词</option>
+                <option value="exact">完全相同</option>
+                <option value="prefix">以触发词开头</option>
+                <option value="regex">正则匹配（不分大小写）</option>
+              </select>
+              <select id="kwScope" style="max-width:150px">
+                <option value="all">全局生效</option>
+                <option value="group">仅本群生效</option>
+              </select>
+              <input id="kwGroup" placeholder="群 OpenID（群里 @机器人 发 /id）" style="display:none;flex:1 1 260px">
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" type="submit" id="kwSubmit">添加词条</button>
+            <button class="btn" type="button" id="kwCancel" style="display:none">取消编辑</button>
+          </div>
+        </form>
+      </div>
+      <div class="section">
+        <h2>词条列表 <span class="tag" id="kwCount">0 条</span></h2>
+        <div class="input-row" style="margin-bottom:10px">
+          <input id="kwFilter" placeholder="筛选触发词或回复内容…" style="flex:1 1 260px">
+          <select id="kwScopeFilter" style="max-width:140px">
+            <option value="">全部范围</option>
+            <option value="all">全局</option>
+            <option value="group">本群</option>
+          </select>
+          <button class="btn sm" id="kwRefresh">刷新</button>
+        </div>
+        <div class="card table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>触发词</th><th>回复内容</th><th>匹配</th><th>范围</th><th>命中</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="kwBody"><tr><td colspan="8">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hint">网页改完立即生效（机器人侧 10 秒缓存会立刻清空），不用重启。脚本 /词条加 /词条群加 /词条删 /词条列表 照样能用。</div>
+      </div>
+    </section>
+
+    <!-- 自定义命令 -->
+    <section class="tab" id="tab-custom">
+      <div class="section">
+        <h2 id="ccFormTitle">添加自定义命令</h2>
+        <form id="ccForm">
+          <div class="field">
+            <label for="ccName">命令名（不用填斜杠）</label>
+            <div class="input-row">
+              <input id="ccName" maxlength="32" placeholder="例如：群规" style="flex:1 1 240px" required>
+              <span class="tag" style="align-self:center">群里发 /群规 触发</span>
+            </div>
+            <div class="hint">只能用中英文、数字、下划线、短横线，2~32 字。已有命令（/签到、/help 等）不能被占用。</div>
+          </div>
+          <div class="field">
+            <label for="ccAliases">别名（可选，多个别名回同一段内容）</label>
+            <div class="input-row">
+              <input id="ccAliases" placeholder="例如：规则, 群规2, 公告说明" style="flex:1 1 320px">
+            </div>
+            <div class="hint">用逗号、空格或换行隔开，最多 12 个。发 /规则、/群规2 都会回上面这段内容，算同一条命令的命中。</div>
+          </div>
+          <div class="field">
+            <label for="ccReply">回复内容</label>
+            <textarea id="ccReply" maxlength="4000" placeholder="例如：本群规则：1. 禁止广告 2. 和谐交流～" required></textarea>
+            <div class="hint">支持多行。命中时机器人直接回这段内容。</div>
+          </div>
+          <div class="field">
+            <div class="input-row">
+              <select id="ccScope" style="max-width:150px">
+                <option value="all">全局生效</option>
+                <option value="group">仅本群生效</option>
+              </select>
+              <input id="ccGroup" placeholder="群 OpenID（群里 @机器人 发 /id）" style="display:none;flex:1 1 260px">
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" type="submit" id="ccSubmit">添加命令</button>
+            <button class="btn" type="button" id="ccCancel" style="display:none">取消编辑</button>
+          </div>
+        </form>
+      </div>
+      <div class="section">
+        <h2>命令列表 <span class="tag" id="ccCount">0 条</span></h2>
+        <div class="input-row" style="margin-bottom:10px">
+          <input id="ccFilter" placeholder="筛选命令名、别名或回复内容…" style="flex:1 1 260px">
+          <select id="ccScopeFilter" style="max-width:140px">
+            <option value="">全部范围</option>
+            <option value="all">全局</option>
+            <option value="group">本群</option>
+          </select>
+          <button class="btn sm" id="ccRefresh">刷新</button>
+        </div>
+        <div class="card table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>命令</th><th>回复内容</th><th>范围</th><th>命中</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="ccBody"><tr><td colspan="7">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hint">改完立即生效，不用重启。自定义命令不进群菜单图（菜单是静态生成的）；/help 里也只列内置命令。</div>
+      </div>
+    </section>
+
+    <!-- 本地台词 -->
+    <section class="tab" id="tab-rules">
+      <div class="section">
+        <h2 id="crFormTitle">添加台词规则</h2>
+        <form id="crForm">
+          <div class="field">
+            <label for="crName">规则名</label>
+            <input id="crName" maxlength="40" placeholder="例如：greet" required>
+            <div class="hint">只是用来识别，不能重复；顺序决定优先级。</div>
+          </div>
+          <div class="field">
+            <label for="crPattern">触发正则</label>
+            <input id="crPattern" maxlength="300" placeholder="例如：^(在吗|你好|嗨)" required>
+            <div class="hint">只填正则内容，不用写 / /；默认不分大小写。匹配到任意位置即可，想限定开头就写 ^，限定结尾就写 $。</div>
+          </div>
+          <div class="field">
+            <label for="crReplies">候选回复（每行一条）</label>
+            <textarea id="crReplies" rows="4" maxlength="6000" placeholder="在，本鱼一直在。&#10;咕～叫本鱼干嘛。" required></textarea>
+            <div class="hint">命中后随机挑一条；最多 20 条，每条 300 字以内。</div>
+          </div>
+          <div class="field">
+            <label for="crEnabled">状态</label>
+            <select id="crEnabled" style="max-width:160px"><option value="1">启用</option><option value="0">停用</option></select>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" type="submit" id="crSubmit">添加规则</button>
+            <button class="btn" type="button" id="crCancel" style="display:none">取消编辑</button>
+            <button class="btn" type="button" id="crResetDefaults">恢复内置台词</button>
+            <button class="btn sm" type="button" id="crRefresh">刷新</button>
+          </div>
+        </form>
+      </div>
+      <div class="section">
+        <h2>规则列表 <span class="tag" id="crCount">0 条</span></h2>
+        <div class="card table-wrap">
+          <table>
+            <thead><tr><th>顺序</th><th>规则名</th><th>触发正则</th><th>候选回复</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="crBody"><tr><td colspan="6">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hint">按顺序匹配，第一条命中的规则才会回复；用 ↑ ↓ 调整优先级。保存后立即生效，不用重启。没配 AI 或 AI 调用失败时才用这张表；配了 AI 就优先走大模型。最多 100 条，清空后只剩通用兜底回复。</div>
+      </div>
+    </section>
+
     <!-- 数据管理 -->
     <section class="tab" id="tab-data">
       <div class="section">
@@ -571,6 +811,33 @@
             <div class="field" style="margin:0"><label for="mcQuotaNote">备注</label><input id="mcQuotaNote" placeholder="可选"></div>
             <button class="btn primary" type="submit">保存名额</button>
           </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- 公会 -->
+    <section class="tab" id="tab-guild">
+      <div class="guild-hero">
+        <div class="crest">🏰</div>
+        <div class="grow">
+          <h2>公会总览</h2>
+          <p class="hint">QQ 群里的组织关系：成员贡献、公告历史与入会审批都在这一页。数据存在机器人自己的 MySQL，不写 Plan。</p>
+        </div>
+        <button class="btn sm" id="reloadGuildBtn">↻ 刷新</button>
+      </div>
+      <div class="grid" style="margin-bottom:14px">
+        <div class="card"><h3>公会</h3><div class="stat" id="guildStatCount">—</div><div class="hint">已建立的组织</div></div>
+        <div class="card"><h3>成员</h3><div class="stat" id="guildStatMembers">—</div><div class="hint">一人只能在一个公会</div></div>
+        <div class="card"><h3>累计贡献</h3><div class="stat" id="guildStatContribution">—</div><div class="hint">群发言 + 捐献积分</div></div>
+        <div class="card"><h3>公告</h3><div class="stat" id="guildStatAnnouncements">—</div><div class="hint">历史留底条数</div></div>
+      </div>
+      <div class="guild-layout">
+        <div class="card guild-list" id="guildList">
+          <div class="guild-list-head"><input id="guildFilter" type="search" placeholder="搜索公会 / 会长"></div>
+          <div id="guildListBody"><div class="guild-empty">加载中…</div></div>
+        </div>
+        <div class="guild-detail" id="guildDetail">
+          <div class="card guild-empty">选择左边的公会看详情</div>
         </div>
       </div>
     </section>
@@ -961,6 +1228,29 @@
                 </div>
               </div>
             </div>
+            <div class="settings-block" style="margin-top:14px">
+              <h3>自动禁言（重复刷屏 / 触发关键词）</h3>
+              <div class="settings-grid">
+                <div class="field">
+                  <label for="setRepeatEnabled">自动禁言</label>
+                  <select id="setRepeatEnabled"><option value="1">开启</option><option value="0">关闭</option></select>
+                </div>
+                <div class="field">
+                  <label for="setRepeatCount">连续重复几次触发</label>
+                  <input id="setRepeatCount" type="number" min="2" max="50" step="1" required>
+                </div>
+                <div class="field">
+                  <label for="setRepeatMute">禁言秒数</label>
+                  <input id="setRepeatMute" type="number" min="1" max="2592000" step="1" required>
+                </div>
+              </div>
+              <div class="field">
+                <label for="setMuteKeywords">触发关键词（可选，多个）</label>
+                <textarea id="setMuteKeywords" rows="3" placeholder="每行一个，也可以用逗号隔开。例如：&#10;广告&#10;加群&#10;刷单"></textarea>
+                <div class="hint">消息里包含任意一个关键词就按下面的秒数禁言（不分大小写）。留空 = 不启用关键词禁言；最多 50 个，每个 50 字以内。命令不会被关键词误伤。</div>
+              </div>
+              <div class="hint">同一人连发 N 条完全相同的内容（间隔 30 秒内）就禁言；关键词命中同理。两者都优先于 <span class="mono">/防刷</span> 里的 warn / silent 动作；默认 5 次 / 300 秒（5 分钟），QQ 官方上限 30 天。</div>
+            </div>
             <div class="btn-row" style="margin-top:4px">
               <button class="btn primary" type="submit">保存并生效</button>
               <button class="btn" type="button" id="settingsReloadBtn">重新读取</button>
@@ -1067,8 +1357,12 @@
     overview: ['概览', '机器人运行状态一览'],
     send: ['发消息', '以机器人身份向群聊或私聊发送消息'],
     commands: ['命令列表', '当前已注册的全部命令'],
+    keywords: ['固定回复', '收到指定内容自动回复，可配触发词、回复与匹配方式'],
+    custom: ['自定义命令', '新增没用过的命令名，群里发 /命令名 就回你配好的内容'],
+    rules: ['本地台词', '没配 AI 时的接话表：触发正则、候选回复、启停与优先级都能改'],
     data: ['数据管理', '签到积分与倒计时，保存在 MySQL'],
     mcbind: ['MC 绑定', 'QQ 与 Java / 基岩角色的绑定关系与名额'],
+    guild: ['公会', '组织、成员贡献、公告历史与待审批，一页看全'],
     messages: ['消息记录', '全部消息永久入库，支持关键词与时间范围检索'],
     ai: ['AI 对话', '每次调用大模型的问题、回复、耗时与失败原因都留档'],
     events: ['事件记录', '成员进出、入群申请、按钮交互与审核事件，可按类型/关键词/时间检索'],
@@ -1076,7 +1370,7 @@
     gacha: ['抽卡图鉴', '20 张卡面收集进度、抽卡流水与实际出货率'],
     usage: ['命令统计', '每条命令的调用记录'],
     logs: ['运行日志', 'MySQL + 按天文件双存档，可按级别、关键词、时间检索'],
-    settings: ['设置', '闲聊 / 小游戏参数（可改，即时生效）、运行配置与本地访问控制']
+    settings: ['设置', '闲聊 / 小游戏 / 自动禁言（重复刷屏 + 触发关键词）参数（可改，即时生效）、运行配置与本地访问控制']
   };
 
   function switchTab(name) {
@@ -1090,9 +1384,13 @@
     $('pageTitle').textContent = TITLES[name][0];
     $('pageSub').textContent = TITLES[name][1];
     if (name === 'commands') { loadCommands(); loadCmdTargets(); }
+    if (name === 'keywords') loadKeywords();
+    if (name === 'custom') loadCustomCommands();
+    if (name === 'rules') loadChatRules();
     if (name === 'send') loadSendTargets();
     if (name === 'data') loadData();
     if (name === 'mcbind') loadMcBind();
+    if (name === 'guild') loadGuilds();
     if (name === 'messages') loadMessages(0);
     if (name === 'ai') loadAiLogs(0);
     if (name === 'events') { loadEventTypes(); loadEvents(0); }
@@ -1189,6 +1487,10 @@
     $('setGachaCost').value = String(s.games.gachaCost);
     $('setGachaDaily').value = String(s.games.gachaDailyLimit);
     $('setFishDaily').value = String(s.games.fishDailyLimit);
+    $('setRepeatEnabled').value = s.repeat.enabled ? '1' : '0';
+    $('setRepeatCount').value = String(s.repeat.repeatCount);
+    $('setMuteKeywords').value = (s.repeat.keywords || []).join('\n');
+    $('setRepeatMute').value = String(s.repeat.muteSeconds);
     if (data.customized) {
       state.textContent = '已自定义' + (data.updatedAt ? ' · ' + fmtSettingTime(data.updatedAt) + ' 修改' : '');
       state.style.color = 'var(--accent)';
@@ -1230,6 +1532,12 @@
         gachaCost: Number($('setGachaCost').value),
         gachaDailyLimit: Number($('setGachaDaily').value),
         fishDailyLimit: Number($('setFishDaily').value)
+      },
+      repeat: {
+        enabled: $('setRepeatEnabled').value === '1',
+        repeatCount: Number($('setRepeatCount').value),
+        keywords: $('setMuteKeywords').value,
+        muteSeconds: Number($('setRepeatMute').value)
       }
     };
     var key = $('setAiKey').value.trim();
@@ -1348,6 +1656,343 @@
         var perm = cmd.adminOnly ? '<span class="tag orange">管理员</span>' : '<span class="tag green">所有人</span>';
         return '<tr><td class="mono"><b>/' + esc(cmd.name) + '</b></td><td>' + aliases + '</td><td>' + esc(cmd.description) + '</td><td>' + perm + '</td><td class="mono">' + cmd.cooldownMs + 'ms</td></tr>';
       }).join('') || '<tr><td colspan="5">暂无命令</td></tr>';
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  // ---------- 本地台词（没配 AI 时的接话表） ----------
+  var chatRules = [];
+  var defaultChatRules = [];
+  var crEditingIndex = -1;
+
+  function crResetForm() {
+    crEditingIndex = -1;
+    $('crForm').reset();
+    $('crEnabled').value = '1';
+    $('crFormTitle').textContent = '添加台词规则';
+    $('crSubmit').textContent = '添加规则';
+    $('crCancel').style.display = 'none';
+  }
+
+  async function loadChatRules() {
+    try {
+      var data = await api('/api/settings');
+      chatRules = data.settings.chat.rules || [];
+      defaultChatRules = data.defaults.chat.rules || [];
+      renderChatRules();
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  function renderChatRules() {
+    $('crCount').textContent = chatRules.length + ' 条';
+    $('crBody').innerHTML = chatRules.map(function (rule, index) {
+      var preview = rule.replies.join(' / ');
+      if (preview.length > 80) preview = preview.slice(0, 80) + '…';
+      var ops = '<button class="btn sm" data-cr="up" data-i="' + index + '">↑</button> '
+        + '<button class="btn sm" data-cr="down" data-i="' + index + '">↓</button> '
+        + '<button class="btn sm" data-cr="edit" data-i="' + index + '">编辑</button> '
+        + '<button class="btn sm" data-cr="toggle" data-i="' + index + '">' + (rule.enabled ? '停用' : '启用') + '</button> '
+        + '<button class="btn sm danger" data-cr="del" data-i="' + index + '">删除</button>';
+      return '<tr>'
+        + '<td class="mono">' + (index + 1) + '</td>'
+        + '<td><b>' + esc(rule.name) + '</b></td>'
+        + '<td class="mono">' + esc(rule.pattern) + '</td>'
+        + '<td>' + esc(preview) + '</td>'
+        + '<td>' + (rule.enabled ? '<span class="tag green">启用</span>' : '<span class="tag red">停用</span>') + '</td>'
+        + '<td>' + ops + '</td></tr>';
+    }).join('') || '<tr><td colspan="6">还没有台词规则，用上面的表单添加一条</td></tr>';
+  }
+
+  async function saveChatRules(next, message) {
+    try {
+      var res = await api('/api/settings', { method: 'POST', body: JSON.stringify({ chat: { rules: next } }) });
+      chatRules = res.settings.chat.rules || [];
+      renderChatRules();
+      if (message) showAlert(message);
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  $('crCancel').onclick = crResetForm;
+  $('crRefresh').onclick = loadChatRules;
+
+  $('crForm').onsubmit = async function (event) {
+    event.preventDefault();
+    var replies = $('crReplies').value.split(/\r?\n/).map(function (line) { return line.trim(); }).filter(Boolean);
+    var rule = {
+      name: $('crName').value.trim(),
+      pattern: $('crPattern').value.trim(),
+      replies: replies,
+      enabled: $('crEnabled').value === '1'
+    };
+    if (!rule.name || !rule.pattern || !replies.length) { showAlert('规则名、触发正则、候选回复都要填', 'err'); return; }
+    var editing = crEditingIndex >= 0;
+    var next = chatRules.slice();
+    if (editing) next[crEditingIndex] = rule; else next.push(rule);
+    await saveChatRules(next, editing ? '台词规则已更新' : '台词规则已添加');
+    crResetForm();
+  };
+
+  $('crBody').onclick = function (event) {
+    var btn = event.target.closest('button[data-cr]');
+    if (!btn) return;
+    var action = btn.dataset.cr;
+    var index = Number(btn.dataset.i);
+    if (!Number.isInteger(index) || index < 0 || index >= chatRules.length) return;
+    if (action === 'edit') {
+      var rule = chatRules[index];
+      crEditingIndex = index;
+      $('crName').value = rule.name;
+      $('crPattern').value = rule.pattern;
+      $('crReplies').value = rule.replies.join('\n');
+      $('crEnabled').value = rule.enabled ? '1' : '0';
+      $('crFormTitle').textContent = '编辑台词规则 #' + (index + 1);
+      $('crSubmit').textContent = '保存修改';
+      $('crCancel').style.display = '';
+      $('crName').focus();
+      return;
+    }
+    var next = chatRules.slice();
+    if (action === 'del') {
+      if (!confirm('确定删除台词规则「' + next[index].name + '」吗？')) return;
+      next.splice(index, 1);
+      saveChatRules(next, '已删除');
+      return;
+    }
+    if (action === 'toggle') {
+      next[index] = Object.assign({}, next[index], { enabled: !next[index].enabled });
+      saveChatRules(next);
+      return;
+    }
+    var target = index + (action === 'up' ? -1 : 1);
+    if (target < 0 || target >= next.length) return;
+    var tmp = next[index]; next[index] = next[target]; next[target] = tmp;
+    saveChatRules(next);
+  };
+
+  $('crResetDefaults').onclick = async function () {
+    if (!confirm('恢复成代码内置的台词表？当前自定义规则会被覆盖。')) return;
+    await saveChatRules(defaultChatRules.slice(), '已恢复内置台词');
+  };
+
+  // ---------- 固定回复（关键词自动回复） ----------
+  var kwRows = {};
+  var kwEditingId = 0;
+
+  function kwResetForm() {
+    kwEditingId = 0;
+    $('kwForm').reset();
+    $('kwMatch').value = 'contains';
+    $('kwScope').value = 'all';
+    $('kwGroup').style.display = 'none';
+    $('kwFormTitle').textContent = '添加固定回复';
+    $('kwSubmit').textContent = '添加词条';
+    $('kwCancel').style.display = 'none';
+  }
+
+  $('kwScope').onchange = function () {
+    $('kwGroup').style.display = this.value === 'group' ? '' : 'none';
+  };
+  $('kwCancel').onclick = kwResetForm;
+  $('kwRefresh').onclick = function () { loadKeywords(); };
+  $('kwFilter').oninput = function () { loadKeywords(); };
+  $('kwScopeFilter').onchange = function () { loadKeywords(); };
+  $('kwForm').onsubmit = async function (event) {
+    event.preventDefault();
+    var payload = {
+      keyword: $('kwKeyword').value.trim(),
+      reply: $('kwReply').value,
+      matchType: $('kwMatch').value,
+      scope: $('kwScope').value,
+      groupOpenid: $('kwGroup').value.trim()
+    };
+    if (!payload.keyword || !payload.reply.trim()) { showAlert('触发词和回复内容都要填', 'err'); return; }
+    var path = kwEditingId ? '/api/keywords/update' : '/api/keywords';
+    if (kwEditingId) payload.id = kwEditingId;
+    try {
+      await api(path, { method: 'POST', body: JSON.stringify(payload) });
+      showAlert(kwEditingId ? '词条已更新' : '词条已添加');
+      kwResetForm();
+      loadKeywords();
+    } catch (error) { showAlert(error.message, 'err'); }
+  };
+
+  async function loadKeywords() {
+    try {
+      var params = [];
+      var q = $('kwFilter').value.trim();
+      var scope = $('kwScopeFilter').value;
+      if (q) params.push('keyword=' + encodeURIComponent(q));
+      if (scope) params.push('scope=' + encodeURIComponent(scope));
+      var data = await api('/api/keywords' + (params.length ? '?' + params.join('&') : ''));
+      var rows = data.keywords || [];
+      kwRows = {};
+      $('kwCount').textContent = rows.length + ' 条';
+      var matchLabel = { exact: '完全相同', contains: '包含', prefix: '开头', regex: '正则' };
+      $('kwBody').innerHTML = rows.map(function (row) {
+        kwRows[row.id] = row;
+        var reply = row.reply.length > 70 ? row.reply.slice(0, 70) + '…' : row.reply;
+        var scopeText = row.scope === 'group'
+          ? '本群 ' + esc((row.groupOpenid || '').slice(0, 8)) + '…'
+          : '全局';
+        return '<tr>'
+          + '<td class="mono">' + row.id + '</td>'
+          + '<td><b>' + esc(row.keyword) + '</b></td>'
+          + '<td class="kw-reply">' + esc(reply).replace(/\n/g, '<br>') + '</td>'
+          + '<td>' + (matchLabel[row.matchType] || esc(row.matchType)) + '</td>'
+          + '<td>' + scopeText + '</td>'
+          + '<td class="mono">' + row.hitCount + '</td>'
+          + '<td>' + (row.enabled ? '<span class="tag green">启用</span>' : '<span class="tag red">停用</span>') + '</td>'
+          + '<td class="kw-ops">'
+          + '<button class="btn sm" data-kw-edit="' + row.id + '">编辑</button> '
+          + '<button class="btn sm" data-kw-toggle="' + row.id + '" data-on="' + (row.enabled ? '1' : '0') + '">' + (row.enabled ? '停用' : '启用') + '</button> '
+          + '<button class="btn sm danger" data-kw-del="' + row.id + '">删除</button>'
+          + '</td></tr>';
+      }).join('') || '<tr><td colspan="8">还没有词条，用上面的表单添加一条</td></tr>';
+
+      document.querySelectorAll('[data-kw-edit]').forEach(function (btn) {
+        btn.onclick = function () {
+          var row = kwRows[btn.dataset.kwEdit];
+          if (!row) return;
+          kwEditingId = row.id;
+          $('kwKeyword').value = row.keyword;
+          $('kwReply').value = row.reply;
+          $('kwMatch').value = row.matchType;
+          $('kwScope').value = row.scope;
+          $('kwGroup').value = row.groupOpenid || '';
+          $('kwGroup').style.display = row.scope === 'group' ? '' : 'none';
+          $('kwFormTitle').textContent = '编辑词条 #' + row.id;
+          $('kwSubmit').textContent = '保存修改';
+          $('kwCancel').style.display = '';
+          $('kwKeyword').focus();
+        };
+      });
+      document.querySelectorAll('[data-kw-toggle]').forEach(function (btn) {
+        btn.onclick = function () {
+          api('/api/keywords/toggle', {
+            method: 'POST',
+            body: JSON.stringify({ id: Number(btn.dataset.kwToggle), enabled: btn.dataset.on !== '1' })
+          }).then(loadKeywords).catch(function (error) { showAlert(error.message, 'err'); });
+        };
+      });
+      document.querySelectorAll('[data-kw-del]').forEach(function (btn) {
+        btn.onclick = function () {
+          var id = btn.dataset.kwDel;
+          if (!confirm('确定删除词条 #' + id + ' 吗？')) return;
+          api('/api/keywords/delete', { method: 'POST', body: JSON.stringify({ id: Number(id) }) })
+            .then(function () { showAlert('已删除'); loadKeywords(); })
+            .catch(function (error) { showAlert(error.message, 'err'); });
+        };
+      });
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  // ---------- 自定义命令（/名字 回固定内容） ----------
+  var ccRows = {};
+  var ccEditingId = 0;
+
+  function ccResetForm() {
+    ccEditingId = 0;
+    $('ccForm').reset();
+    $('ccScope').value = 'all';
+    $('ccGroup').style.display = 'none';
+    $('ccFormTitle').textContent = '添加自定义命令';
+    $('ccSubmit').textContent = '添加命令';
+    $('ccCancel').style.display = 'none';
+  }
+
+  $('ccScope').onchange = function () {
+    $('ccGroup').style.display = this.value === 'group' ? '' : 'none';
+  };
+  $('ccCancel').onclick = ccResetForm;
+  $('ccRefresh').onclick = function () { loadCustomCommands(); };
+  $('ccFilter').oninput = function () { loadCustomCommands(); };
+  $('ccScopeFilter').onchange = function () { loadCustomCommands(); };
+  $('ccForm').onsubmit = async function (event) {
+    event.preventDefault();
+    var payload = {
+      name: $('ccName').value.trim(),
+      aliases: $('ccAliases').value,
+      reply: $('ccReply').value,
+      scope: $('ccScope').value,
+      groupOpenid: $('ccGroup').value.trim()
+    };
+    if (!payload.name || !payload.reply.trim()) { showAlert('命令名和回复内容都要填', 'err'); return; }
+    var path = ccEditingId ? '/api/custom-commands/update' : '/api/custom-commands';
+    if (ccEditingId) payload.id = ccEditingId;
+    try {
+      await api(path, { method: 'POST', body: JSON.stringify(payload) });
+      showAlert(ccEditingId ? '命令已更新' : '命令已添加');
+      ccResetForm();
+      loadCustomCommands();
+    } catch (error) { showAlert(error.message, 'err'); }
+  };
+
+  async function loadCustomCommands() {
+    try {
+      var params = [];
+      var q = $('ccFilter').value.trim();
+      var scope = $('ccScopeFilter').value;
+      if (q) params.push('keyword=' + encodeURIComponent(q));
+      if (scope) params.push('scope=' + encodeURIComponent(scope));
+      var data = await api('/api/custom-commands' + (params.length ? '?' + params.join('&') : ''));
+      var rows = data.commands || [];
+      ccRows = {};
+      $('ccCount').textContent = rows.length + ' 条';
+      $('ccBody').innerHTML = rows.map(function (row) {
+        ccRows[row.id] = row;
+        var reply = row.reply.length > 70 ? row.reply.slice(0, 70) + '…' : row.reply;
+        var scopeText = row.scope === 'group'
+          ? '本群 ' + esc((row.groupOpenid || '').slice(0, 8)) + '…'
+          : '全局';
+        return '<tr>'
+          + '<td class="mono">' + row.id + '</td>'
+          + '<td><b>/' + esc(row.name) + '</b>'
+          + (row.aliases || []).map(function (alias) { return ' <span class="tag">/' + esc(alias) + '</span>'; }).join('')
+          + '</td>'
+          + '<td class="kw-reply">' + esc(reply).replace(/\n/g, '<br>') + '</td>'
+          + '<td>' + scopeText + '</td>'
+          + '<td class="mono">' + row.hitCount + '</td>'
+          + '<td>' + (row.enabled ? '<span class="tag green">启用</span>' : '<span class="tag red">停用</span>') + '</td>'
+          + '<td class="kw-ops">'
+          + '<button class="btn sm" data-cc-edit="' + row.id + '">编辑</button> '
+          + '<button class="btn sm" data-cc-toggle="' + row.id + '" data-on="' + (row.enabled ? '1' : '0') + '">' + (row.enabled ? '停用' : '启用') + '</button> '
+          + '<button class="btn sm danger" data-cc-del="' + row.id + '">删除</button>'
+          + '</td></tr>';
+      }).join('') || '<tr><td colspan="7">还没有自定义命令，用上面的表单添加一条</td></tr>';
+
+      document.querySelectorAll('[data-cc-edit]').forEach(function (btn) {
+        btn.onclick = function () {
+          var row = ccRows[btn.dataset.ccEdit];
+          if (!row) return;
+          ccEditingId = row.id;
+          $('ccName').value = row.name;
+          $('ccAliases').value = (row.aliases || []).join(', ');
+          $('ccReply').value = row.reply;
+          $('ccScope').value = row.scope;
+          $('ccGroup').value = row.groupOpenid || '';
+          $('ccGroup').style.display = row.scope === 'group' ? '' : 'none';
+          $('ccFormTitle').textContent = '编辑命令 /' + row.name;
+          $('ccSubmit').textContent = '保存修改';
+          $('ccCancel').style.display = '';
+          $('ccName').focus();
+        };
+      });
+      document.querySelectorAll('[data-cc-toggle]').forEach(function (btn) {
+        btn.onclick = function () {
+          api('/api/custom-commands/toggle', {
+            method: 'POST',
+            body: JSON.stringify({ id: Number(btn.dataset.ccToggle), enabled: btn.dataset.on !== '1' })
+          }).then(loadCustomCommands).catch(function (error) { showAlert(error.message, 'err'); });
+        };
+      });
+      document.querySelectorAll('[data-cc-del]').forEach(function (btn) {
+        btn.onclick = function () {
+          var id = btn.dataset.ccDel;
+          if (!confirm('确定删除命令 #' + id + ' 吗？')) return;
+          api('/api/custom-commands/delete', { method: 'POST', body: JSON.stringify({ id: Number(id) }) })
+            .then(function () { showAlert('已删除'); loadCustomCommands(); })
+            .catch(function (error) { showAlert(error.message, 'err'); });
+        };
+      });
     } catch (error) { showAlert(error.message, 'err'); }
   }
 
@@ -2061,6 +2706,131 @@
     } catch (error) { showAlert(error.message, 'err'); }
   }
 
+  // ---------- 公会面板 ----------
+  var guildState = { list: [], selected: 0, detail: null };
+
+  function guildNum(value) {
+    return String(Math.max(0, Math.trunc(Number(value) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  function guildRoleInfo(role) {
+    if (role === 'leader') return ['👑', '会长', 'green'];
+    if (role === 'vice') return ['🎖', '副会长', 'orange'];
+    return ['·', '成员', ''];
+  }
+
+  async function loadGuilds() {
+    try {
+      var data = await api('/api/guilds?limit=200&sort=contribution');
+      guildState.list = data.guilds || [];
+      var totals = data.totals || {};
+      $('guildStatCount').textContent = guildNum(totals.guilds);
+      $('guildStatMembers').textContent = guildNum(totals.members);
+      $('guildStatContribution').textContent = guildNum(totals.contribution);
+      $('guildStatAnnouncements').textContent = guildNum(totals.announcements);
+      var stillThere = guildState.list.some(function (g) { return g.id === guildState.selected; });
+      if (!stillThere) guildState.selected = guildState.list.length ? guildState.list[0].id : 0;
+      renderGuildList();
+      if (guildState.selected) {
+        await loadGuildDetail(guildState.selected);
+      } else {
+        guildState.detail = null;
+        $('guildDetail').innerHTML = '<div class="card guild-empty">还没有公会。群里发 /公会 创建 名字 就能建第一个。</div>';
+      }
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  function renderGuildList() {
+    var keyword = ($('guildFilter').value || '').trim().toLowerCase();
+    var rows = guildState.list.filter(function (g) {
+      return !keyword || (g.name + ' ' + (g.ownerName || '')).toLowerCase().indexOf(keyword) >= 0;
+    });
+    $('guildListBody').innerHTML = rows.map(function (g, i) {
+      var notice = g.notice ? esc(String(g.notice).slice(0, 30)) + (g.notice.length > 30 ? '…' : '') : '还没写公告';
+      return '<button class="guild-item' + (g.id === guildState.selected ? ' active' : '') + '" data-guild-id="' + g.id + '">' +
+        '<div class="guild-item-title"><span class="rank">' + (i + 1) + '.</span>' + esc(g.name) + '</div>' +
+        '<div class="guild-item-note">会长 <b>' + esc(g.ownerName || '未知') + '</b> · ' + guildNum(g.memberCount) + ' 人 · 贡献 ' + guildNum(g.contribution) + '</div>' +
+        '<div class="guild-item-note">' + notice + (g.pending ? ' <span class="tag orange">待审 ' + g.pending + '</span>' : '') + '</div>' +
+        '</button>';
+    }).join('') || '<div class="guild-empty">没有匹配的公会</div>';
+  }
+
+  async function loadGuildDetail(id) {
+    guildState.selected = Number(id);
+    renderGuildList();
+    $('guildDetail').innerHTML = '<div class="card guild-empty">加载详情…</div>';
+    try {
+      var data = await api('/api/guild/detail?id=' + encodeURIComponent(id));
+      guildState.detail = data;
+      renderGuildDetail();
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  function renderGuildDetail() {
+    var data = guildState.detail;
+    if (!data) return;
+    var g = data.guild;
+    var members = data.members || [];
+    var anns = data.announcements || [];
+    var requests = data.requests || [];
+    var max = members.reduce(function (best, item) { return Math.max(best, Number(item.contribution) || 0); }, 1);
+    var mode = g.joinMode === 'approve' ? '需审批' : '自由加入';
+
+    var banner = '<div class="card guild-banner">' +
+      '<h2>🏰 ' + esc(g.name) + '</h2>' +
+      '<div class="meta"><span class="tag green">会长（Q 群昵称）' + esc(data.ownerName || '未知') + '</span>' +
+      '<span class="tag">' + mode + '</span>' +
+      '<span class="tag">建于 ' + esc(String(g.createdAt || '').slice(0, 10)) + '</span>' +
+      '<span class="tag">' + guildNum(g.memberCount) + ' 人</span></div>' +
+      '<div class="guild-metrics">' +
+        '<div class="guild-metric"><b>' + guildNum(g.contribution) + '</b><span>总贡献</span></div>' +
+        '<div class="guild-metric"><b>' + members.length + '</b><span>在册成员</span></div>' +
+        '<div class="guild-metric"><b>' + anns.length + '</b><span>历史公告</span></div>' +
+        '<div class="guild-metric"><b>' + requests.length + '</b><span>待审批</span></div>' +
+      '</div>' +
+      (g.description
+        ? '<div class="guild-intro"><b>📖 公会介绍 · </b>' + esc(g.description) + '</div>'
+        : '<div class="guild-intro empty">还没写公会介绍。群里 /公会 介绍 &lt;文本&gt; 可以加（会长 / 副会长）。</div>') +
+      (g.notice
+        ? '<div class="guild-notice">' + esc(g.notice) + '</div>'
+        : '<div class="guild-notice empty">还没发过公告。群里 /公会 公告 &lt;文本&gt; 可以写，加 @全员 会通知所有成员。</div>') +
+      '</div>';
+
+    var memberRows = members.map(function (m) {
+      var role = guildRoleInfo(m.role);
+      var pct = Math.round((Number(m.contribution) || 0) / max * 100);
+      return '<tr>' +
+        '<td><span class="tag ' + role[2] + '">' + role[0] + ' ' + role[1] + '</span></td>' +
+        '<td class="guild-member-name">' + esc(m.displayName || '某位群友') + '</td>' +
+        '<td>' + (m.gameName ? '<span class="tag green">' + esc(m.gameName) + '</span>' : '<span class="hint">未绑定</span>') + '</td>' +
+        '<td class="guild-contrib"><div class="guild-contrib-val"><span>发言 ' + guildNum(m.chatPoints) + ' · 捐 ' + guildNum(m.donatedPoints) + '</span><b>' + guildNum(m.contribution) + '</b></div>' +
+        '<div class="guild-bar"><i style="width:' + pct + '%"></i></div></td>' +
+        '<td class="hint">' + esc(String(m.joinedAt || '').slice(0, 10)) + '</td></tr>';
+    }).join('');
+
+    var annRows = anns.map(function (a) {
+      return '<div class="guild-ann-item"><div class="guild-ann-meta">' +
+        '<b>' + esc(String(a.createdAt || '').slice(5)) + '</b>' +
+        '<span>' + esc(a.authorName || '某位群友') + '</span>' +
+        (a.atAll ? '<span class="tag orange">@全员</span>' : '') +
+        '</div><div class="guild-ann-text">' + esc(a.content) + '</div></div>';
+    }).join('');
+
+    var requestRows = requests.map(function (r) {
+      return '<tr><td>' + esc(r.displayName || '某位群友') + '</td><td class="hint">' + esc(String(r.createdAt || '').slice(5)) + '</td></tr>';
+    }).join('');
+
+    $('guildDetail').innerHTML = banner +
+      '<div class="card"><div class="guild-section-title"><h3>成员 · 贡献排行</h3><span class="hint">每分钟发言 1 点 + 捐献积分</span></div>' +
+      '<div class="table-wrap"><table><thead><tr><th>身份</th><th>群友</th><th>游戏角色</th><th>贡献</th><th>加入</th></tr></thead><tbody>' +
+      (memberRows || '<tr><td colspan="5" class="guild-empty">还没有成员</td></tr>') + '</tbody></table></div></div>' +
+      '<div class="card"><div class="guild-section-title"><h3>公告历史</h3><span class="hint">最新在前 · 最多 50 条</span></div>' +
+      (annRows || '<div class="guild-empty">还没发过公告</div>') + '</div>' +
+      '<div class="card"><div class="guild-section-title"><h3>待审批</h3><span class="hint">群里 /公会 审批 处理</span></div>' +
+      '<div class="table-wrap"><table><thead><tr><th>申请人</th><th>时间</th></tr></thead><tbody>' +
+      (requestRows || '<tr><td colspan="2" class="guild-empty">没有待审批的申请</td></tr>') + '</tbody></table></div></div>';
+  }
+
   function startLogTimer() {
     stopLogTimer();
     if (!$('logAuto').checked) return;
@@ -2082,6 +2852,12 @@
   $('reloadDataBtn').onclick = loadData;
   $('reloadEventsBtn').onclick = function () { loadEvents(0); };
   $('reloadMcBtn').onclick = loadMcBind;
+  $('reloadGuildBtn').onclick = loadGuilds;
+  $('guildFilter').oninput = renderGuildList;
+  $('guildListBody').onclick = function (event) {
+    var item = event.target.closest('[data-guild-id]');
+    if (item) loadGuildDetail(item.dataset.guildId);
+  };
   $('mcFilter').onkeydown = function (event) { if (event.key === 'Enter') loadMcBind(); };
   $('mcBindForm').onsubmit = function (event) {
     event.preventDefault();

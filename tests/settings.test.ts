@@ -50,6 +50,60 @@ test('默认值：闲聊取 .env，小游戏取代码常量', () => {
   assert.equal(defaults.games.fishDailyLimit, FISH_DAILY_LIMIT);
   assert.equal(defaults.ai.model, config.ai.model);
   assert.equal(defaults.ai.baseUrl, config.ai.baseUrl);
+  assert.ok(defaults.chat.rules.length >= 10, '内置台词表作为默认值');
+});
+
+test('本地台词可存库并读回，非法正则/空回复整批拒绝', async () => {
+  const config = loadConfig({ dryRun: true });
+  const defaults = defaultSettings(config);
+  const rules = [
+    { name: '喵', pattern: '^喵', replies: ['汪'], enabled: true },
+    { name: '停用', pattern: '喵', replies: ['不回'], enabled: false },
+  ];
+
+  const changed = applySettingsPatch(defaults, { chat: { rules } });
+  assert.deepEqual(changed.errors, []);
+  assert.deepEqual(changed.value.chat.rules, rules);
+
+  const badRegex = applySettingsPatch(defaults, {
+    chat: { rules: [{ name: '坏正则', pattern: '(', replies: ['回'], enabled: true }] },
+  });
+  assert.ok(badRegex.errors.some((text) => text.includes('正则写错了')));
+  const badReplies = applySettingsPatch(defaults, {
+    chat: { rules: [{ name: '空回复', pattern: '喵', replies: [], enabled: true }] },
+  });
+  assert.ok(badReplies.errors.some((text) => text.includes('回复要 1~20 条')));
+
+  const { db, store: table } = settingsDb();
+  const store = new SettingsStore(config);
+  await store.load(db, logger);
+  await store.update({ chat: { rules } });
+  const reader = new SettingsStore(config);
+  await reader.load(db, logger);
+  assert.deepEqual(reader.get().chat.rules, rules);
+  assert.equal(JSON.parse(table.get(SETTINGS_KEY)!).chat.rules.length, 2);
+});
+
+test('连续重复禁言：默认 5 次 / 300 秒，参数可改且越界拒绝', () => {
+  const config = loadConfig({ dryRun: true });
+  const defaults = defaultSettings(config);
+  assert.deepEqual(defaults.repeat, { enabled: true, repeatCount: 5, keywords: [], muteSeconds: 300 });
+
+  const changed = applySettingsPatch(defaults, {
+    repeat: { repeatCount: 3, keywords: '广告, 加群\n刷单，广告', muteSeconds: 600 },
+  });
+  assert.deepEqual(changed.errors, []);
+  assert.equal(changed.value.repeat.repeatCount, 3);
+  assert.deepEqual(changed.value.repeat.keywords, ['广告', '加群', '刷单']);
+  assert.equal(changed.value.repeat.muteSeconds, 600);
+  assert.equal(changed.value.repeat.enabled, true, '没传的开关保持原值');
+
+  const bad = applySettingsPatch(defaults, {
+    repeat: { repeatCount: 1, muteSeconds: 2592001, keywords: ['x'.repeat(51)] },
+  });
+  assert.ok(bad.errors.some((text) => text.includes('连续重复次数')));
+  assert.ok(bad.errors.some((text) => text.includes('重复禁言秒数')));
+  assert.ok(bad.errors.some((text) => text.includes('触发关键词每个最多')));
 });
 
 test('补丁只改传上来的字段，其余保持原值', () => {

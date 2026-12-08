@@ -32,7 +32,7 @@ export interface PlanProfile {
   lastSeen: number;
   /** 当前是否在服里 */
   online: boolean;
-  /** 累计在线秒数（已扣 AFK） */
+  /** 累计在线秒数（含挂机，AFK 也算在线） */
   totalSeconds: number;
   sessions: number;
   mobKills: number;
@@ -69,7 +69,7 @@ export interface PlanPlayerRow {
   lastSeen: number;
   /** 当前是否在服里 */
   online: boolean;
-  /** 累计在线秒数（已扣 AFK，在线中的会话按现在算） */
+  /** 累计在线秒数（含挂机，在线中的会话按现在算） */
   totalSeconds: number;
   sessions: number;
 }
@@ -111,7 +111,7 @@ export interface PlanLookup {
   balanceCount(): Promise<number>;
   /** 按游戏 ID / 中文昵称 / UUID 找一个人，附带他在服里的全部统计。 */
   profile(keyword: string): Promise<PlanProfile | null>;
-  /** 累计在线时长排行（已扣 AFK，在线中的会话按当前时间算）。 */
+  /** 累计在线时长排行（含挂机，在线中的会话按当前时间算）。 */
   topPlaytime(limit: number, offset: number): Promise<PlanRankRow[]>;
   /** 阵亡次数排行。 */
   topDeaths(limit: number, offset: number): Promise<PlanRankRow[]>;
@@ -289,7 +289,6 @@ export class PlanReader implements PlanLookup {
               COALESCE(SUM(CASE WHEN COALESCE(NULLIF(s.session_end, 0), ?) > s.session_start
                                 THEN COALESCE(NULLIF(s.session_end, 0), ?) - s.session_start
                                 ELSE 0 END), 0) AS ms,
-              COALESCE(SUM(s.afk_time), 0) AS afk,
               COALESCE(SUM(s.mob_kills), 0) AS mobKills,
               COALESCE(SUM(s.deaths), 0) AS deaths,
               COALESCE(MAX(s.session_end), 0) AS lastEnd,
@@ -320,7 +319,8 @@ export class PlanReader implements PlanLookup {
     );
 
     const online = Number(session?.live ?? 0) > 0;
-    const rawMs = Math.max(0, Number(session?.ms ?? 0) - Number(session?.afk ?? 0));
+    // 统一口径：在线时长含挂机，AFK 不扣
+    const rawMs = Math.max(0, Number(session?.ms ?? 0));
     const nickname = user.nickname ? stripColors(String(user.nickname)) : undefined;
 
     let balanceRank: number | null = null;
@@ -355,14 +355,14 @@ export class PlanReader implements PlanLookup {
     };
   }
 
-  /** 累计在线时长排行：只算已扣 AFK 的部分，在线中的会话按「现在」结算。 */
+  /** 累计在线时长排行：含挂机（不扣 AFK），在线中的会话按「现在」结算。 */
   async topPlaytime(limit = 10, offset = 0): Promise<PlanRankRow[]> {
     const now = Date.now();
     const rows = await this.rows<RowDataPacket>(
       `SELECT u.uuid AS uuid, u.name AS name,
               COALESCE(SUM(CASE WHEN COALESCE(NULLIF(s.session_end, 0), ?) > s.session_start
                                 THEN COALESCE(NULLIF(s.session_end, 0), ?) - s.session_start
-                                ELSE 0 END), 0) - COALESCE(SUM(s.afk_time), 0) AS ms,
+                                ELSE 0 END), 0) AS ms,
               COUNT(*) AS sessions
        FROM ${this.tbl}.\`plan_sessions\` s
        JOIN ${this.tbl}.\`plan_users\` u ON u.id = s.user_id
@@ -435,7 +435,7 @@ export class PlanReader implements PlanLookup {
                SELECT u.id,
                       COALESCE(SUM(CASE WHEN COALESCE(NULLIF(s.session_end, 0), ?) > s.session_start
                                         THEN COALESCE(NULLIF(s.session_end, 0), ?) - s.session_start
-                                        ELSE 0 END), 0) - COALESCE(SUM(s.afk_time), 0) AS ms
+                                        ELSE 0 END), 0) AS ms
                FROM ${this.tbl}.\`plan_sessions\` s
                JOIN ${this.tbl}.\`plan_users\` u ON u.id = s.user_id
                GROUP BY u.id
@@ -477,7 +477,7 @@ export class PlanReader implements PlanLookup {
          SELECT u.id AS id, u.uuid AS uuid, u.name AS name,
                 COALESCE(SUM(CASE WHEN COALESCE(NULLIF(s.session_end, 0), ?) > s.session_start
                                   THEN COALESCE(NULLIF(s.session_end, 0), ?) - s.session_start
-                                  ELSE 0 END), 0) - COALESCE(SUM(s.afk_time), 0) AS ms,
+                                  ELSE 0 END), 0) AS ms,
                 COUNT(s.user_id) AS sessions,
                 COALESCE(SUM(CASE WHEN s.user_id IS NOT NULL
                                    AND (s.session_end IS NULL OR s.session_end = 0)

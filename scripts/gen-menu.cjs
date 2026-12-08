@@ -30,6 +30,7 @@ const { registerToolCommands } = require(path.join(dist, 'features/tools'));
 const { registerGameCommands } = require(path.join(dist, 'features/games'));
 const { registerCardCommands } = require(path.join(dist, 'features/cards'));
 const { registerServerInfoCommands } = require(path.join(dist, 'features/serverinfo'));
+const { registerGuildCommands } = require(path.join(dist, 'features/guild'));
 
 const config = loadConfig({ dryRun: true });
 const logger = new Logger('error');
@@ -49,6 +50,7 @@ registerToolCommands(bot.router, config, bot.db);
 registerGameCommands(bot.router, bot.db);
 registerCardCommands(bot.router);
 registerServerInfoCommands(bot.router, bot.db);
+registerGuildCommands(bot.router, bot.db);
 
 const commands = new Map(bot.router.list().map((item) => [item.name, item]));
 
@@ -66,6 +68,7 @@ const pages = [
       { name: '签到 · 积分 · 随机', items: ['签到', '积分榜', '我的积分', '倒计时', '骰子', '猜拳', '硬币', '抽签', '运势', '随机数'] },
       { name: 'MC 角色绑定', items: ['绑定', '解绑', '我的绑定', '绑定列表', '名额', '代绑', '强制解绑'] },
       { name: '服务器数据（Plan）', items: ['南瓜币', '我的南瓜币', '在线榜', '阵亡榜', '击杀榜', '玩家列表', '玩家', '在线', '服务器'] },
+      { name: '公会 · 社交', items: ['公会', '公会菜单'] },
       { name: '娱乐', items: ['一言', '钓鱼', '抽卡', '成语', '真心话', '我的战绩'] },
     ],
   },

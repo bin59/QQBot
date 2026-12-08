@@ -74,16 +74,20 @@ function fakePlan(patch: Partial<PlanLookup> = {}): PlanLookup {
   };
 }
 
-function makeRouter(plan: PlanLookup, db: BotDatabase = new NullDatabase()): Router {
+function makeRouter(
+  plan: PlanLookup,
+  db: BotDatabase = new NullDatabase(),
+  deps: { skinOf?: (uuid: string, apiBase: string) => Promise<Buffer | null> } = {},
+): Router {
   const router = new Router({ commandPrefix: '/' } as any, logger);
-  registerServerInfoCommands(router, db);
+  registerServerInfoCommands(router, db, deps);
   return router;
 }
 
-function makeBot(plan: PlanLookup, db: BotDatabase = new NullDatabase()): { bot: QQBot; replies: string[] } {
+function makeBot(plan: PlanLookup, db: BotDatabase = new NullDatabase(), skin = false): { bot: QQBot; replies: string[] } {
   const replies: string[] = [];
   const bot = {
-    config: { commandPrefix: '/' },
+    config: { commandPrefix: '/', ...(skin ? { skin: { enabled: true, apiBase: 'https://littleskin.cn' } } : {}) },
     // router 只用到 recordCommand；命令内部用的是 registerServerInfoCommands 传进去的 db
     db: { recordCommand: async () => {} },
     plan,
@@ -122,7 +126,9 @@ test('/南瓜币：名次、千分位、翻页提示', async () => {
   await router.handle(makeCtx('/南瓜币'), bot);
   const text = replies[0]!;
   assert.match(text, /南瓜币排行榜 · 共 15 人/);
-  assert.match(text, /1\. player1\s+10,000/);
+  assert.match(text, /🥇 player1 · 10,000/);
+  assert.match(text, /🥈 player2 · 9,000/);
+  assert.match(text, /🔟 player10 · 1,000/);
   assert.match(text, /第 1\/2 页 · \/南瓜币 2 看下一页/);
 
   // 第二页要翻到 offset 10
@@ -135,7 +141,7 @@ test('/南瓜币：名次、千分位、翻页提示', async () => {
   const bot2 = makeBot(page2);
   await router2.handle(makeCtx('/南瓜币 2', { userOpenid: 'U2' }), bot2.bot);
   assert.equal(captured, 10);
-  assert.match(bot2.replies[0]!, /11\. last/);
+  assert.match(bot2.replies[0]!, /11\. last · 500/);
 });
 
 test('/南瓜币：没有采样数据时说明原因', async () => {
@@ -154,13 +160,66 @@ test('/玩家：档案字段齐全', async () => {
   await router.handle(makeCtx('/玩家 PumpkinVegetable'), bot);
   const text = replies[0]!;
   assert.match(text, /玩家档案 · PumpkinVegetable（南瓜）/);
-  assert.match(text, /Java · OP/);
+  assert.match(text, /平台 {4}Java · OP/);
   assert.match(text, /南瓜币 {2}15,869\.88（第 4 名）/);
-  assert.match(text, /累计 8 天 1 小时 · 登录 628 次/);
-  assert.match(text, /怪物 1,889 · 玩家 61/);
-  assert.match(text, /阵亡 {2}155 次（被玩家 44 次）/);
-  assert.match(text, /平均 49 ms/);
-  assert.match(text, /首次 {2}2026-05-11/);
+  assert.match(text, /在线 {4}8 天 1 小时（含挂机）· 登录 628 次/);
+  assert.match(text, /最近 {4}2026-12-01 12:01/);
+  assert.match(text, /击杀 {4}怪物 1,889 · 玩家 61/);
+  assert.match(text, /阵亡 {4}155 次（被玩家 44 次）/);
+  assert.match(text, /延迟 {4}平均 49 ms/);
+  assert.match(text, /首次 {4}2026-05-11/);
+  // 档案和榜单共用一条分隔线，标题下留一根
+  assert.match(text, /\n─{6,}\n/);
+});
+
+test('/玩家：Java 玩家先发档案，再发渲染好的皮肤图', async () => {
+  const plan = fakePlan({ profile: async () => profileRow() });
+  const png = Buffer.from('fake-skin-png');
+  const seen: string[] = [];
+  const router = makeRouter(plan, new NullDatabase(), {
+    skinOf: async (uuid, apiBase) => { seen.push(`${uuid}|${apiBase}`); return png; },
+  });
+  const replies: string[] = [];
+  const media: string[] = [];
+  const bot = {
+    config: { commandPrefix: '/', skin: { enabled: true, apiBase: 'https://littleskin.cn' } },
+    db: { recordCommand: async () => {} },
+    plan,
+    reply: async (_ctx: MessageContext, text: string) => { replies.push(text); return {}; },
+    replyMedia: async (_ctx: MessageContext, source: string) => { media.push(source); return {}; },
+  } as unknown as QQBot;
+
+  await router.handle(makeCtx('/玩家 PumpkinVegetable'), bot);
+  assert.match(replies[0]!, /玩家档案 · PumpkinVegetable/);
+  assert.deepEqual(seen, ['uuid-1|https://littleskin.cn']);
+  assert.deepEqual(media, [png.toString('base64')]);
+});
+
+test('/玩家：皮肤站没查到皮肤时补一句说明', async () => {
+  const plan = fakePlan({ profile: async () => profileRow() });
+  const router = makeRouter(plan, new NullDatabase(), { skinOf: async () => null });
+  const replies: string[] = [];
+  const media: string[] = [];
+  const bot = {
+    config: { commandPrefix: '/', skin: { enabled: true, apiBase: 'https://littleskin.cn' } },
+    db: { recordCommand: async () => {} },
+    plan,
+    reply: async (_ctx: MessageContext, text: string) => { replies.push(text); return {}; },
+    replyMedia: async (_ctx: MessageContext, source: string) => { media.push(source); return {}; },
+  } as unknown as QQBot;
+
+  await router.handle(makeCtx('/玩家 PumpkinVegetable'), bot);
+  assert.match(replies[1]!, /没查到这套皮肤/);
+  assert.equal(media.length, 0);
+});
+
+test('/玩家：基岩版不发图，说明皮肤在客户端', async () => {
+  const plan = fakePlan({ profile: async () => profileRow({ platform: 'bedrock', name: '.Player1' }) });
+  const router = makeRouter(plan, new NullDatabase(), { skinOf: async () => Buffer.from('x') });
+  const { bot, replies } = makeBot(plan, new NullDatabase(), true);
+  await router.handle(makeCtx('/玩家 .Player1'), bot);
+  assert.match(replies[0]!, /基岩版皮肤只存在客户端/);
+  assert.equal(replies.length, 1);
 });
 
 test('/玩家：找不到人时给出下一步', async () => {
@@ -184,9 +243,9 @@ test('/在线榜：时长、登录次数、翻页', async () => {
 
   await router.handle(makeCtx('/在线榜'), bot);
   const text = replies[0]!;
-  assert.match(text, /在线时长排行 · 共 15 人/);
-  assert.match(text, /1\. tiebi\s+8 天 1 小时 · 628 次登录/);
-  assert.match(text, /2\. \.Player1\s+1 小时 · 3 次登录 ·基岩/);
+  assert.match(text, /在线时长榜（含挂机） · 共 15 人/);
+  assert.match(text, /🥇 tiebi · 8 天 1 小时 · 628 次登录/);
+  assert.match(text, /🥈 \.Player1（基岩） · 1 小时 · 3 次登录/);
   assert.match(text, /第 1\/2 页 · \/在线榜 2 看下一页/);
 
   let captured = -1;
@@ -198,7 +257,7 @@ test('/在线榜：时长、登录次数、翻页', async () => {
   const bot2 = makeBot(page2);
   await router2.handle(makeCtx('/在线榜 2', { userOpenid: 'U2' }), bot2.bot);
   assert.equal(captured, 10);
-  assert.match(bot2.replies[0]!, /11\. last/);
+  assert.match(bot2.replies[0]!, /11\. last · 10 分钟 · 1 次登录/);
 });
 
 test('/阵亡榜：次数与被玩家击杀', async () => {
@@ -210,10 +269,11 @@ test('/阵亡榜：次数与被玩家击杀', async () => {
   const { bot, replies } = makeBot(plan);
   await router.handle(makeCtx('/阵亡榜'), bot);
   const text = replies[0]!;
-  assert.match(text, /阵亡排行 · 共 2 人/);
-  assert.match(text, /1\. tiebi\s+1,234 次（被玩家 56）/);
-  assert.match(text, /2\. newbie\s+3 次$/m);
-  assert.match(text, /第 1\/1 页/);
+  assert.match(text, /阵亡榜 · 共 2 人/);
+  assert.match(text, /🥇 tiebi · 1,234 次 · 被玩家杀 56 次/);
+  assert.match(text, /🥈 newbie · 3 次$/m);
+  // 单页且没截断就不留页脚，版面更干净
+  assert.doesNotMatch(text, /第 1\/1 页/);
 });
 
 test('/击杀榜：总击杀与其中的玩家击杀', async () => {
@@ -225,9 +285,9 @@ test('/击杀榜：总击杀与其中的玩家击杀', async () => {
   const { bot, replies } = makeBot(plan);
   await router.handle(makeCtx('/击杀榜'), bot);
   const text = replies[0]!;
-  assert.match(text, /击杀排行（玩家\+怪物）· 共 2 人/);
-  assert.match(text, /1\. tiebi\s+2,345（玩家 120）/);
-  assert.match(text, /2\. \.Player2\s+88 ·基岩/);
+  assert.match(text, /击杀榜 · 共 2 人/);
+  assert.match(text, /🥇 tiebi · 2,345 杀 · 玩家 120/);
+  assert.match(text, /🥈 \.Player2（基岩） · 88 杀$/m);
 });
 
 test('三个排行榜：没数据时说明原因', async () => {
@@ -261,10 +321,11 @@ test('/玩家列表：在线标记、最近在线、翻页', async () => {
 
   await router.handle(makeCtx('/玩家列表'), bot);
   const text = replies[0]!;
-  assert.match(text, /玩家列表 · 共 285 人（本页 1 人在线）/);
-  assert.match(text, /1\. \.Player60748935\s+🟢 在线中\s+· 累计 14 天 10 小时 ·基岩/);
-  assert.match(text, /2\. PumpkinVegetable\s+3 小时前\s+· 累计 8 天 1 小时/);
-  assert.match(text, /第 1\/10 页 · \/玩家列表 2 看下一页 · 只列到前 150 名/);
+  assert.match(text, /玩家列表 · 共 285 人/);
+  assert.match(text, /🎮 本页 1 人在线/);
+  assert.match(text, /01 · \.Player60748935（基岩） · 🟢 在线中 · 累计 14 天 10 小时/);
+  assert.match(text, /02 · PumpkinVegetable · 3 小时前 · 累计 8 天 1 小时/);
+  assert.match(text, /第 1\/10 页 · \/玩家列表 2 看下一页 · 只列前 150 名/);
 
   let captured = -1;
   const page2 = fakePlan({
@@ -275,7 +336,7 @@ test('/玩家列表：在线标记、最近在线、翻页', async () => {
   const bot2 = makeBot(page2);
   await router2.handle(makeCtx('/玩家列表 2', { userOpenid: 'U2' }), bot2.bot);
   assert.equal(captured, 15);
-  assert.match(bot2.replies[0]!, /16\. lastone/);
+  assert.match(bot2.replies[0]!, /16 · lastone/);
   assert.doesNotMatch(bot2.replies[0]!, /人在线/);
 });
 
@@ -311,8 +372,8 @@ test('/在线：空列表与有数据', async () => {
   await router2.handle(makeCtx('/在线', { userOpenid: 'U2' }), bot2.bot);
   const text = bot2.replies[0]!;
   assert.match(text, /当前在线 2 人/);
-  assert.match(text, /1\. PumpkinVegetable · 已在线 1 小时 12 分 · 42ms/);
-  assert.match(text, /2\. \.Player1 · 已在线 10 分钟 ·基岩/);
+  assert.match(text, /01 · PumpkinVegetable · 已在线 1 小时 12 分 · 42ms/);
+  assert.match(text, /02 · \.Player1（基岩） · 已在线 10 分钟$/m);
 });
 
 test('/服务器：TPS / CPU / 内存 / 玩家数', async () => {
@@ -328,7 +389,7 @@ test('/服务器：TPS / CPU / 内存 / 玩家数', async () => {
   await router.handle(makeCtx('/服务器'), bot);
   const text = replies[0]!;
   assert.match(text, /服务器概况 · Plan 5\.9/);
-  assert.match(text, /TPS 19\.99 · MSPT 7\.0 ms · CPU 6\.2%/);
+  assert.match(text, /TPS 19\.99 🟢 · MSPT 7\.0 ms · CPU 6\.2%/);
   assert.match(text, /内存 11\.0 GB · 实体 569 · 区块 750/);
   assert.match(text, /玩家 323 人 · 在线 0 · 今日活跃 12 · 本周新增 2/);
 });
@@ -354,7 +415,7 @@ test('/我的南瓜币：未绑定提示，绑定了查自己的余额', async (
   const router2 = makeRouter(plan, withBind);
   const bot2 = makeBot(plan, withBind);
   await router2.handle(makeCtx('/我的南瓜币', { userOpenid: 'U2' }), bot2.bot);
-  assert.match(bot2.replies[0]!, /PumpkinVegetable：15,869\.88 南瓜币 · 第 4 名/);
+  assert.match(bot2.replies[0]!, /PumpkinVegetable · 15,869\.88 南瓜币（第 4 名）/);
 });
 
 test('Plan 没启用时给出明确原因', async () => {
