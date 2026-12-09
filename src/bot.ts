@@ -107,6 +107,8 @@ export class QQBot {
   private readonly interactionHandlers = new Map<string, (payload: GatewayPayload) => void | Promise<void>>();
   private readonly dedupe = new Dedupe();
   private readonly replySeq = new Map<string, number>();
+  /** 每个群最近一次拉官方名单的时间，防止反复进群 / 多次触发把接口打爆。 */
+  private readonly rosterSyncAt = new Map<string, number>();
   /** 机器人自己发出去的消息留底，供 /撤回 不带 ID 时使用。 */
   private readonly sentLog: SentMessageRecord[] = [];
   private readonly log: Logger;
@@ -166,6 +168,12 @@ export class QQBot {
 
     await this.tokens.get();
     if (!this.config.webhook.enabled) void this.gateway.start();
+    if (!this.config.intentNames.includes('GROUP_MEMBER')) {
+      this.log.warn(
+        '未订阅群成员变动事件（GROUP_MEMBER）：进群/退群不会实时更新档案，' +
+        '只能靠后台「同步群成员」比对。要实时监听就在 .env 的 QQBOT_INTENTS 追加 GROUP_MEMBER 后重启。',
+      );
+    }
     this.log.info('机器人已启动', {
       appId: this.config.appId,
       transport: this.config.webhook.enabled ? 'webhook' : 'websocket',
@@ -411,17 +419,22 @@ export class QQBot {
         try {
           const groupConfig = await this.db.getGroupConfig(groupOpenid);
           const welcomeEnabled = groupConfig?.welcomeEnabled ?? this.config.welcomeEnabled;
-          if (!welcomeEnabled) return;
-          const welcomeText = groupConfig?.welcomeText || this.config.welcomeText;
-          // 走统一出口，欢迎语也留底，出问题能被 /撤回 撤掉
-          await this.sendTo('group', groupOpenid, {
-            msg_type: 0,
-            content: welcomeText,
-            event_id: payload.id,
-          });
+          if (welcomeEnabled) {
+            const welcomeText = groupConfig?.welcomeText || this.config.welcomeText;
+            // 走统一出口，欢迎语也留底，出问题能被 /撤回 撤掉
+            await this.sendTo('group', groupOpenid, {
+              msg_type: 0,
+              content: welcomeText,
+              event_id: payload.id,
+            });
+          }
         } catch (error) {
           this.log.warn('入群欢迎消息发送失败', { error: String(error) });
         }
+        // 刚进新群：顺手拉一遍官方成员名单，档案里立刻有整群人（失败只记日志）
+        void this.syncRoster(groupOpenid).catch((error: unknown) => {
+          this.log.warn('进群后同步成员名单失败', { groupOpenid, error: String(error) });
+        });
       }
       return;
     }
@@ -511,10 +524,55 @@ export class QQBot {
     }
   }
 
+  /** 进群 / 退群：只动归属状态，不删档——历史发言、积分、公会都还在。 */
+  private async trackGroupMembership(payload: GatewayPayload): Promise<void> {
+    const d = payload.d ?? {};
+    const openid = String(d.member_openid ?? d.user_openid ?? d.author?.member_openid ?? '');
+    const groupOpenid = String(d.group_openid ?? '');
+    if (!openid || !groupOpenid) return;
+    const name = String(d.nickname ?? d.username ?? d.member_nickname ?? '');
+    try {
+      if (payload.t === 'GROUP_MEMBER_ADD') {
+        await this.db.markMemberJoined(openid, groupOpenid, name);
+        this.log.info('群友进群，已记入档案', { groupOpenid, openid });
+      } else {
+        const wasActive = await this.db.markMemberLeft(openid, groupOpenid);
+        this.log.info('群友退群，档案标记为已退群', { groupOpenid, openid, wasActive });
+      }
+    } catch (error) {
+      this.log.warn('群成员变动写档案失败', { event: payload.t, error: String(error) });
+    }
+  }
+
+  /**
+   * 用官方名单对齐本地档案：新人补档、官方名单里没有的人标成「已退群」。
+   * 机器人刚进群会自动跑一次；后台「同步群成员」也走这里。同群 5 分钟内不重复拉（force 强制）。
+   */
+  async syncRoster(groupOpenid: string, force = false): Promise<{ fetched: number; added: number; left: number }> {
+    const group = String(groupOpenid ?? '').trim();
+    if (!group) return { fetched: 0, added: 0, left: 0 };
+    const last = this.rosterSyncAt.get(group) ?? 0;
+    if (!force && Date.now() - last < 5 * 60_000) return { fetched: 0, added: 0, left: 0 };
+    this.rosterSyncAt.set(group, Date.now());
+    const list = await this.api.listGroupMembers(group);
+    const added = await this.db.ensureMembers(list, group);
+    // 名单为空时 markMissingMembers 内部直接返回 0，不会把整群标成退群
+    const left = await this.db.markMissingMembers(group, list.map((item) => item.openid));
+    if (added || left) {
+      this.log.info('群成员档案已对齐', { groupOpenid: group, fetched: list.length, added, left });
+    }
+    return { fetched: list.length, added, left };
+  }
+
   private async handleNonMessageEvent(payload: GatewayPayload): Promise<void> {
     const summary = describeEvent(payload);
     this.log.info('收到事件', { event: payload.t, summary });
     void this.recordEvent(payload, summary);
+
+    // 群成员进出：写进群友档案（标记在群 / 已退群），历史发言与积分都保留
+    if (payload.t === 'GROUP_MEMBER_ADD' || payload.t === 'GROUP_MEMBER_REMOVE') {
+      await this.trackGroupMembership(payload);
+    }
 
     if (payload.t === 'INTERACTION_CREATE') {
       const d = payload.d ?? {};

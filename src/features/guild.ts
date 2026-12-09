@@ -7,6 +7,7 @@ import type { Plugin } from '../plugins';
 import type { Logger } from '../logger';
 import { normalizeText } from '../text';
 import { resolveMemberTarget } from '../target';
+import { laneLabel } from '../guildwar';
 
 /**
  * 公会系统：全部数据落在机器人自己的 MySQL（Plan 是只读库，写不了）。
@@ -500,7 +501,13 @@ export function registerGuildCommands(router: Router, db: BotDatabase): void {
           const paid = await db.spendCheckinPoints(key, amount);
           if (!paid) return '扣分失败，可能刚好被别的操作花掉了，再试一次';
           const contribution = await db.addGuildDonation(mine.guild.id, ctx.userOpenid, amount);
-          return `已给「${mine.guild.name}」捐 ${money(amount)} 积分，你的贡献到 ${money(contribution)}`;
+          const warGain = typeof db.addGuildWarDonation === 'function'
+            ? await db.addGuildWarDonation(mine.guild.id, ctx.userOpenid, amount).catch(() => null)
+            : null;
+          const warText = warGain && warGain.points > 0
+            ? `\n公会战 +${money(warGain.points)} 战功（${laneLabel(warGain.lane)}）${warGain.ended ? '，三路战旗已定，战事结束' : ''}`
+            : '';
+          return `已给「${mine.guild.name}」捐 ${money(amount)} 积分，你的贡献到 ${money(contribution)}${warText}`;
         }
 
         case '解散': {
@@ -569,6 +576,10 @@ export function createGuildActivityPlugin(
     pending.clear();
     try {
       await db.addGuildChatPoints(entries);
+      // 公会战期间，同一批发言顺带记战功（只对首发生效，内部会判断）
+      if (typeof db.addGuildWarChatScores === 'function') {
+        await db.addGuildWarChatScores(entries).catch(() => 0);
+      }
     } catch (error) {
       // 丢一批贡献不影响聊天，日志留痕就行
       logger.warn('公会发言贡献写入失败', {

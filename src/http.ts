@@ -16,6 +16,8 @@ import { DEFAULT_MUTE_SECONDS, MAX_MUTE_SECONDS, clampMuteSeconds, describeMuteE
 import { pickConsoleTarget, runConsoleCommand } from './console';
 import { chatCompletion } from './features/ai';
 import { maskApiKey, type RuntimeSettings } from './settings';
+import { LANES, LANE_TARGET, laneOf, missionByCode, tierOf } from './guildwar';
+import { PAGE_SIZE, fetchQunMembers, parseCookieInput, parseCurl, parseQunText } from './qun';
 
 function json(res: ServerResponse, status: number, data: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -64,6 +66,17 @@ function csvCell(value: unknown): string {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+/** 官方群信息里群名可能叫这几个键之一，都试一遍，拿不到就是空串。 */
+function extractGroupName(info: unknown): string {
+  if (!info || typeof info !== 'object') return '';
+  const row = info as Record<string, unknown>;
+  for (const key of ['group_name', 'groupName', 'name', 'group_finger_memo', 'group_memo']) {
+    const value = row[key];
+    if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 255);
+  }
+  return '';
+}
+
 function parseTags(value: string): string[] {
   try {
     const parsed = JSON.parse(value);
@@ -71,6 +84,18 @@ function parseTags(value: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** 公会战军令里的签到：群里 / 私聊任一场景今天签过就算。 */
+async function guildWarCheckin(db: { getCheckin: (key: string) => Promise<{ last: string | null } | null> }, openid: string): Promise<boolean> {
+  const today = new Date();
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  const stamp = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+  for (const scene of ['group', 'c2c']) {
+    const row = await db.getCheckin(`${scene}:${openid}`).catch(() => null);
+    if (row?.last === stamp) return true;
+  }
+  return false;
 }
 
 const KEYWORD_MATCH_TYPES: KeywordMatch[] = ['exact', 'contains', 'prefix', 'regex'];
@@ -890,7 +915,282 @@ export class LocalHttpServer {
       if (method === 'GET' && url.pathname === '/api/members') {
         const limit = clampLimit(url.searchParams.get('limit'), 100, 500);
         const sort = url.searchParams.get('sort') ?? 'messages';
-        json(res, 200, { ok: true, members: await this.bot.db.getMembers(limit, sort) });
+        const scene = url.searchParams.get('scene') ?? '';
+        const group = url.searchParams.get('group')?.trim() ?? '';
+        const status = url.searchParams.get('status') ?? '';
+        json(res, 200, {
+          ok: true,
+          members: await this.bot.db.getMembers(limit, sort, { scene, group, status }),
+        });
+        return;
+      }
+
+      // 全库群友状态统计（不受筛选影响）：档案总数 / 在群 / 已退群 / 只在私聊
+      if (method === 'GET' && url.pathname === '/api/members/stats') {
+        json(res, 200, { ok: true, stats: await this.bot.db.getMemberStatusStats() });
+        return;
+      }
+
+      // 群目录：机器人见过的群 + 名字 + 本地建档人数，筛选下拉用
+      if (method === 'GET' && url.pathname === '/api/groups') {
+        const groups = await this.bot.db.getGroups();
+        json(res, 200, {
+          ok: true,
+          groups: groups.map((item) => ({
+            ...item,
+            displayName: item.name || `群 ${item.groupOpenid.slice(-6)}`,
+          })),
+        });
+        return;
+      }
+
+      // 拉一次官方群信息，把群名刷新进本地库（拿不到名字就保持原样，不报错）
+      if (method === 'POST' && url.pathname === '/api/groups/refresh') {
+        const groups = await this.bot.db.getGroups();
+        const updated: Array<{ groupOpenid: string; name: string }> = [];
+        const failed: Array<{ groupOpenid: string; error: string }> = [];
+        for (const item of groups.slice(0, 20)) {
+          try {
+            const info = await this.bot.api.getGroupInfo(item.groupOpenid);
+            const name = extractGroupName(info);
+            if (name) {
+              await this.bot.db.saveGroupName(item.groupOpenid, name);
+              updated.push({ groupOpenid: item.groupOpenid, name });
+            } else {
+              failed.push({ groupOpenid: item.groupOpenid, error: '接口没返回群名' });
+            }
+          } catch (error) {
+            failed.push({
+              groupOpenid: item.groupOpenid,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
+        json(res, 200, { ok: true, updated, failed });
+        return;
+      }
+
+      // 公共选群友组件：数据源就是群友档案（群昵称 / QQ 名字 / 游戏角色 / 群名 / OpenID）
+      // group 传群 OpenID 只看那个群的人；scene=c2c 只看私聊过的；
+      // status 默认 active（排除已退群），all 看全部，left 只看已退群；offset 用于「加载更多」
+      if (method === 'GET' && url.pathname === '/api/members/search') {
+        const q = url.searchParams.get('q')?.trim() ?? '';
+        const limit = clampLimit(url.searchParams.get('limit'), 20, 100);
+        const offset = Math.max(0, Number(url.searchParams.get('offset') ?? '0') || 0);
+        const group = url.searchParams.get('group')?.trim() ?? '';
+        const scene = url.searchParams.get('scene') ?? '';
+        const status = url.searchParams.get('status') ?? '';
+        const filter = { group, scene, status };
+        const [members, total] = await Promise.all([
+          this.bot.db.searchMemberPicks(q, limit, filter, offset),
+          this.bot.db.countMemberPicks(q, filter),
+        ]);
+        json(res, 200, { ok: true, members, total, offset, hasMore: offset + members.length < total });
+        return;
+      }
+
+      // 把官方群成员名单和本地档案对齐：新人补档、官方没有的人标记成「已退群」
+      // 传 groupOpenid 同步单个群；传 allGroups 同步全部群；都不传就取最近说话的群
+      if (method === 'POST' && url.pathname === '/api/members/sync') {
+        const body = await readJson(req);
+        const allGroups = body.allGroups === true;
+        const requested = String(body.groupOpenid ?? '').trim();
+        let targets: string[] = [];
+        if (allGroups) {
+          targets = (await this.bot.db.getGroups()).map((item) => item.groupOpenid).slice(0, 20);
+        } else {
+          const groupOpenid = requested || await this.bot.db.getLatestGroupOpenid();
+          if (groupOpenid) targets = [groupOpenid];
+        }
+        if (targets.length === 0) {
+          json(res, 400, { ok: false, error: '找不到群 OpenID：先在群里正常聊一句，或手动传 groupOpenid' });
+          return;
+        }
+
+        let fetched = 0;
+        let added = 0;
+        let left = 0;
+        const failed: Array<{ groupOpenid: string; error: string }> = [];
+        for (const groupOpenid of targets) {
+          try {
+            // force：后台点了按钮就真拉一次，不走 5 分钟节流
+            const result = await this.bot.syncRoster(groupOpenid, true);
+            fetched += result.fetched;
+            added += result.added;
+            left += result.left;
+            // 顺手记一下群名，筛选下拉里能显示人话（拿不到不影响同步结果）
+            try {
+              const name = extractGroupName(await this.bot.api.getGroupInfo(groupOpenid));
+              if (name) await this.bot.db.saveGroupName(groupOpenid, name);
+            } catch {
+              // 群名拿不到就算了，界面用尾号兜底
+            }
+          } catch (error) {
+            failed.push({
+              groupOpenid,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
+        if (failed.length === targets.length) {
+          json(res, 502, {
+            ok: false,
+            error: `官方接口拉取失败：${failed[0]?.error ?? '未知错误'}`,
+            fetched,
+            added,
+            left,
+            failed,
+          });
+          return;
+        }
+        json(res, 200, {
+          ok: true,
+          fetched,
+          added,
+          left,
+          groups: targets.length,
+          groupOpenid: targets.length === 1 ? targets[0] : '',
+          failed,
+        });
+        return;
+      }
+
+      // Q 群管家（qun.qq.com）直连拉取：贴一次浏览器 Cookie，按群号分页拿全员，然后并进档案
+      if (method === 'POST' && url.pathname === '/api/members/qun/pull') {
+        const body = await readJson(req);
+        const groupOpenid = String(body.groupOpenid ?? '').trim();
+        if (!groupOpenid) {
+          json(res, 400, { ok: false, error: '先选一个群（groupOpenid）' });
+          return;
+        }
+        const parsed = parseCookieInput(String(body.cookie ?? ''));
+        const curlText = typeof body.curl === 'string' ? body.curl.trim() : '';
+        const curlReady = curlText ? Boolean(parseCurl(curlText)) : false;
+        if (!curlReady && !parsed.cookie) {
+          json(res, 400, { ok: false, error: '先把 qun.qq.com 的 Cookie 贴上（浏览器登录后 F12 → Network → 任一 qun.qq.com 请求 → 复制 Cookie 整行）；也可以直接粘一段 cURL' });
+          return;
+        }
+        if (!curlReady && !parsed.skey) {
+          json(res, 400, {
+            ok: false,
+            error: `Cookie 里没找到 skey${parsed.uin ? `（识别到 uin=${parsed.uin}）` : ''}：要复制整行，别只复制 uin 那一小段`,
+          });
+          return;
+        }
+        const groupCode = String(body.groupCode ?? '').trim();
+        try {
+          const pulled = await fetchQunMembers({
+            groupCode: groupCode || (await this.bot.db.getGroups())
+              .find((item) => item.groupOpenid === groupOpenid)?.groupCode || '',
+            cookie: parsed.cookie,
+            pageSize: Number(body.pageSize ?? PAGE_SIZE) || PAGE_SIZE,
+            max: Number(body.max ?? 5000) || 5000,
+            bkn: body.bkn,
+            curl: curlText,
+          });
+          // 只有真拉到完整名单时才允许对账标退群，避免半截名单把整群人误标
+          const complete = pulled.members.length >= pulled.total;
+          const result = await this.bot.db.importQunMembers({
+            groupOpenid,
+            groupCode: pulled.groupCode,
+            rows: pulled.members,
+            dryRun: body.dryRun === true,
+            markLeft: body.markLeft === true && complete,
+          });
+          json(res, 200, {
+            ok: true,
+            pulled: pulled.total,
+            members: pulled.members.length,
+            complete,
+            uin: parsed.uin,
+            groupCode: pulled.groupCode,
+            warning: parsed.missing.includes('uin') ? 'Cookie 里没抽到 uin，如果接口报 ec=1000，换个请求重抄一次整行' : '',
+            debug: pulled.debug,
+            result,
+          });
+        } catch (error) {
+          json(res, 502, {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+            debug: (error as { debug?: string }).debug || '',
+          });
+        }
+        return;
+      }
+
+      // 只检查登录态：拉 1 页 41 个，确认 Cookie 还能用、群号对不对，不写库
+      if (method === 'POST' && url.pathname === '/api/members/qun/probe') {
+        const body = await readJson(req);
+        const parsed = parseCookieInput(String(body.cookie ?? ''));
+        const curlText = typeof body.curl === 'string' ? body.curl.trim() : '';
+        const curlReady = curlText ? Boolean(parseCurl(curlText)) : false;
+        if (!curlReady && !parsed.skey) {
+          json(res, 400, { ok: false, error: 'Cookie 里没找到 skey，先复制 qun.qq.com 的 Cookie 整行；也可以直接粘一段 cURL' });
+          return;
+        }
+        const groupOpenid = String(body.groupOpenid ?? '').trim();
+        const groupCode = String(body.groupCode ?? '').trim() ||
+          (groupOpenid ? (await this.bot.db.getGroups()).find((item) => item.groupOpenid === groupOpenid)?.groupCode || '' : '');
+        try {
+          const pulled = await fetchQunMembers({
+            groupCode,
+            cookie: parsed.cookie,
+            pageSize: PAGE_SIZE,
+            max: PAGE_SIZE,
+            bkn: body.bkn,
+            curl: curlText,
+          });
+          const sample = pulled.members.slice(0, 3).map((member) => ({
+            uin: member.uin,
+            label: member.card || member.nickname || member.uin,
+            role: member.role,
+          }));
+          json(res, 200, {
+            ok: true,
+            uin: parsed.uin,
+            groupCode: pulled.groupCode,
+            total: pulled.total,
+            sample,
+            debug: pulled.debug,
+            hint: pulled.total === 0
+              ? '接口说这个群 0 人：要么群号不是这个群，要么当前登录的 QQ 不是群主 / 管理员（普通成员看不到成员列表），要么这个群是新版「QQ 群」用另一套接口'
+              : '',
+          });
+        } catch (error) {
+          json(res, 502, {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+            debug: (error as { debug?: string }).debug || '',
+          });
+        }
+        return;
+      }
+
+      // Q 群管家名单粘贴导入：JSON / CSV / TSV 都认，不需要 Cookie
+      if (method === 'POST' && url.pathname === '/api/members/qun/import') {
+        const body = await readJson(req);
+        const groupOpenid = String(body.groupOpenid ?? '').trim();
+        if (!groupOpenid) {
+          json(res, 400, { ok: false, error: '先选一个群（groupOpenid）' });
+          return;
+        }
+        const text = String(body.text ?? '');
+        const rows = parseQunText(text);
+        if (!rows.length) {
+          json(res, 400, {
+            ok: false,
+            error: '没解析出成员：贴 JSON 数组，或每行「QQ号,群名片,昵称,身份,入群时间,最后发言」（Tab 分隔也行）',
+          });
+          return;
+        }
+        const result = await this.bot.db.importQunMembers({
+          groupOpenid,
+          groupCode: String(body.groupCode ?? '').trim(),
+          rows,
+          dryRun: body.dryRun === true,
+          markLeft: body.markLeft === true,
+        });
+        json(res, 200, { ok: true, parsed: rows.length, result });
         return;
       }
 
@@ -901,12 +1201,14 @@ export class LocalHttpServer {
           return;
         }
         const scene = url.searchParams.get('scene') === 'c2c' ? 'c2c' : 'group';
-        const [detail, mute, groupOpenid] = await Promise.all([
+        // 从某个群的筛选里点进来的，禁言就针对那个群，不要用「最近说话的群」
+        const wantedGroup = url.searchParams.get('group')?.trim() ?? '';
+        const [detail, mute, lastGroup] = await Promise.all([
           this.bot.db.getMemberDetail(openid, scene),
           this.bot.db.getActiveMuteOf(openid, formatDateTime(Date.now())),
           this.bot.db.getMemberGroup(openid),
         ]);
-        json(res, 200, { ok: true, detail, mute, groupOpenid });
+        json(res, 200, { ok: true, detail, mute, groupOpenid: wantedGroup || lastGroup });
         return;
       }
 
@@ -934,11 +1236,21 @@ export class LocalHttpServer {
 
       if (method === 'GET' && url.pathname === '/api/member/export.csv') {
         const members = await this.bot.db.getMembers(500, 'messages');
-        const header = ['群昵称', 'QQ名字', '场景', '消息数', '签到积分', '连续签到', 'MC绑定数', '命令数', '违规数', '首次出现', '最近出现', '备注', '标签', '收藏'];
+        const header = ['群昵称', 'QQ号', 'QQ名字', '场景', '所在群', '群数', '在群数', '已退群数', '状态', '消息数', '签到积分', '连续签到', 'MC绑定数', '命令数', '违规数', '首次出现', '最近出现', '备注', '标签', '收藏'];
         const lines = [header.join(',')];
         for (const member of members) {
           lines.push([
-            member.groupName, member.c2cName, member.scene, member.messageCount, member.points,
+            member.groupName, member.qqUin, member.c2cName, member.scene,
+            (member.groupList
+              ? String(member.groupList).split('|').filter(Boolean)
+                .map((item) => (item[0] === '-' ? `${item.slice(1)}（已退）` : item.slice(1)))
+              : String(member.groupNames || '').split('|').filter(Boolean)
+            ).join(' / '),
+            member.groupCount ?? 0,
+            member.activeGroups ?? 0,
+            member.leftGroups ?? 0,
+            (member.activeGroups ?? 0) > 0 ? '在群' : (member.groupCount ?? 0) > 0 ? '已退群' : '仅私聊',
+            member.messageCount, member.points,
             member.streak, member.bindingCount, member.commandCount, member.violationCount,
             member.firstSeen, member.lastSeen, member.note,
             parseTags(member.tagsJson).join('|'), member.favorite ? '是' : '否',
@@ -973,6 +1285,7 @@ export class LocalHttpServer {
           };
         }));
         const counts = await this.bot.db.counts();
+        const liveWars = await this.bot.db.countLiveGuildWars();
         json(res, 200, {
           ok: true,
           guilds,
@@ -981,6 +1294,8 @@ export class LocalHttpServer {
             members: guilds.reduce((sum, guild) => sum + guild.memberCount, 0),
             contribution: guilds.reduce((sum, guild) => sum + guild.contribution, 0),
             announcements: counts.guild_announcements ?? 0,
+            wars: counts.guild_wars ?? 0,
+            liveWars,
           },
         });
         return;
@@ -1012,6 +1327,516 @@ export class LocalHttpServer {
           announcements,
           requests,
         });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/update') {
+        const body = await readJson(req);
+        const id = Number(body.id);
+        if (!Number.isInteger(id) || id <= 0) {
+          json(res, 400, { ok: false, error: 'id 必须是正整数' });
+          return;
+        }
+        const guild = await this.bot.db.getGuildById(id);
+        if (!guild) {
+          json(res, 404, { ok: false, error: '没有这个公会' });
+          return;
+        }
+
+        const name = String(body.name ?? '').trim();
+        if (name && name !== guild.name) {
+          if (name.length < 2 || name.length > 16) {
+            json(res, 400, { ok: false, error: '公会名要 2~16 个字' });
+            return;
+          }
+          const exist = await this.bot.db.getGuildByName(name);
+          if (exist && exist.id !== id) {
+            json(res, 400, { ok: false, error: `「${name}」这个名字已经被占了` });
+            return;
+          }
+          const renamed = await this.bot.db.renameGuild(id, name);
+          if (!renamed.ok) {
+            json(res, 400, { ok: false, error: renamed.message });
+            return;
+          }
+        }
+
+        const joinMode = String(body.joinMode ?? '');
+        if (joinMode && joinMode !== 'open' && joinMode !== 'approve') {
+          json(res, 400, { ok: false, error: 'joinMode 只能是 open 或 approve' });
+          return;
+        }
+        const notice = body.notice === undefined ? undefined : String(body.notice).trim();
+        const description = body.description === undefined ? undefined : String(body.description).trim();
+        if (notice && notice.length > 500) {
+          json(res, 400, { ok: false, error: '公告最多 500 字' });
+          return;
+        }
+        if (description && description.length > 500) {
+          json(res, 400, { ok: false, error: '公会介绍最多 500 字' });
+          return;
+        }
+
+        await this.bot.db.updateGuildSettings(id, {
+          ...(notice !== undefined ? { notice } : {}),
+          ...(description !== undefined ? { description } : {}),
+          ...(joinMode ? { joinMode: joinMode as 'open' | 'approve' } : {}),
+        });
+
+        // 网页改公告想同时留底时，补一条历史；不做群内 @，只在记录里标一下。
+        let published = false;
+        if (body.publishNotice && notice) {
+          await this.bot.db.addGuildAnnouncement(id, 'web-admin', '网页后台', notice, Boolean(body.atAll));
+          published = true;
+        }
+        json(res, 200, {
+          ok: true,
+          message: published ? '已保存，公告也记进历史了' : '已保存',
+          guild: await this.bot.db.getGuildById(id),
+        });
+        return;
+      }
+
+      // 网页直接拉人进会（群里是 /公会 拉 @某人，共用同一套表）
+      if (method === 'POST' && url.pathname === '/api/guild/member/add') {
+        const body = await readJson(req);
+        const id = Number(body.id);
+        const openid = String(body.openid ?? '').trim();
+        if (!Number.isInteger(id) || id <= 0 || !openid) {
+          json(res, 400, { ok: false, error: 'id 与 openid 必填' });
+          return;
+        }
+        const guild = await this.bot.db.getGuildById(id);
+        if (!guild) {
+          json(res, 404, { ok: false, error: '公会不存在' });
+          return;
+        }
+        const member = (await this.bot.db.getMember(openid, 'group').catch(() => null))
+          ?? (await this.bot.db.getMember(openid, 'c2c').catch(() => null));
+        const name = member?.groupName || member?.name || '';
+        const added = await this.bot.db.addGuildMember(id, openid, 'member', name);
+        if (!added.ok) {
+          json(res, 400, { ok: false, error: added.message });
+          return;
+        }
+        json(res, 200, { ok: true, message: `${name || '这位群友'} 已加入「${guild.name}」` });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/member/role') {
+        const body = await readJson(req);
+        const id = Number(body.id);
+        const openid = String(body.openid ?? '').trim();
+        const role = String(body.role ?? '');
+        if (!Number.isInteger(id) || id <= 0 || !openid) {
+          json(res, 400, { ok: false, error: 'id 与 openid 必填' });
+          return;
+        }
+        if (role !== 'vice' && role !== 'member') {
+          json(res, 400, { ok: false, error: 'role 只能是 vice 或 member' });
+          return;
+        }
+        const target = await this.bot.db.getGuildMember(id, openid);
+        if (!target) {
+          json(res, 404, { ok: false, error: '这人不在这个公会里' });
+          return;
+        }
+        if (target.role === 'leader') {
+          json(res, 400, { ok: false, error: '会长不能直接改身份，先转让会长' });
+          return;
+        }
+        if (target.role === role) {
+          json(res, 200, { ok: true, message: '身份没变化' });
+          return;
+        }
+        if (role === 'vice' && (await this.bot.db.countGuildVices(id)) >= 3) {
+          json(res, 400, { ok: false, error: '副会长最多 3 个，先撤一个' });
+          return;
+        }
+        const changed = await this.bot.db.setGuildRole(id, openid, role);
+        if (!changed) {
+          json(res, 404, { ok: false, error: '这人不在这个公会里' });
+          return;
+        }
+        json(res, 200, { ok: true, message: role === 'vice' ? '已设为副会长' : '已降为普通成员' });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/member/remove') {
+        const body = await readJson(req);
+        const id = Number(body.id);
+        const openid = String(body.openid ?? '').trim();
+        if (!Number.isInteger(id) || id <= 0 || !openid) {
+          json(res, 400, { ok: false, error: 'id 与 openid 必填' });
+          return;
+        }
+        const target = await this.bot.db.getGuildMember(id, openid);
+        if (!target) {
+          json(res, 404, { ok: false, error: '这人不在这个公会里' });
+          return;
+        }
+        if (target.role === 'leader') {
+          json(res, 400, { ok: false, error: '会长不能直接移出，先转让或解散公会' });
+          return;
+        }
+        await this.bot.db.removeGuildMember(id, openid);
+        json(res, 200, { ok: true, message: `已把「${target.displayName || '这位群友'}」移出公会` });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/member/transfer') {
+        const body = await readJson(req);
+        const id = Number(body.id);
+        const openid = String(body.openid ?? '').trim();
+        if (!Number.isInteger(id) || id <= 0 || !openid) {
+          json(res, 400, { ok: false, error: 'id 与 openid 必填' });
+          return;
+        }
+        const target = await this.bot.db.getGuildMember(id, openid);
+        if (!target) {
+          json(res, 404, { ok: false, error: '这人不在这个公会里，先拉进来再转让' });
+          return;
+        }
+        if (target.role === 'leader') {
+          json(res, 400, { ok: false, error: 'TA 已经是会长了' });
+          return;
+        }
+        await this.bot.db.transferGuild(id, openid);
+        json(res, 200, { ok: true, message: `会长已转给「${target.displayName || '这位群友'}」` });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/request/handle') {
+        const body = await readJson(req);
+        const id = Number(body.id);
+        const openid = String(body.openid ?? '').trim();
+        if (!Number.isInteger(id) || id <= 0 || !openid) {
+          json(res, 400, { ok: false, error: 'id 与 openid 必填' });
+          return;
+        }
+        const requests = await this.bot.db.listGuildRequests(id, 500);
+        const item = requests.find((row) => row.openid === openid);
+        if (!item) {
+          json(res, 404, { ok: false, error: '没有这条待审批申请' });
+          return;
+        }
+        if (!body.approve) {
+          await this.bot.db.removeGuildRequest(id, openid);
+          json(res, 200, { ok: true, message: '已拒绝这条申请' });
+          return;
+        }
+        const added = await this.bot.db.addGuildMember(id, openid, 'member', item.displayName || '');
+        if (!added.ok) {
+          json(res, 400, { ok: false, error: added.message });
+          return;
+        }
+        json(res, 200, { ok: true, message: `已同意「${item.displayName || '这位群友'}」入会` });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/delete') {
+        const body = await readJson(req);
+        const id = Number(body.id);
+        if (!Number.isInteger(id) || id <= 0) {
+          json(res, 400, { ok: false, error: 'id 必须是正整数' });
+          return;
+        }
+        const guild = await this.bot.db.getGuildById(id);
+        if (!guild) {
+          json(res, 404, { ok: false, error: '没有这个公会' });
+          return;
+        }
+        // 二次确认：必须原样输入公会名，防手滑删错。
+        if (String(body.confirm ?? '').trim() !== guild.name) {
+          json(res, 400, { ok: false, error: '要原样输入公会名才能解散' });
+          return;
+        }
+        await this.bot.db.deleteGuild(id);
+        json(res, 200, { ok: true, message: `「${guild.name}」已解散` });
+        return;
+      }
+
+      // 公会战面板：赛季 / 当前战事 / 三路 / 名单 / 战报 / 历史 / 排行一次给齐
+      if (method === 'GET' && url.pathname === '/api/guild/war') {
+        const id = Number(url.searchParams.get('guildId'));
+        if (!Number.isInteger(id) || id <= 0) {
+          json(res, 400, { ok: false, error: 'guildId 必须是正整数' });
+          return;
+        }
+        const guild = await this.bot.db.getGuildById(id);
+        if (!guild) {
+          json(res, 404, { ok: false, error: '没有这个公会' });
+          return;
+        }
+        await this.bot.db.tickGuildWars().catch(() => undefined);
+        const season = await this.bot.db.ensureGuildSeason();
+        const [stats, rank, active, historyRows, leaderboard] = await Promise.all([
+          this.bot.db.getGuildWarStats(id, season.id),
+          this.bot.db.getGuildWarRank(id, season.id),
+          this.bot.db.getActiveGuildWar(id),
+          this.bot.db.listGuildWarHistory(id, 10),
+          this.bot.db.listGuildWarStats(season.id, 10),
+        ]);
+
+        let war = active;
+        let lanes: Array<Record<string, unknown>> = [];
+        let players: Array<Record<string, unknown>> = [];
+        let events: Array<Record<string, unknown>> = [];
+        let missions: unknown = null;
+
+        if (war) {
+          const [scores, flags, roster, evs] = await Promise.all([
+            this.bot.db.getGuildWarLaneScores(war.id),
+            this.bot.db.getGuildWarFlags(war.id),
+            this.bot.db.listGuildWarPlayers(war.id),
+            this.bot.db.listGuildWarEvents(war.id, 20, 0),
+          ]);
+          lanes = LANES.map((def) => {
+            const mineScore = scores.find((row) => row.lane === def.key && row.guildId === id)?.score ?? 0;
+            const theirScore = scores.find((row) => row.lane === def.key && row.guildId !== id)?.score ?? 0;
+            const flag = flags.find((row) => row.lane === def.key);
+            return {
+              lane: def.key,
+              name: def.name,
+              icon: def.icon,
+              desc: def.desc,
+              target: LANE_TARGET,
+              mine: mineScore,
+              theirs: theirScore,
+              flag: flag ? (flag.guildId === id ? 'mine' : 'theirs') : '',
+              captured: Boolean(flag),
+            };
+          });
+          players = roster.map((row) => ({
+            ...row,
+            side: row.guildId === id ? 'mine' : 'theirs',
+            laneName: LANES.find((def) => def.key === row.lane)?.name ?? '主阵',
+          }));
+          events = evs as unknown as Array<Record<string, unknown>>;
+          const openid = String(url.searchParams.get('openid') ?? '').trim();
+          if (war.status === 'live' && openid) {
+            const checked = await guildWarCheckin(this.bot.db, openid);
+            missions = await this.bot.db.getGuildWarDaily(war.id, openid, checked);
+          }
+        }
+
+        const history = historyRows.map((row) => {
+          const isA = row.guildA === id;
+          const myScore = isA ? row.aScore : row.bScore;
+          const enemyScore = isA ? row.bScore : row.aScore;
+          const myFlags = isA ? row.aFlags : row.bFlags;
+          const enemyFlags = isA ? row.bFlags : row.aFlags;
+          const result = row.status === 'canceled' ? 'canceled'
+            : row.winnerId === 0 ? 'draw' : row.winnerId === id ? 'win' : 'loss';
+          return {
+            ...row,
+            opponent: isA ? row.bName : row.aName,
+            myScore,
+            enemyScore,
+            myFlags,
+            enemyFlags,
+            result,
+          };
+        });
+
+        json(res, 200, {
+          ok: true,
+          season,
+          stats,
+          rank,
+          tier: tierOf(stats.points),
+          war,
+          opponent: war
+            ? (war.guildA === id ? { id: war.guildB, name: war.bName } : { id: war.guildA, name: war.aName })
+            : null,
+          lanes,
+          players,
+          events,
+          missions,
+          history,
+          leaderboard,
+          counts: {
+            wars: await this.bot.db.countGuildWars(),
+            live: await this.bot.db.countLiveGuildWars(),
+          },
+        });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/war/open') {
+        const body = await readJson(req);
+        const id = Number(body.guildId ?? body.id);
+        if (!Number.isInteger(id) || id <= 0) {
+          json(res, 400, { ok: false, error: 'guildId 必须是正整数' });
+          return;
+        }
+        const guild = await this.bot.db.getGuildById(id);
+        if (!guild) {
+          json(res, 404, { ok: false, error: '公会不存在' });
+          return;
+        }
+        const hours = Math.max(1, Math.min(168, Number(body.hours) || 24));
+        const target = String(body.target ?? '').trim();
+        const result = target
+          ? await this.bot.db.challengeGuildWar(id, target)
+          : await this.bot.db.openGuildWar(id, hours);
+        json(res, result.ok ? 200 : 400, result);
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/war/reject') {
+        const body = await readJson(req);
+        const id = Number(body.guildId ?? body.id);
+        if (!Number.isInteger(id) || id <= 0) {
+          json(res, 400, { ok: false, error: 'guildId 必须是正整数' });
+          return;
+        }
+        const rejected = await this.bot.db.rejectGuildWarChallenge(id);
+        json(res, rejected ? 200 : 400, {
+          ok: rejected,
+          message: rejected ? '已拒绝约战' : '现在没有待确认的约战',
+        });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/war/signup') {
+        const body = await readJson(req);
+        const id = Number(body.guildId ?? body.id);
+        const openid = String(body.openid ?? '').trim();
+        if (!Number.isInteger(id) || id <= 0 || !openid) {
+          json(res, 400, { ok: false, error: 'guildId 与 openid 必填' });
+          return;
+        }
+        await this.bot.db.tickGuildWars().catch(() => undefined);
+        const war = await this.bot.db.getActiveGuildWar(id);
+        if (!war || war.status !== 'signup') {
+          json(res, 400, { ok: false, error: '现在没有在报名的战事' });
+          return;
+        }
+        const member = await this.bot.db.getGuildMember(id, openid);
+        if (!member) {
+          json(res, 404, { ok: false, error: '这人不在这个公会里' });
+          return;
+        }
+        const name = member.displayName
+          || (await this.bot.db.getMember(openid, 'group').catch(() => null))?.groupName
+          || '某位群友';
+        const result = await this.bot.db.signupGuildWar(war.id, id, openid, name, laneOf(String(body.lane ?? '')));
+        json(res, result.ok ? 200 : 400, result);
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/war/cancel') {
+        const body = await readJson(req);
+        const id = Number(body.guildId ?? body.id);
+        const openid = String(body.openid ?? '').trim();
+        if (!Number.isInteger(id) || id <= 0 || !openid) {
+          json(res, 400, { ok: false, error: 'guildId 与 openid 必填' });
+          return;
+        }
+        const war = await this.bot.db.getActiveGuildWar(id);
+        if (!war || war.status !== 'signup') {
+          json(res, 400, { ok: false, error: '现在没有可以取消的报名' });
+          return;
+        }
+        const removed = await this.bot.db.cancelGuildWarSignup(war.id, id, openid);
+        json(res, removed ? 200 : 404, { ok: removed, message: removed ? '已取消报名' : '这人本来就没报名' });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/war/lane') {
+        const body = await readJson(req);
+        const id = Number(body.guildId ?? body.id);
+        const openid = String(body.openid ?? '').trim();
+        if (!Number.isInteger(id) || id <= 0 || !openid) {
+          json(res, 400, { ok: false, error: 'guildId 与 openid 必填' });
+          return;
+        }
+        const war = await this.bot.db.getActiveGuildWar(id);
+        if (!war) {
+          json(res, 400, { ok: false, error: '现在没有进行中的战事' });
+          return;
+        }
+        const lane = laneOf(String(body.lane ?? ''));
+        const changed = await this.bot.db.setGuildWarLane(war.id, id, openid, lane);
+        json(res, changed ? 200 : 400, {
+          ok: changed,
+          message: changed ? '已换路' : '这人不在出战名单里',
+        });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/war/mission') {
+        const body = await readJson(req);
+        const id = Number(body.guildId ?? body.id);
+        const openid = String(body.openid ?? '').trim();
+        const code = String(body.code ?? '').trim();
+        if (!Number.isInteger(id) || id <= 0 || !openid || !missionByCode(code)) {
+          json(res, 400, { ok: false, error: 'guildId、openid 与军令 code 必填' });
+          return;
+        }
+        const war = await this.bot.db.getActiveGuildWar(id);
+        if (!war || war.status !== 'live') {
+          json(res, 400, { ok: false, error: '战事不在进行中' });
+          return;
+        }
+        const checked = await guildWarCheckin(this.bot.db, openid);
+        const result = await this.bot.db.claimGuildWarMission(war.id, openid, code, checked);
+        json(res, result.ok ? 200 : 400, result);
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/war/score') {
+        const body = await readJson(req);
+        const warId = Number(body.warId);
+        const openid = String(body.openid ?? '').trim();
+        const points = Math.trunc(Number(body.points));
+        if (!Number.isInteger(warId) || warId <= 0 || !openid || !Number.isFinite(points) || points <= 0) {
+          json(res, 400, { ok: false, error: 'warId、openid 与正数 points 必填' });
+          return;
+        }
+        if (points > 100_000) {
+          json(res, 400, { ok: false, error: '一次最多补 100000 战功' });
+          return;
+        }
+        const result = await this.bot.db.addGuildWarScore(
+          warId, openid, points, 'manual', String(body.note ?? '网页补录').slice(0, 255),
+        );
+        json(res, result.ok ? 200 : 400, result);
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/war/match') {
+        const result = await this.bot.db.forceMatchGuildWars();
+        json(res, 200, {
+          ok: true,
+          message: `已锁定 ${result.locked} 场、匹配 ${result.matched} 场、取消 ${result.canceled} 场`,
+          ...result,
+        });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/war/settle') {
+        const body = await readJson(req);
+        const warId = Number(body.warId);
+        if (!Number.isInteger(warId) || warId <= 0) {
+          json(res, 400, { ok: false, error: 'warId 必须是正整数' });
+          return;
+        }
+        const war = await this.bot.db.getGuildWar(warId);
+        if (!war) {
+          json(res, 404, { ok: false, error: '没有这场战事' });
+          return;
+        }
+        const settled = await this.bot.db.settleGuildWar(warId);
+        json(res, 200, { ok: true, message: '已结算', war: settled });
+        return;
+      }
+
+      if (method === 'POST' && url.pathname === '/api/guild/war/season') {
+        const body = await readJson(req);
+        const season = await this.bot.db.startGuildSeason(String(body.name ?? ''));
+        json(res, 200, { ok: true, message: `新赛季「${season.name}」已开始`, season });
         return;
       }
 

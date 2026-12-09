@@ -138,13 +138,17 @@ journalctl -u qqbot -n 200 --no-pager
 | `/opt/qqbot/public` | 网页后台与菜单图 |
 | `/opt/qqbot/.env` | 运行配置（600，仅 qqbot 用户可读） |
 | `/etc/systemd/system/qqbot.service` | 服务单元 |
-| `deploy/schema.sql` | 表结构（30 张） |
+| `deploy/schema.sql` | 表结构（38 张） |
 | `deploy/migrations/002-custom-commands.sql` | 老库增量迁移：只建 `bot_custom_commands` 一张表 |
 | `deploy/migrations/003-custom-command-aliases.sql` | 老库增量迁移：给 `bot_custom_commands` 补 `aliases` 列 |
 | `deploy/migrations/004-guilds.sql` | 老库增量迁移：建公会三张表 `bot_guilds` / `bot_guild_members` / `bot_guild_requests` |
 | `deploy/migrations/005-guild-announcements.sql` | 老库增量迁移：建 `bot_guild_announcements`（公告历史） |
 | `deploy/migrations/006-guild-default-approve.sql` | 老库增量迁移：`bot_guilds.join_mode` 默认值改为 `approve`（不改已有公会） |
 | `deploy/migrations/007-guild-description.sql` | 老库增量迁移：给 `bot_guilds` 补 `description`（公会介绍）列 |
+| `deploy/migrations/008-member-groups.sql` | 老库增量迁移：建 `bot_member_groups` / `bot_groups`，并从 `bot_messages` 回填群友归属与群目录 |
+| `deploy/migrations/009-member-status.sql` | 老库增量迁移：给 `bot_member_groups` 补 `in_group` / `left_at`（群友在群 / 已退群状态） |
+| `deploy/migrations/010-guild-wars.sql` | 老库增量迁移：建公会战六张表 `bot_guild_seasons` / `bot_guild_wars` / `bot_guild_war_players` / `bot_guild_war_flags` / `bot_guild_war_events` / `bot_guild_war_stats` |
+| `deploy/migrations/011-member-qun.sql` | 老库增量迁移：给 `bot_members` 补 `qq_uin`，给 `bot_member_groups` 补 `qq_uin` / `join_at` / `last_speak_at` / `qun_role` / `qun_synced_at`，给 `bot_groups` 补 `group_code`（Q 群管家导入用） |
 | `scripts/backfill-guild-chat-points.cjs` | 一次性回填历史群发言贡献（默认预览，`--apply` 写库） |
 | `deploy/Caddyfile.example` | Caddy 反代示例（含 Webhook 分流写法） |
 
@@ -188,7 +192,37 @@ mysql -u qqbot -p qqbot < deploy/migrations/006-guild-default-approve.sql
 mysql -u qqbot -p qqbot < deploy/migrations/007-guild-description.sql
 ```
 
+群友归属（2.28）给网页「群友档案」和选人组件加「按群 / 私聊分类」，老库可补跑（程序启动也会自动建表并回填一次）：
+
+```bash
+mysql -u qqbot -p qqbot < deploy/migrations/008-member-groups.sql
+```
+
+群友进退群（2.29）给 `bot_member_groups` 加 `in_group` / `left_at`，让档案能标「已退群」（退群不删档）。程序启动会自动补列，手工跑也幂等：
+
+```bash
+mysql -u qqbot -p qqbot < deploy/migrations/009-member-status.sql
+```
+
+> 想让进群 / 退群**实时**写进档案，还要在 `.env` 的 `QQBOT_INTENTS` 追加 `GROUP_MEMBER` 并重启（默认只订阅了 `GROUP_AND_C2C_EVENT`，收不到成员变动事件；启动日志会提示）。没权限申请就点后台「同步群成员」按官方名单对账，效果一样但没有实时性。
+
+公会战（2.30）需要六张新表，老库升级时补跑一次（程序启动也会自动建；表都带 `IF NOT EXISTS`，重复执行不报错）：
+
+```bash
+mysql -u qqbot -p qqbot < deploy/migrations/010-guild-wars.sql
+```
+
+Q 群管家导入（2.31）给群友表补 QQ 号、入群时间、群内最后发言与群号，老库可补跑（启动也会自动补列）：
+
+```bash
+mysql -u qqbot -p qqbot < deploy/migrations/011-member-qun.sql
+```
+
+> 导数据本身在后台点：群友档案 → 从 Q群 导入。贴 qun.qq.com 的 Cookie 直连，或把成员列表粘进来；不用改 `.env`、不用重启。
+
 所有迁移都幂等，重复执行不会报错、不动任何现有数据（006 只调整 `join_mode` 的默认值，已有公会的加入方式保持不变）。全新部署用 `schema.sql` 即可，不用跑它们。
+
+**网页改公会（2.26）**：不新增表、不新增列，只更新 `dist/http.js` 与 `public/index.html` 两个文件，不用跑 SQL、也不用 `npm ci`。
 
 **公会贡献全是 0（2.25.1 修复）**：旧版内置插件的 `setup()` 没被调用，发言贡献只攒在内存里从没落库。部署修复版时，建议**先回填历史、再重启**：
 

@@ -16,6 +16,7 @@ import { registerGameCommands } from './features/games';
 import { registerCardCommands } from './features/cards';
 import { registerServerInfoCommands } from './features/serverinfo';
 import { registerGuildCommands } from './features/guild';
+import { registerGuildWarCommands } from './features/guildwar';
 
 /**
  * 注册全部内置命令。机器人、网页控制台、命令行工具共用这一份，
@@ -36,4 +37,5 @@ export function registerAllCommands(bot: QQBot, config: Config, db: BotDatabase,
   registerCardCommands(bot.router);
   registerServerInfoCommands(bot.router, db);
   registerGuildCommands(bot.router, db);
+  registerGuildWarCommands(bot.router, db);
 }

@@ -57,6 +57,8 @@ CREATE TABLE IF NOT EXISTS `bot_messages` (
 
 CREATE TABLE IF NOT EXISTS `bot_members` (
   `openid` VARCHAR(255) NOT NULL,
+  -- QQ 号：只有「从 Q群 导入」（qun.qq.com）才有，空串表示还没对上
+  `qq_uin` VARCHAR(20) NOT NULL DEFAULT '',
   `name` VARCHAR(255) NOT NULL DEFAULT '',
   `scene` VARCHAR(10) NOT NULL DEFAULT '',
   -- 群名片与 QQ 名字分列存：群里取前者、私聊取后者，互不覆盖
@@ -66,7 +68,38 @@ CREATE TABLE IF NOT EXISTS `bot_members` (
   `message_count` INT NOT NULL DEFAULT 0,
   `first_seen` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `last_seen` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (`openid`)
+  PRIMARY KEY (`openid`),
+  KEY `idx_member_uin` (`qq_uin`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_member_groups` (
+  `openid` VARCHAR(255) NOT NULL,
+  `group_openid` VARCHAR(255) NOT NULL,
+  `message_count` INT NOT NULL DEFAULT 0,
+  `in_group` TINYINT(1) NOT NULL DEFAULT 1,
+  `left_at` DATETIME(3) DEFAULT NULL,
+  -- 「从 Q群 导入」补的：QQ 号、入群时间、群内最后发言、群身份（0 成员 / 1 管理员 / 2 群主）
+  `qq_uin` VARCHAR(20) NOT NULL DEFAULT '',
+  `join_at` DATETIME(3) DEFAULT NULL,
+  `last_speak_at` DATETIME(3) DEFAULT NULL,
+  `qun_role` TINYINT NOT NULL DEFAULT 0,
+  `qun_synced_at` DATETIME(3) DEFAULT NULL,
+  `first_seen` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `last_seen` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`openid`, `group_openid`),
+  KEY `idx_member_groups_group` (`group_openid`, `last_seen`),
+  KEY `idx_member_groups_uin` (`qq_uin`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `bot_groups` (
+  `group_openid` VARCHAR(255) NOT NULL,
+  `name` VARCHAR(255) NOT NULL DEFAULT '',
+  -- 群号（qun.qq.com 地址里 #gid= 那串），导入成员时用
+  `group_code` VARCHAR(20) NOT NULL DEFAULT '',
+  `last_seen` DATETIME(3) DEFAULT NULL,
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`group_openid`),
+  KEY `idx_group_code` (`group_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `bot_command_usage` (
@@ -385,4 +418,111 @@ CREATE TABLE IF NOT EXISTS `bot_guild_announcements` (
   `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (`id`),
   KEY `idx_guild_announcement` (`guild_id`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ===== 公会战（2.30）=====
+-- 赛季：一个赛季 4 周、每周一轮；状态 active / ended
+CREATE TABLE IF NOT EXISTS `bot_guild_seasons` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `seq` INT NOT NULL,
+  `name` VARCHAR(40) NOT NULL,
+  `status` VARCHAR(10) NOT NULL DEFAULT 'active',
+  `starts_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `ends_at` DATETIME(3) NOT NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_guild_season_seq` (`seq`),
+  KEY `idx_guild_season_status` (`status`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 战事：一轮一条；guild_b 为空表示还在报名、没匹配到对手
+CREATE TABLE IF NOT EXISTS `bot_guild_wars` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `season_id` BIGINT NOT NULL,
+  `round` INT NOT NULL DEFAULT 1,
+  `status` VARCHAR(10) NOT NULL DEFAULT 'signup',
+  `guild_a` BIGINT NOT NULL,
+  `guild_b` BIGINT DEFAULT NULL,
+  `a_score` INT NOT NULL DEFAULT 0,
+  `b_score` INT NOT NULL DEFAULT 0,
+  `a_flags` TINYINT NOT NULL DEFAULT 0,
+  `b_flags` TINYINT NOT NULL DEFAULT 0,
+  `a_power` INT NOT NULL DEFAULT 0,
+  `b_power` INT NOT NULL DEFAULT 0,
+  `signup_until` DATETIME(3) DEFAULT NULL,
+  `starts_at` DATETIME(3) DEFAULT NULL,
+  `ends_at` DATETIME(3) DEFAULT NULL,
+  `winner_id` BIGINT DEFAULT NULL,
+  `mvp_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `mvp_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `note` VARCHAR(255) NOT NULL DEFAULT '',
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `settled_at` DATETIME(3) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_guild_war_season` (`season_id`, `id`),
+  KEY `idx_guild_war_a` (`guild_a`, `status`),
+  KEY `idx_guild_war_b` (`guild_b`, `status`),
+  KEY `idx_guild_war_status` (`status`, `signup_until`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 出战名单：一个人在一场战事里只有一条，lane 记当前所在路
+CREATE TABLE IF NOT EXISTS `bot_guild_war_players` (
+  `war_id` BIGINT NOT NULL,
+  `guild_id` BIGINT NOT NULL,
+  `user_openid` VARCHAR(255) NOT NULL,
+  `display_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `lane` VARCHAR(10) NOT NULL DEFAULT 'center',
+  `power` INT NOT NULL DEFAULT 0,
+  `score` INT NOT NULL DEFAULT 0,
+  `is_starter` TINYINT(1) NOT NULL DEFAULT 1,
+  `signed_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`war_id`, `user_openid`),
+  KEY `idx_guild_war_player` (`war_id`, `guild_id`, `score`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 路旗：一路只有一面旗
+CREATE TABLE IF NOT EXISTS `bot_guild_war_flags` (
+  `war_id` BIGINT NOT NULL,
+  `lane` VARCHAR(10) NOT NULL,
+  `guild_id` BIGINT NOT NULL,
+  `captured_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`war_id`, `lane`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 战功流水：所有加分都留痕
+CREATE TABLE IF NOT EXISTS `bot_guild_war_events` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `war_id` BIGINT NOT NULL,
+  `guild_id` BIGINT NOT NULL DEFAULT 0,
+  `user_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `kind` VARCHAR(16) NOT NULL,
+  `points` INT NOT NULL DEFAULT 0,
+  `note` VARCHAR(255) NOT NULL DEFAULT '',
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_guild_war_event` (`war_id`, `id`),
+  KEY `idx_guild_war_event_kind` (`war_id`, `kind`, `created_at`),
+  KEY `idx_guild_war_event_user` (`war_id`, `user_openid`, `kind`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 赛季战绩：一个公会一个赛季一条
+CREATE TABLE IF NOT EXISTS `bot_guild_war_stats` (
+  `guild_id` BIGINT NOT NULL,
+  `season_id` BIGINT NOT NULL,
+  `played` INT NOT NULL DEFAULT 0,
+  `wins` INT NOT NULL DEFAULT 0,
+  `losses` INT NOT NULL DEFAULT 0,
+  `draws` INT NOT NULL DEFAULT 0,
+  `points` INT NOT NULL DEFAULT 0,
+  `streak` INT NOT NULL DEFAULT 0,
+  `best_streak` INT NOT NULL DEFAULT 0,
+  `flags_for` INT NOT NULL DEFAULT 0,
+  `flags_against` INT NOT NULL DEFAULT 0,
+  `score_for` INT NOT NULL DEFAULT 0,
+  `score_against` INT NOT NULL DEFAULT 0,
+  `mvp_count` INT NOT NULL DEFAULT 0,
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`guild_id`, `season_id`),
+  KEY `idx_guild_war_stats` (`season_id`, `points`, `wins`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

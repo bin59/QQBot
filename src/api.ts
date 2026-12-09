@@ -172,6 +172,33 @@ export class QQApi {
     return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/members?${params}`);
   }
 
+  /**
+   * 拉全量群成员（官方分页，最多 maxPages 页）。机器人、后台「同步群成员」、
+   * 进群欢迎都用这一份，省得每处各写一遍翻页逻辑。
+   */
+  async listGroupMembers(
+    groupOpenid: string,
+    maxPages = 20,
+  ): Promise<Array<{ openid: string; name: string }>> {
+    const collected: Array<{ openid: string; name: string }> = [];
+    let cursor = '';
+    for (let page = 0; page < maxPages; page += 1) {
+      const data = await this.getGroupMembers(groupOpenid, cursor || undefined, 100);
+      const raw = data as Record<string, any>;
+      const list: Record<string, any>[] = Array.isArray(raw.list)
+        ? raw.list
+        : Array.isArray(raw.members) ? raw.members : [];
+      for (const item of list) {
+        const openid = String(item.member_openid ?? item.openid ?? '');
+        if (!openid) continue;
+        collected.push({ openid, name: String(item.nickname ?? item.username ?? '') });
+      }
+      cursor = String(raw.next_cursor ?? '');
+      if (!cursor || list.length === 0) break;
+    }
+    return collected;
+  }
+
   /** 部分能力需要官方内邀白名单；没开通时会返回 11253。 */
   removeGroupMember(groupOpenid: string, memberOpenid: string): Promise<Record<string, any>> {
     return this.request(

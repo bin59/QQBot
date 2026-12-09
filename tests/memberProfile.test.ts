@@ -88,8 +88,8 @@ test('档案接口：列表排序、详情、备注写入与 CSV 导出', async 
     const bytes = new Uint8Array(await csv.arrayBuffer());
     assert.deepEqual(Array.from(bytes.slice(0, 3)), [0xEF, 0xBB, 0xBF]); // Excel 中文不乱码
     const text = new TextDecoder().decode(bytes);
-    assert.ok(text.startsWith('群昵称,QQ名字,场景,消息数'));
-    assert.ok(text.includes('鱼片,咸鱼片,group,42,88'));
+    assert.ok(text.startsWith('群昵称,QQ号,QQ名字,场景,所在群,群数,在群数,已退群数,状态,消息数'));
+    assert.ok(text.includes('鱼片,,咸鱼片,group,,0,0,0,仅私聊,42,88'));
     assert.ok(!text.includes('U1'), 'CSV 不应导出 OpenID');
     assert.ok(text.includes('服主|建筑党'));
   } finally {

@@ -6,6 +6,7 @@ import { QQBot } from './bot';
 import { createKeywordPlugin } from './features/keywords';
 import { createCustomCommandPlugin } from './features/customcommands';
 import { createGuildActivityPlugin } from './features/guild';
+import { createGuildWarPlugin } from './features/guildwar';
 import { createAiPlugin } from './features/ai';
 import { createChatPlugin } from './features/chat';
 import { createModerationPlugin } from './features/moderation';
@@ -85,6 +86,8 @@ async function main(): Promise<void> {
       createAiPlugin(account.config, database, logger),
       createCardPlugin(),
       createGuildActivityPlugin(database, logger),
+      // 公会战报名截止 / 到期结算：没人访问网页时也能按时推进
+      createGuildWarPlugin(database, logger),
       ...plugins,
     );
     // 内置插件也要 setup：公会发言贡献靠 guild-activity 的定时器落库，

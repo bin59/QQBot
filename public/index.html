@@ -241,6 +241,52 @@
     white-space: pre-wrap; overflow-wrap: anywhere;
   }
   .guild-intro.empty { color: var(--muted); border-left-color: var(--border); }
+  .guild-banner-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .guild-banner-head h2 { flex: 1; min-width: 0; }
+  .guild-editor { margin-top: 14px; padding: 12px; border: 1px dashed var(--accent); border-radius: 4px; background: var(--surface-2); }
+  .guild-editor .field { margin-bottom: 10px; }
+  .guild-editor .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .guild-editor input, .guild-editor select, .guild-editor textarea { width: 100%; }
+  .guild-editor textarea { min-height: 64px; font-family: inherit; }
+  .guild-edit-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; }
+  @media (max-width: 720px) { .guild-edit-row { grid-template-columns: 1fr; } }
+  .guild-check { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; font-size: 11px; color: var(--muted); }
+  .guild-check input { width: auto; }
+  .guild-acts { display: flex; gap: 5px; flex-wrap: wrap; }
+  .guild-acts button { padding: 3px 7px; font-size: 11px; }
+  /* 群友选择器：输入即搜的下拉，公会「拉人进会」复用 */
+  .guild-adder { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; flex-wrap: wrap; }
+  .member-picker { position: relative; flex: 1 1 260px; min-width: 220px; }
+  .member-picker input { width: 100%; }
+  .picker-scope { width: auto; min-width: 132px; flex: 0 0 auto; }
+  .picker-menu {
+    margin-top: 4px; max-height: 340px; overflow-y: auto;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px;
+  }
+  .picker-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 6px 10px; font-size: 11px; color: var(--muted);
+    border-bottom: 1px solid var(--border); background: var(--surface-2);
+    position: sticky; top: 0; z-index: 1;
+  }
+  .picker-more {
+    display: block; width: 100%; padding: 8px; border: 0; border-top: 1px solid var(--border);
+    background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer;
+  }
+  .picker-more:hover { background: var(--accent-soft); }
+  .picker-opt.is-left .picker-name { color: var(--muted); }
+  .tag.ghost { border-style: dashed; opacity: .7; text-decoration: line-through; }
+  .picker-opt {
+    display: flex; align-items: center; gap: 6px; width: 100%;
+    padding: 7px 10px; background: transparent; border: 0;
+    border-bottom: 1px solid var(--border); color: var(--text);
+    font: inherit; font-size: 12px; text-align: left; cursor: pointer;
+  }
+  .picker-opt:last-child { border-bottom: 0; }
+  .picker-opt:hover, .picker-opt.active { background: var(--accent-soft); }
+  .picker-name { font-weight: 600; }
+  .picker-meta { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .picker-empty { padding: 12px; color: var(--muted); font-size: 12px; text-align: center; }
   .guild-section-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
   .guild-section-title h3 { margin: 0; font-size: 13px; }
   .guild-member-name { font-weight: 600; }
@@ -258,6 +304,63 @@
   .guild-ann-meta { font-size: 11px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .guild-ann-text { margin-top: 5px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .guild-empty { color: var(--muted); font-size: 12px; padding: 16px; text-align: center; }
+  /* 公会战 */
+  .gwar-card { margin-top: 14px; }
+  .gwar-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .gwar-head h3 { margin: 0; font-size: 14px; color: var(--text); }
+  .gwar-season { display: grid; grid-template-columns: repeat(auto-fit, minmax(116px, 1fr)); gap: 8px; margin-top: 12px; }
+  .gwar-cell { background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px; }
+  .gwar-cell span { display: block; color: var(--muted); font-size: 11px; }
+  .gwar-cell b { font-size: 15px; }
+  .gwar-tiercell { display: flex; align-items: center; gap: 8px; }
+  .gwar-tiercell .ico { font-size: 22px; }
+  .gwar-tiercell b { display: block; font-size: 14px; }
+  .gwar-tiercell span { font-size: 11px; }
+  .gwar-tabs { display: flex; gap: 2px; flex-wrap: wrap; margin: 14px 0 10px; border-bottom: 1px solid var(--border); }
+  .gwar-tab { border: 0; background: transparent; color: var(--muted); padding: 7px 10px; cursor: pointer; font-size: 12px; border-bottom: 2px solid transparent; }
+  .gwar-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .gwar-vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; padding: 12px; }
+  .gwar-vs-side b { font-size: 15px; display: block; }
+  .gwar-vs-side span { color: var(--muted); font-size: 11px; }
+  .gwar-vs-side.right { text-align: right; }
+  .gwar-vs-mid { text-align: center; color: var(--muted); font-size: 11px; }
+  .gwar-vs-mid b { display: block; color: var(--orange); font-size: 16px; }
+  .gwar-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+  @media (max-width: 900px) { .gwar-lanes { grid-template-columns: 1fr; } }
+  .gwar-lane { border: 1px solid var(--border); border-radius: 4px; padding: 9px 10px; background: var(--surface-2); }
+  .gwar-lane-head { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; }
+  .gwar-lane-score { font-size: 18px; font-weight: 700; margin: 4px 0; }
+  .gwar-lane-score small { color: var(--muted); font-size: 11px; font-weight: 400; }
+  .gwar-bar { height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  .gwar-bar i { display: block; height: 100%; background: var(--accent); }
+  .gwar-bar.enemy i { background: var(--red); }
+  .gwar-flag { font-size: 11px; color: var(--orange); }
+  .gwar-flag.theirs { color: var(--red); }
+  .gwar-roster { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 900px) { .gwar-roster { grid-template-columns: 1fr; } }
+  .gwar-team { border: 1px solid var(--border); border-radius: 4px; padding: 10px; }
+  .gwar-team h4 { margin: 0 0 8px; font-size: 12px; }
+  .gwar-lane-group { margin-bottom: 8px; }
+  .gwar-lane-group .hd { color: var(--muted); font-size: 11px; margin-bottom: 3px; }
+  .gwar-player { display: flex; align-items: center; gap: 6px; padding: 4px 0; font-size: 12px; border-bottom: 1px dashed var(--border); flex-wrap: nowrap; }
+  .gwar-player:last-child { border-bottom: 0; }
+  .gwar-player .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gwar-player .sc { font-weight: 700; flex: 0 0 auto; min-width: 38px; text-align: right; }
+  .gwar-player .tag { flex: 0 0 auto; }
+  .gwar-player .acts { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; margin: 0; }
+  .gwar-player.bench { opacity: .65; }
+  .gwar-lane-sel { width: auto; max-width: 88px; padding: 1px 4px; font-size: 11px; }
+  .gwar-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+  .gwar-event { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px dashed var(--border); font-size: 12px; }
+  .gwar-event time { color: var(--muted); flex: 0 0 92px; font-size: 11px; }
+  .gwar-empty { color: var(--muted); font-size: 12px; padding: 14px; text-align: center; }
+  .gwar-form { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .gwar-form select, .gwar-form input { width: auto; max-width: 100%; padding: 4px 7px; font-size: 12px; }
+  .gwar-mission { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 12px; }
+  .gwar-mission .grow { flex: 1; min-width: 0; }
+  .gwar-mission small { color: var(--muted); display: block; font-size: 11px; }
+  .gwar-progress { height: 4px; background: var(--surface-2); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+  .gwar-progress i { display: block; height: 100%; background: var(--accent); }
 
   /* 群友档案 */
   .member-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0 0; }
@@ -267,6 +370,32 @@
   .member-toolbar .range-sep { color: var(--muted); font-size: 12px; }
   .member-toolbar label { margin: 0; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
   .member-toolbar input[type="checkbox"] { width: auto; }
+  .qun-modes { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 10px 0 8px; }
+  .qun-mode { border: 0; background: transparent; color: var(--muted); padding: 6px 10px; font-size: 12px; cursor: pointer; border-bottom: 2px solid transparent; }
+  .qun-mode.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .qun-import textarea { min-height: 84px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .qun-import .member-toolbar > select { flex: 0 1 220px; min-width: 160px; }
+  .qun-import .member-toolbar > input[type="text"] { flex: 0 1 200px; min-width: 150px; }
+  .qun-steps { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); margin: 2px 0 8px; }
+  .link-btn { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; font-size: 12px; text-decoration: underline dotted; }
+  .link-btn:hover { text-decoration: underline; }
+  .qun-cookie-hint { font-size: 12px; margin: -2px 0 8px; min-height: 17px; }
+  .qun-cookie-hint.ok { color: var(--accent); }
+  .qun-cookie-hint.bad { color: var(--red); }
+  .qun-cookie-hint .mono { color: var(--text); }
+  .qun-remember { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex: 0 0 auto; }
+  .qun-curl { margin: 8px 0 10px; }
+  .qun-curl > summary { font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; padding: 2px 0; }
+  .qun-curl > summary:hover { color: var(--text); }
+  .qun-curl[open] > summary { color: var(--accent); margin-bottom: 6px; }
+  .qun-curl textarea { min-height: 92px; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
+  .qun-probe { font-size: 12px; line-height: 1.7; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); margin-top: 8px; }
+  .qun-probe b { color: var(--text); }
+  .qun-stat { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; }
+  .qun-stat div { font-size: 11px; color: var(--muted); }
+  .qun-stat b { display: block; font-size: 17px; color: var(--text); }
+  .qun-sample { margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .qun-sample code { color: var(--accent); }
   .member-table td { cursor: pointer; }
   .member-table tbody tr:hover td { background: var(--accent-soft); }
   .avatar {
@@ -821,7 +950,7 @@
         <div class="crest">🏰</div>
         <div class="grow">
           <h2>公会总览</h2>
-          <p class="hint">QQ 群里的组织关系：成员贡献、公告历史与入会审批都在这一页。数据存在机器人自己的 MySQL，不写 Plan。</p>
+          <p class="hint">QQ 群里的组织关系：名字、介绍、公告、加入方式都能在这一页直接改；成员身份和入会申请也能在这里处理。数据存在机器人自己的 MySQL，不写 Plan。</p>
         </div>
         <button class="btn sm" id="reloadGuildBtn">↻ 刷新</button>
       </div>
@@ -829,6 +958,7 @@
         <div class="card"><h3>公会</h3><div class="stat" id="guildStatCount">—</div><div class="hint">已建立的组织</div></div>
         <div class="card"><h3>成员</h3><div class="stat" id="guildStatMembers">—</div><div class="hint">一人只能在一个公会</div></div>
         <div class="card"><h3>累计贡献</h3><div class="stat" id="guildStatContribution">—</div><div class="hint">群发言 + 捐献积分</div></div>
+        <div class="card"><h3>公会战</h3><div class="stat" id="guildStatLiveWars">—</div><div class="hint" id="guildStatWarsHint">进行中 · 累计场次</div></div>
         <div class="card"><h3>公告</h3><div class="stat" id="guildStatAnnouncements">—</div><div class="hint">历史留底条数</div></div>
       </div>
       <div class="guild-layout">
@@ -974,23 +1104,85 @@
         <div class="btn-row" style="justify-content:space-between">
           <h2 style="margin:0">群友档案</h2>
           <div class="btn-row">
+            <button class="btn sm" id="memberSyncBtn" title="拉官方群成员名单对账：新人补档，官方没有的人标记为已退群">同步群成员</button>
+            <button class="btn sm" id="memberQunBtn" title="从 qun.qq.com（Q 群管家）补 QQ 号 / 群名片 / 入群时间 / 最后发言">从 Q群 导入</button>
+            <button class="btn sm" id="memberGroupNamesBtn" title="调官方接口把群名刷新到本地（拿不到就用尾号）">刷新群名</button>
             <button class="btn sm" id="memberExportBtn">导出 CSV</button>
             <button class="btn sm" id="reloadMembersBtn">刷新</button>
           </div>
         </div>
         <div class="grid" style="margin-top:10px">
-          <div class="card"><h3>档案总数</h3><div class="stat" id="mStatTotal">—</div><div class="hint">已发言的群友</div></div>
-          <div class="card"><h3>总发言</h3><div class="stat" id="mStatMessages">—</div><div class="hint">全部消息数</div></div>
-          <div class="card"><h3>积分总额</h3><div class="stat" id="mStatPoints">—</div><div class="hint">签到积分合计</div></div>
+          <div class="card"><h3>档案总数</h3><div class="stat" id="mStatTotal">—</div><div class="hint" id="mStatTotalHint">当前筛选的群友</div></div>
+          <div class="card"><h3>在群 / 已退群</h3><div class="stat" id="mStatLeft">—</div><div class="hint">退群不删档，历史发言还在</div></div>
+          <div class="card"><h3>覆盖群聊</h3><div class="stat" id="mStatGroups">—</div><div class="hint">见过的群（另含私聊）</div></div>
+          <div class="card"><h3>总发言</h3><div class="stat" id="mStatMessages">—</div><div class="hint">当前筛选的发言数</div></div>
+          <div class="card"><h3>积分总额</h3><div class="stat" id="mStatPoints">—</div><div class="hint">当前筛选的积分</div></div>
           <div class="card"><h3>MC 绑定</h3><div class="stat" id="mStatBindings">—</div><div class="hint">Java + 基岩角色</div></div>
           <div class="card"><h3>收藏</h3><div class="stat" id="mStatFav">—</div><div class="hint">标记重点关注</div></div>
         </div>
+        <div class="card qun-import" id="qunImportPanel" hidden>
+          <div class="btn-row" style="justify-content:space-between">
+            <h3 style="margin:0">从 Q 群管家补档案</h3>
+            <button class="btn sm" id="qunImportClose">收起</button>
+          </div>
+          <div class="hint" style="margin-top:6px">
+            机器人只拿得到 <span class="mono">OpenID</span>，Q 群管家（<span class="mono">qun.qq.com/member.html#gid=群号</span>）才有
+            <b>QQ 号</b>、群名片、入群时间、群内最后发言、身份。两种拿法：① 贴一次 Cookie 由服务端分页拉全员（最快）；
+            ② 把成员列表复制 / 导出后整段贴进来（不碰 Cookie）。
+          </div>
+          <div class="member-toolbar">
+            <select id="qunGroup" title="要补哪个群的档案"></select>
+            <input type="text" id="qunGroupCode" placeholder="群号（#gid= 后面那串）">
+            <label><input type="checkbox" id="qunMarkLeft"> 名单里没有的标成已退群</label>
+            <label><input type="checkbox" id="qunDryRun" checked> 只预览不写库</label>
+          </div>
+          <div class="qun-modes">
+            <button class="qun-mode active" data-qunmode="cookie">① 贴 Cookie 直连</button>
+            <button class="qun-mode" data-qunmode="text">② 粘贴成员列表</button>
+          </div>
+          <div data-qunbody="cookie">
+            <div class="qun-steps">
+              <span>① <button class="link-btn" id="qunOpenBtn">打开 Q群管家</button>登录要同步的那个群</span>
+              <span>② F12 → Network → 点任意一条 <span class="mono">qun.qq.com</span> 请求 → Request Headers 里 <span class="mono">Cookie</span> 整行复制</span>
+              <span>③ 粘到下面（<button class="link-btn" id="qunPasteBtn">直接读剪贴板</button>也行），先点「检查登录」</span>
+            </div>
+            <div class="field"><label>Cookie（整行，带 <span class="mono">uin</span> 与 <span class="mono">skey</span>；<span class="mono">Cookie:</span> 前缀、换行、引号都会被自动去掉）</label>
+              <textarea id="qunCookie" placeholder="uin=o0123456789; skey=@AbCdEfGh..."></textarea></div>
+            <div class="qun-cookie-hint" id="qunCookieHint"></div>
+            <div class="field" style="max-width:360px">
+              <label>bkn（可选：网页请求里 <span class="mono">bkn=</span> 后面那串数字，留空自动从 skey 算）</label>
+              <input type="text" id="qunBkn" placeholder="1564303409" autocomplete="off" inputmode="numeric">
+            </div>
+            <details class="qun-curl">
+              <summary>一直拉 0？改贴 cURL（浏览器原样请求，最不容易被拒）</summary>
+              <div class="field">
+                <label>F12 → Network → 右键 <span class="mono">search_group_members</span> → Copy → <b>Copy as cURL (bash)</b> → 整段贴进来；此时上面的 Cookie 可以不填，群号以你填的为准</label>
+                <textarea id="qunCurl" placeholder="curl 'https://qun.qq.com/cgi-bin/qun_mgr/search_group_members' -H 'cookie: uin=o…; skey=@…' -H 'referer: https://qun.qq.com/' --data-raw 'gc=1105621074&amp;st=0&amp;end=40&amp;sort=0&amp;bkn=1564303409'"></textarea>
+              </div>
+            </details>
+            <div class="btn-row">
+              <button class="btn primary" id="qunPullBtn">拉取并导入</button>
+              <button class="btn" id="qunProbeBtn">检查登录</button>
+              <label class="qun-remember"><input type="checkbox" id="qunRemember"> 记住 Cookie（只存这台浏览器）</label>
+              <span class="hint">Cookie 只在这次请求里用，不落库、不进日志；过期了重贴一次。</span>
+            </div>
+            <div id="qunProbeResult"></div>
+          </div>
+          <div data-qunbody="text" hidden>
+            <div class="field"><label>成员列表：JSON 数组，或每行「QQ号,群名片,昵称,身份,入群时间,最后发言」（逗号 / Tab / 多空格都行，首行有表头会自动认）</label>
+              <textarea id="qunText" placeholder="123456789,南瓜,南瓜头,群主,2024-03-01 12:00:00,2026-12-09 20:00:00"></textarea></div>
+            <div class="btn-row">
+              <button class="btn primary" id="qunTextBtn">解析并导入</button>
+              <span class="hint">认领规则：先按 QQ 号对；对不上就看本群有没有同名群名片 / 昵称的老档案，有就认领，没有再新建。</span>
+            </div>
+          </div>
+          <div id="qunResult"></div>
+        </div>
         <div class="member-toolbar">
-          <input type="search" id="memberSearch" placeholder="搜索昵称 / 备注 / 标签">
-          <select id="memberScene">
-            <option value="">全部场景</option>
-            <option value="group">群聊</option>
-            <option value="c2c">私聊</option>
+          <input type="search" id="memberSearch" placeholder="搜索昵称 / 备注 / 标签 / 群名">
+          <select id="memberScope" title="按群 / 私聊分类查看">
+            <option value="">全部群聊与私聊</option>
+            <option value="c2c">只看私聊</option>
           </select>
           <select id="memberSort">
             <option value="messages">按发言数</option>
@@ -1004,13 +1196,14 @@
         <div class="card table-wrap" style="margin-top:10px">
           <table class="member-table">
             <thead><tr>
-              <th>群友</th><th>场景</th><th>发言 / 积分</th>
+              <th>群友</th><th>所在群</th><th>发言 / 积分</th>
               <th>命令</th><th>MC 角色</th><th>最近出现</th><th>收藏</th>
             </tr></thead>
             <tbody id="memberBody"><tr><td colspan="7">加载中…</td></tr></tbody>
           </table>
         </div>
         <div class="hint" id="memberHint">点击任意一行查看完整档案（签到 / 命令 / 活跃 / 绑定 / 发言）</div>
+        <div class="hint">进群 / 退群实时更新档案需要在 <span class="mono">.env</span> 的 <span class="mono">QQBOT_INTENTS</span> 里加上 <span class="mono">GROUP_MEMBER</span>；没订阅也能点「同步群成员」按官方名单对账（官方名单里没有的人标为已退群）。QQ 号 / 入群时间 / 群内最后发言官方接口不提供，点「从 Q群 导入」用 qun.qq.com 的名单补。</div>
         <div class="card" style="margin-top:12px">
           <div class="btn-row" style="justify-content:space-between">
             <h3 style="margin:0">当前禁言</h3>
@@ -1349,7 +1542,11 @@
     if (res.status === 401) { showLogin(); throw new Error('需要访问 Token'); }
     var data;
     try { data = await res.json(); } catch (error) { throw new Error('返回内容不是合法 JSON'); }
-    if (!res.ok || data.ok === false) throw new Error(data.error || ('HTTP ' + res.status));
+    if (!res.ok || data.ok === false) {
+      var failure = new Error(data.error || ('HTTP ' + res.status));
+      failure.data = data;   // 把接口原话（debug）一起带出去
+      throw failure;
+    }
     return data;
   }
 
@@ -1362,7 +1559,7 @@
     rules: ['本地台词', '没配 AI 时的接话表：触发正则、候选回复、启停与优先级都能改'],
     data: ['数据管理', '签到积分与倒计时，保存在 MySQL'],
     mcbind: ['MC 绑定', 'QQ 与 Java / 基岩角色的绑定关系与名额'],
-    guild: ['公会', '组织、成员贡献、公告历史与待审批，一页看全'],
+    guild: ['公会', '资料可改、成员与审批可管，一页看全'],
     messages: ['消息记录', '全部消息永久入库，支持关键词与时间范围检索'],
     ai: ['AI 对话', '每次调用大模型的问题、回复、耗时与失败原因都留档'],
     events: ['事件记录', '成员进出、入群申请、按钮交互与审核事件，可按类型/关键词/时间检索'],
@@ -2220,7 +2417,65 @@
 
   // ---- 群友档案 ----
   var memberCache = [];
+  // 全库群友状态（不受筛选影响）：{ total, active, left, c2cOnly }
+  var memberStats = { total: 0, active: 0, left: 0, c2cOnly: 0 };
   var memberDrawerKey = '';
+  // 群目录（筛选下拉共用）：[{ groupOpenid, name, displayName, memberCount, messageCount, lastSeen }]
+  var groupCache = [];
+  var groupNamesTried = false;
+
+  async function fetchGroups() {
+    if (groupCache.length) return groupCache;
+    try {
+      var data = await api('/api/groups');
+      groupCache = data.groups || [];
+    } catch (error) { groupCache = []; }
+    return groupCache;
+  }
+  function groupLabel(g) {
+    return g.displayName || g.name || ('群 ' + String(g.groupOpenid || '').slice(-6));
+  }
+  /** 把群列表灌进筛选下拉：全部 / 只看私聊 / 只看已退群 / 每个群。 */
+  async function fillGroupSelect(select, firstLabel, keepValue, onChange) {
+    if (!select) return;
+    var list = await fetchGroups();
+    var keep = keepValue === undefined ? select.value : keepValue;
+    select.innerHTML = '<option value="">' + esc(firstLabel) + '</option>' +
+      '<option value="c2c">只看私聊</option>' +
+      '<option value="left">只看已退群</option>' +
+      '<option value="all">全部（含已退群）</option>' +
+      list.map(function (g) {
+        var label = groupLabel(g) + '（' + (g.memberCount || 0) + ' 人';
+        if (g.leftCount) label += '，已退 ' + g.leftCount;
+        return '<option value="group:' + esc(g.groupOpenid) + '" title="' + esc('建档 ' + (g.knownCount || 0) + ' 人') + '">' +
+          esc(label + '）') + '</option>';
+      }).join('');
+    select.value = keep || '';
+    if (onChange) select.onchange = onChange;
+    // 群名还没拿到时（刚部署 / 换了群），自动找官方接口补一次，拿不到就继续用尾号
+    if (!groupNamesTried && list.some(function (g) { return !g.name; })) {
+      groupNamesTried = true;
+      try {
+        await api('/api/groups/refresh', { method: 'POST', body: '{}' });
+        groupCache = [];
+        await fetchGroups();
+        if (list.length) await fillGroupSelect(select, firstLabel, keep, onChange);
+      } catch (error) { /* 群名拿不到不影响用尾号筛选 */ }
+    }
+  }
+  /** 筛选下拉的取值转成接口参数：group:<openid> / c2c / 空。 */
+  function scopeParams(scope) {
+    if (!scope) return {};
+    if (scope === 'c2c') return { scene: 'c2c' };
+    if (scope === 'left') return { status: 'left' };
+    if (scope === 'all') return { status: 'all' };
+    if (scope.indexOf('group:') === 0) return { group: scope.slice(6) };
+    return {};
+  }
+  function scopeGroup(scope) {
+    var params = scopeParams(scope || '');
+    return params.group || '';
+  }
 
   function parseTags(json) {
     try {
@@ -2246,15 +2501,13 @@
   }
   function filteredMembers() {
     var q = $('memberSearch').value.trim().toLowerCase();
-    var scene = $('memberScene').value;
     var favOnly = $('memberFavOnly').checked;
     var boundOnly = $('memberBoundOnly').checked;
     return memberCache.filter(function (m) {
-      if (scene && m.scene !== scene) return false;
       if (favOnly && !m.favorite) return false;
       if (boundOnly && !m.bindingCount) return false;
       if (!q) return true;
-      return [m.name, m.openid, m.note, parseTags(m.tagsJson).join(' ')]
+      return [m.name, m.groupName, m.c2cName, m.note, parseTags(m.tagsJson).join(' '), String(m.groupNames || '')]
         .some(function (field) { return String(field).toLowerCase().indexOf(q) >= 0; });
     });
   }
@@ -2267,7 +2520,15 @@
       bindings += Number(m.bindingCount) || 0;
       if (m.favorite) fav += 1;
     });
+    // 「在群 / 已退群」用全库口径，切到「只看已退群」也不会变成 0 / 2
     $('mStatTotal').textContent = String(total);
+    $('mStatLeft').textContent = (memberStats.active || 0) + ' / ' + (memberStats.left || 0);
+    var hints = [];
+    if (memberStats.total) hints.push('全库 ' + memberStats.total + ' 位');
+    if (memberStats.left) hints.push('已退群 ' + memberStats.left + ' 位不删档');
+    if (memberStats.c2cOnly) hints.push('只在私聊 ' + memberStats.c2cOnly + ' 位');
+    $('mStatTotalHint').textContent = hints.length ? hints.join(' · ') : '当前筛选的群友';
+    $('mStatGroups').textContent = String(groupCache.length) + (memberCache.some(function (m) { return m.c2cName; }) ? ' + 私聊' : '');
     $('mStatMessages').textContent = String(messages);
     $('mStatPoints').textContent = String(points);
     $('mStatBindings').textContent = String(bindings);
@@ -2282,15 +2543,38 @@
       var tags = parseTags(m.tagsJson).slice(0, 3);
       var pct = Math.round((Number(m.messageCount) || 0) / maxMessage * 100);
       // 同一行按场景显示对应名字，另一个名字作为小标签，避免把群名片和 QQ 名字当成改名
-      var primary = (m.scene === 'c2c' ? (m.c2cName || m.name) : (m.groupName || m.name)) || m.name;
-      var alt = m.scene === 'c2c' ? m.groupName : m.c2cName;
-      return '<tr data-openid="' + esc(m.openid) + '" data-scene="' + esc(m.scene) + '">' +
+      var primary = m.groupName || m.c2cName || m.name || '某位群友';
+      var alt = (m.groupName && m.c2cName && m.c2cName !== m.groupName)
+        ? (m.scene === 'c2c' ? '群名片 ' + m.groupName : 'QQ名字 ' + m.c2cName)
+        : '';
+      // 所在群：groupList 带状态前缀（+ 在群 / - 已退群），退的群用虚线灰标签
+      var groupIds = String(m.groupIds || '').split('|').filter(Boolean);
+      var groupItems = String(m.groupList || '').split('|').filter(Boolean).map(function (item) {
+        return { name: item.slice(1), inGroup: item.charAt(0) === '+' };
+      });
+      if (!groupItems.length) {
+        groupItems = String(m.groupNames || '').split('|').filter(Boolean).map(function (name) {
+          return { name: name, inGroup: true };
+        });
+      }
+      var chips = groupItems.slice(0, 2).map(function (g) {
+        return '<span class="tag ' + (g.inGroup ? 'green' : 'ghost') + '" title="' +
+          esc(g.name + (g.inGroup ? '' : ' · 已退群（历史保留）')) + '">' + esc(g.name) + '</span>';
+      }).join('');
+      if (groupItems.length > 2) {
+        chips += '<span class="tag" title="' + esc(groupItems.map(function (g) {
+          return g.name + (g.inGroup ? '' : '（已退）');
+        }).join(' / ')) + '">+' + (groupItems.length - 2) + '</span>';
+      }
+      if (m.c2cName) chips += '<span class="tag orange" title="私聊过">私聊</span>';
+      if (!chips) chips = '<span class="tag">—</span>';
+      return '<tr data-openid="' + esc(m.openid) + '" data-scene="' + esc(m.scene) + '" data-group="' + esc(groupIds[0] || '') + '">' +
         '<td><div class="member-who">' + avatarHtml(primary) + '<div><b>' + esc(primary) + '</b>' +
           '<div class="member-note">' + (m.note ? esc(m.note) : 'Lv.' + lv.level + ' ' + lv.name) +
-            (alt && alt !== primary ? ' <span class="tag" title="同一人的另一个名字">' + (m.scene === 'c2c' ? '群名片 ' : 'QQ名字 ') + esc(alt) + '</span>' : '') +
+            (alt ? ' <span class="tag" title="同一人的另一个名字">' + esc(alt) + '</span>' : '') +
             (m.nameChanges ? ' <span class="tag" title="点开看改名记录">改名 ×' + m.nameChanges + '</span>' : '') +
           '</div></div></div></td>' +
-        '<td><span class="tag">' + esc(m.scene === 'c2c' ? '私聊' : '群聊') + '</span></td>' +
+        '<td>' + chips + '</td>' +
         '<td class="mono">' + (m.messageCount || 0) + ' / ' + (m.points || 0) +
           '<div class="mini-bar"><i style="width:' + pct + '%"></i></div></td>' +
         '<td class="mono">' + (m.commandCount || 0) + '</td>' +
@@ -2303,7 +2587,7 @@
     $('memberBody').querySelectorAll('tr[data-openid]').forEach(function (tr) {
       tr.onclick = function (event) {
         if (event.target.closest('[data-star]')) return;
-        openMemberDetail(tr.dataset.openid, tr.dataset.scene);
+        openMemberDetail(tr.dataset.openid, tr.dataset.scene, tr.dataset.group || '');
       };
     });
     $('memberBody').querySelectorAll('[data-star]').forEach(function (btn) {
@@ -2394,8 +2678,21 @@
 
   async function loadMembers() {
     try {
-      var data = await api('/api/members?limit=500&sort=' + encodeURIComponent($('memberSort').value));
+      var params = new URLSearchParams();
+      params.set('limit', '500');
+      params.set('sort', $('memberSort').value);
+      var scope = scopeParams($('memberScope').value);
+      if (scope.scene) params.set('scene', scope.scene);
+      if (scope.group) params.set('group', scope.group);
+      if (scope.status) params.set('status', scope.status);
+      var results = await Promise.all([
+        api('/api/members?' + params.toString()),
+        api('/api/members/stats').catch(function () { return null; }),
+      ]);
+      var data = results[0];
+      if (results[1] && results[1].stats) memberStats = results[1].stats;
       memberCache = data.members;
+      await fillGroupSelect($('memberScope'), '全部群聊与私聊', $('memberScope').value, function () { loadMembers(); });
       renderMemberStats();
       renderMemberTable();
     } catch (error) { showAlert(error.message, 'err'); }
@@ -2469,21 +2766,31 @@
     $('memberDrawer').classList.remove('show');
     $('memberDrawerMask').classList.remove('show');
   }
-  async function openMemberDetail(openid, scene) {
+  async function openMemberDetail(openid, scene, groupOpenid) {
     openDrawer(openid, scene);
+    var scope = groupOpenid === undefined ? scopeGroup($('memberScope') ? $('memberScope').value : '') : groupOpenid;
     $('memberDrawerTitle').textContent = '群友档案';
-    $('memberDrawerSub').textContent = scene === 'c2c' ? '私聊' : '群聊';
+    $('memberDrawerSub').textContent = groupLabelOf(scope) || (scene === 'c2c' ? '私聊' : '群聊');
     $('memberDrawerAvatar').innerHTML = avatarHtml('?', true);
     $('memberDrawerBody').innerHTML = '<div class="hint">加载中…</div>';
     try {
-      var data = await api('/api/member/detail?openid=' + encodeURIComponent(openid) + '&scene=' + encodeURIComponent(scene || 'group'));
+      var url = '/api/member/detail?openid=' + encodeURIComponent(openid) +
+        '&scene=' + encodeURIComponent(scene || 'group') +
+        (scope ? '&group=' + encodeURIComponent(scope) : '');
+      var data = await api(url);
       if (memberDrawerKey !== openid + '|' + scene) return;
-      renderMemberDetail(data.detail, data.mute, openid);
+      renderMemberDetail(data.detail, data.mute, openid, scope);
     } catch (error) {
       $('memberDrawerBody').innerHTML = '<div class="hint">' + esc(error.message) + '</div>';
     }
   }
-  function renderMemberDetail(d, mute, openid) {
+  /** 群 OpenID → 展示名（群目录里没有就显示尾号）。 */
+  function groupLabelOf(groupOpenid) {
+    if (!groupOpenid) return '';
+    var found = groupCache.find(function (g) { return g.groupOpenid === groupOpenid; });
+    return found ? groupLabel(found) : ('群 ' + String(groupOpenid).slice(-6));
+  }
+  function renderMemberDetail(d, mute, openid, groupOpenid) {
     var m = d.member || {
       name: '未知群友', scene: d.profile.scene, messageCount: 0, points: 0,
       streak: 0, commandCount: 0, bindingCount: 0, violationCount: 0,
@@ -2492,7 +2799,8 @@
     // 标题按当前场景取名字：群档案显示群名片，私聊档案显示 QQ 名字
     var primary = (d.profile.scene === 'c2c' ? (m.c2cName || m.name) : (m.groupName || m.name)) || m.name;
     $('memberDrawerTitle').textContent = primary || '未知群友';
-    $('memberDrawerSub').textContent = d.profile.scene === 'c2c' ? '私聊' : '群聊';
+    $('memberDrawerSub').textContent = (groupLabelOf(groupOpenid) || (d.profile.scene === 'c2c' ? '私聊' : '群聊')) +
+      (m.qqUin ? ' · QQ ' + m.qqUin : '');
     $('memberDrawerAvatar').innerHTML = avatarHtml(primary, true);
 
     var out = [];
@@ -2516,6 +2824,34 @@
     out.push(nameLines.length
       ? '<div class="detail-list">' + nameLines.join('') + '</div>'
       : '<div class="hint">还没拿到名字</div>');
+
+    // 这个人到底在哪些群、各自说了多少、哪个已经退了 —— 群友档案最常问的就是这个
+    var memberGroups = d.groups || [];
+    var activeGroupCount = memberGroups.filter(function (g) { return g.inGroup !== false; }).length;
+    out.push('<div class="block-title">所在群' + (memberGroups.length ? ' · ' + memberGroups.length + ' 个（在群 ' + activeGroupCount + '）' : '') +
+      (m.c2cName ? ' · 有私聊' : '') + '</div>');
+    var qunRoleText = { 1: '管理员', 2: '群主' };
+    var groupLines = memberGroups.map(function (g) {
+      var label = g.groupName || ('群 ' + String(g.groupOpenid || '').slice(-6));
+      var inGroup = g.inGroup !== false;
+      var extras = '';
+      if (qunRoleText[g.qunRole]) extras += '<span class="tag orange">' + qunRoleText[g.qunRole] + '</span>';
+      if (g.joinAt) extras += '<span class="hint">入群 ' + esc(shortTime(g.joinAt).slice(0, 10)) + '</span>';
+      if (g.lastSpeakAt) extras += '<span class="hint">最后发言 ' + esc(shortTime(g.lastSpeakAt).slice(5, 16)) + '</span>';
+      return '<div class="detail-item"><span class="tag ' + (inGroup ? 'green' : 'ghost') + '">' + esc(label) + '</span>' +
+        (inGroup ? '' : '<span class="tag red">已退群</span>') + extras +
+        '<span>' + (g.messageCount || 0) + ' 条发言</span>' +
+        '<span class="time">' + (inGroup
+          ? '最近 ' + esc(shortTime(g.lastSeen).slice(5, 16))
+          : '退群 ' + esc(shortTime(g.leftAt).slice(5, 16))) + '</span></div>';
+    });
+    if (m.c2cName) {
+      groupLines.push('<div class="detail-item"><span class="tag orange">私聊</span>' +
+        '<span>' + esc(m.c2cName) + '</span><span class="hint">QQ 名字，只在私聊里显示</span></div>');
+    }
+    out.push(groupLines.length
+      ? '<div class="detail-list">' + groupLines.join('') + '</div>'
+      : '<div class="hint">还没在任何群里说过话</div>');
 
     out.push('<div class="block-title">等级 · Lv.' + d.level + ' ' + esc(d.levelName) + '　经验 ' + d.exp + '</div>');
     var expPct = d.expNext > d.expCurrent ? Math.max(0, Math.min(100, Math.round((d.exp - d.expCurrent) / (d.expNext - d.expCurrent) * 100))) : 100;
@@ -2707,7 +3043,10 @@
   }
 
   // ---------- 公会面板 ----------
-  var guildState = { list: [], selected: 0, detail: null };
+  var guildState = {
+    list: [], selected: 0, detail: null, editing: false, adding: false,
+    war: null, warTab: 'overview', warOpenid: '', warSignMember: '', warSignLane: 'center'
+  };
 
   function guildNum(value) {
     return String(Math.max(0, Math.trunc(Number(value) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -2728,6 +3067,8 @@
       $('guildStatMembers').textContent = guildNum(totals.members);
       $('guildStatContribution').textContent = guildNum(totals.contribution);
       $('guildStatAnnouncements').textContent = guildNum(totals.announcements);
+      $('guildStatLiveWars').textContent = guildNum(totals.liveWars);
+      $('guildStatWarsHint').textContent = '进行中 · 累计 ' + guildNum(totals.wars) + ' 场';
       var stillThere = guildState.list.some(function (g) { return g.id === guildState.selected; });
       if (!stillThere) guildState.selected = guildState.list.length ? guildState.list[0].id : 0;
       renderGuildList();
@@ -2757,13 +3098,313 @@
 
   async function loadGuildDetail(id) {
     guildState.selected = Number(id);
+    guildState.editing = false;
+    guildState.adding = false;
+    guildState.picker = null;
     renderGuildList();
     $('guildDetail').innerHTML = '<div class="card guild-empty">加载详情…</div>';
     try {
-      var data = await api('/api/guild/detail?id=' + encodeURIComponent(id));
-      guildState.detail = data;
+      var warUrl = '/api/guild/war?guildId=' + encodeURIComponent(id) +
+        (guildState.warOpenid ? '&openid=' + encodeURIComponent(guildState.warOpenid) : '');
+      var results = await Promise.all([
+        api('/api/guild/detail?id=' + encodeURIComponent(id)),
+        api(warUrl).catch(function () { return null; })
+      ]);
+      guildState.detail = results[0];
+      guildState.war = results[1];
       renderGuildDetail();
     } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  // ---------- 公会战 ----------
+  var GWAR_LANES = [
+    { key: 'vanguard', name: '前哨', icon: '🚩' },
+    { key: 'center', name: '主阵', icon: '⚔️' },
+    { key: 'throne', name: '王座', icon: '👑' }
+  ];
+  var GWAR_TARGET = 1000;
+
+  function gwarTime(value) {
+    return String(value || '').replace('T', ' ').slice(5, 16);
+  }
+
+  function gwarLeft(value) {
+    var time = new Date(String(value || '').replace(' ', 'T')).getTime();
+    if (!isFinite(time)) return '—';
+    var diff = time - Date.now();
+    if (diff <= 0) return '已到时间';
+    var hours = Math.ceil(diff / 3600000);
+    if (hours < 24) return hours + ' 小时';
+    return Math.floor(hours / 24) + ' 天 ' + (hours % 24) + ' 小时';
+  }
+
+  function gwarResult(result) {
+    if (result === 'win') return '<span class="tag green">胜</span>';
+    if (result === 'loss') return '<span class="tag red">负</span>';
+    if (result === 'draw') return '<span class="tag orange">平</span>';
+    return '<span class="tag ghost">取消</span>';
+  }
+
+  function gwarEventText(row) {
+    var who = row.name ? esc(row.name) + ' · ' : '';
+    if (row.kind === 'chat') return who + '群发言 <b>+' + row.points + '</b> 战功';
+    if (row.kind === 'donate') return who + '捐献 <b>+' + row.points + '</b> 战功';
+    if (row.kind === 'mission') return who + '军令 <b>+' + row.points + '</b> 战功';
+    if (row.kind === 'manual') return who + '补录 <b>+' + row.points + '</b> 战功';
+    if (row.kind === 'flag') return '🚩 ' + esc(row.note);
+    if (row.kind === 'settle') return '🏁 ' + esc(row.note);
+    if (row.kind === 'mvp') return '🌟 ' + esc(row.note);
+    if (row.kind === 'reward') return '🎁 ' + esc(row.note);
+    if (row.kind === 'match') return '🤝 ' + esc(row.note);
+    if (row.kind === 'cancel') return '⛔ ' + esc(row.note);
+    return who + esc(row.note || row.kind);
+  }
+
+  function gwarMemberOptions(selected) {
+    var members = (guildState.detail && guildState.detail.members) || [];
+    return members.map(function (m) {
+      var role = guildRoleInfo(m.role);
+      return '<option value="' + esc(m.openid || '') + '"' + (m.openid === selected ? ' selected' : '') + '>' +
+        esc(m.displayName || '某位群友') + ' · ' + role[1] + '</option>';
+    }).join('');
+  }
+
+  function gwarTeam(side) {
+    var data = guildState.war;
+    var rows = (data.players || []).filter(function (p) { return p.side === side; });
+    var title = side === 'mine'
+      ? '🏰 ' + esc((guildState.detail && guildState.detail.guild.name) || '本会')
+      : '🛡 ' + esc((data.opponent && data.opponent.name) || '对手');
+    var html = '<div class="gwar-team"><h4>' + title + '</h4>';
+    if (!rows.length) {
+      html += '<div class="gwar-empty">还没人报名</div></div>';
+      return html;
+    }
+    GWAR_LANES.forEach(function (lane) {
+      var starters = rows.filter(function (p) { return p.isStarter && p.lane === lane.key; });
+      html += '<div class="gwar-lane-group"><div class="hd">' + lane.icon + ' ' + lane.name + '（' + starters.length + '）</div>';
+      if (!starters.length) html += '<div class="gwar-empty" style="padding:4px">（空）</div>';
+      starters.forEach(function (p) {
+        html += gwarPlayerRow(p, side);
+      });
+      html += '</div>';
+    });
+    var bench = rows.filter(function (p) { return !p.isStarter; });
+    if (bench.length) {
+      html += '<div class="gwar-lane-group"><div class="hd">🪑 替补（' + bench.length + '）</div>';
+      bench.forEach(function (p) { html += gwarPlayerRow(p, side); });
+      html += '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function gwarPlayerRow(p, side) {
+    var mine = side === 'mine';
+    var acts = '';
+    if (mine) {
+      acts = '<span class="acts">' +
+        '<select class="gwar-lane-sel" data-gwar-lane="' + esc(p.openid) + '" title="换到另一路">' +
+          GWAR_LANES.map(function (lane) {
+            return '<option value="' + lane.key + '"' + (p.lane === lane.key ? ' selected' : '') + '>' + lane.name + '</option>';
+          }).join('') +
+        '</select>' +
+        '<button class="btn sm" data-gwar-score="' + esc(p.openid) + '" title="手动补录战功">补分</button>' +
+        '</span>';
+    }
+    // 自己这边下拉里已经写了所在路，就不再重复贴标签；对手看不到下拉，用标签标路
+    var laneTag = mine ? '' : '<span class="tag">' + esc(p.laneName || '') + '</span>';
+    var benchTag = p.isStarter ? '' : '<span class="tag">替补</span>';
+    return '<div class="gwar-player' + (p.isStarter ? '' : ' bench') + '">' +
+      '<span class="nm">' + esc(p.displayName || '某位群友') + '</span>' + laneTag + benchTag +
+      '<span class="sc">' + guildNum(p.score) + '</span>' + acts + '</div>';
+  }
+
+  function gwarMissionsHtml() {
+    var data = guildState.war;
+    var form = '<div class="gwar-form">' +
+      '<select id="gwarMissionMember">' + gwarMemberOptions(guildState.warOpenid) + '</select>' +
+      '<button class="btn sm" data-gwar-mission-load>查军令</button>' +
+      '<span class="hint">选择出战成员查看今日三条军令</span></div>';
+    if (!data.missions) return form;
+    var tasks = data.missions.tasks || [];
+    if (!data.missions.starter) {
+      return form + '<div class="gwar-empty">这名成员在替补席，军令要等补上首发才算</div>';
+    }
+    return form + tasks.map(function (task, i) {
+      var state = task.claimed ? '<span class="tag green">已领</span>'
+        : task.done ? '<button class="btn sm primary" data-gwar-mission="' + esc(task.code) + '">领取 +' + task.reward + '</button>'
+          : '<span class="tag">' + task.progress + '/' + task.target + '</span>';
+      return '<div class="gwar-mission"><div class="grow"><b>' + (i + 1) + '. ' + esc(task.name) + '</b>' +
+        '<small>' + esc(task.desc) + ' · 奖励 ' + task.reward + ' 战功</small></div>' + state + '</div>';
+    }).join('');
+  }
+
+  function gwarOverviewHtml() {
+    var data = guildState.war;
+    var war = data.war;
+    var guild = (guildState.detail && guildState.detail.guild) || {};
+    if (!war) {
+      return '<div class="gwar-empty">本赛季还没开战。开一场报名 24 小时的战事，截止后按战力自动匹配；' +
+        '也可以直接约战某个公会。</div>' +
+        '<div class="gwar-form">' +
+        '<label class="hint">报名时长</label><input id="gwarOpenHours" type="number" min="1" max="168" value="24" style="width:70px"> 小时' +
+        '<button class="btn primary sm" data-gwar-open>开战</button>' +
+        '<span style="width:12px"></span>' +
+        '<input id="gwarChallengeName" placeholder="要约战的公会名" style="width:150px">' +
+        '<button class="btn sm" data-gwar-challenge>约战</button></div>' +
+        '<div class="hint">规则：每会 8 人首发，三路据点；单路先到 1000 战功夺旗，三面旗定胜负；发言 / 捐献 / 军令都能加战功。</div>';
+    }
+    var mine = war.guildA === guild.id;
+    var myFlags = mine ? war.aFlags : war.bFlags;
+    var enemyFlags = mine ? war.bFlags : war.aFlags;
+    var myScore = mine ? war.aScore : war.bScore;
+    var enemyScore = mine ? war.bScore : war.aScore;
+    var enemyName = (data.opponent && data.opponent.name) || '待匹配';
+
+    if (war.status === 'signup' || war.status === 'ready') {
+      var players = (data.players || []).filter(function (p) { return p.side === 'mine'; });
+      var starters = players.filter(function (p) { return p.isStarter; }).length;
+      return '<div class="gwar-vs"><div class="gwar-vs-side"><b>' + esc(guild.name || '') + '</b><span>' +
+        (war.status === 'ready' ? '阵容已锁定' : '报名中') + ' · 战力 ' + guildNum(war.aPower) + '</span></div>' +
+        '<div class="gwar-vs-mid"><b>VS</b>' + esc(enemyName) + '</div>' +
+        '<div class="gwar-vs-side right"><b>' + esc(enemyName) + '</b><span>' +
+        (war.status === 'signup' ? '截止剩 ' + gwarLeft(war.signupUntil) : '等待匹配') + '</span></div></div>' +
+        '<div class="gwar-form"><b>' + starters + '/8</b><span class="hint">首发' +
+        (players.length > starters ? ' · ' + (players.length - starters) + ' 替补' : '') + '</span></div>' +
+        '<div class="gwar-form"><select id="gwarSignMember">' + gwarMemberOptions(guildState.warSignMember) + '</select>' +
+        '<select id="gwarSignLane">' + GWAR_LANES.map(function (lane) {
+          return '<option value="' + lane.key + '"' + (guildState.warSignLane === lane.key ? ' selected' : '') + '>' + lane.icon + ' ' + lane.name + '</option>';
+        }).join('') + '</select>' +
+        '<button class="btn primary sm" data-gwar-signup>报名</button>' +
+        '<button class="btn sm" data-gwar-remove>取消报名</button>' +
+        (war.status === 'signup' ? '<button class="btn sm" data-gwar-match>立即截止并匹配</button>' : '') +
+        '</div>' +
+        '<div class="hint">报名成功的成员在战事开打后，群发言 / 捐献 / 军令都会累计战功。</div>';
+    }
+
+    if (war.status === 'live') {
+      var lanes = (data.lanes || []).map(function (lane) {
+        var myPct = Math.min(100, Math.round(lane.mine / GWAR_TARGET * 100));
+        var enemyPct = Math.min(100, Math.round(lane.theirs / GWAR_TARGET * 100));
+        var flag = lane.flag === 'mine' ? '<span class="gwar-flag">🏳️ 我方夺旗</span>'
+          : lane.flag === 'theirs' ? '<span class="gwar-flag theirs">🏴 对方夺旗</span>'
+            : '<span class="hint">先到 ' + GWAR_TARGET + '</span>';
+        return '<div class="gwar-lane"><div class="gwar-lane-head"><span>' + lane.icon + ' ' + lane.name + '</span>' + flag + '</div>' +
+          '<div class="gwar-lane-score">' + guildNum(lane.mine) + ' <small>:</small> ' + guildNum(lane.theirs) + '</div>' +
+          '<div class="gwar-bar"><i style="width:' + myPct + '%"></i></div>' +
+          '<div class="gwar-bar enemy"><i style="width:' + enemyPct + '%"></i></div>' +
+          '<div class="hint">' + esc(lane.desc) + '</div></div>';
+      }).join('');
+      return '<div class="gwar-vs"><div class="gwar-vs-side"><b>' + esc(guild.name || '') + '</b><span>战旗 ' + myFlags + ' · 战功 ' + guildNum(myScore) + '</span></div>' +
+        '<div class="gwar-vs-mid"><b>VS</b>剩 ' + gwarLeft(war.endsAt) + '</div>' +
+        '<div class="gwar-vs-side right"><b>' + esc(enemyName) + '</b><span>战旗 ' + enemyFlags + ' · 战功 ' + guildNum(enemyScore) + '</span></div></div>' +
+        '<div class="gwar-lanes">' + lanes + '</div>' +
+        '<div class="gwar-actions"><button class="btn sm danger" data-gwar-settle>提前结算</button>' +
+        '<span class="hint">三面旗到手会自动提前结束；也可以中途认输结算</span></div>' +
+        '<div class="section" style="margin:14px 0 0"><h3 style="font-size:12px;color:var(--muted)">今日军令</h3>' +
+        gwarMissionsHtml() + '</div>';
+    }
+
+    return '<div class="gwar-empty">这场战事已经结束。看「战报 / 历史」复盘，或者开下一场。</div>';
+  }
+
+  function gwarRosterHtml() {
+    var data = guildState.war;
+    if (!data || !data.war) return '<div class="gwar-empty">还没有战事，先开一场再报名</div>';
+    var players = data.players || [];
+    if (!players.length) return '<div class="gwar-empty">双方都还没人报名</div>';
+    return '<div class="gwar-roster">' + gwarTeam('mine') + gwarTeam('theirs') + '</div>' +
+      '<div class="hint">「补分」用于把线下 / 游戏里打出来的战功补录进来；换路只影响之后的战功，已经记下的不会搬走。</div>';
+  }
+
+  function gwarLogHtml() {
+    var data = guildState.war;
+    var events = (data && data.events) || [];
+    if (!events.length) return '<div class="gwar-empty">还没有战报。报名、夺旗、结算都会记在这里</div>';
+    return events.map(function (row) {
+      return '<div class="gwar-event"><time>' + esc(gwarTime(row.createdAt)) + '</time><div>' + gwarEventText(row) + '</div></div>';
+    }).join('');
+  }
+
+  function gwarRankHtml() {
+    var data = guildState.war;
+    var board = (data && data.leaderboard) || [];
+    if (!board.length) return '<div class="gwar-empty">本赛季还没有结算过战事，打完第一场就有排名</div>';
+    var rows = board.map(function (row, i) {
+      var mine = row.guildId === data.stats.guildId;
+      return '<tr' + (mine ? ' style="background:var(--accent-soft)"' : '') + '>' +
+        '<td>' + (i + 1) + '</td><td>' + esc(row.guildName) + (mine ? ' <span class="tag green">本会</span>' : '') + '</td>' +
+        '<td>' + esc(gwarTierName(row.points)) + '</td>' +
+        '<td><b>' + guildNum(row.points) + '</b></td>' +
+        '<td>' + guildNum(row.wins) + '胜 ' + guildNum(row.draws) + '平 ' + guildNum(row.losses) + '负</td>' +
+        '<td>' + guildNum(row.scoreFor) + ':' + guildNum(row.scoreAgainst) + '</td></tr>';
+    }).join('');
+    return '<div class="table-wrap"><table><thead><tr><th>#</th><th>公会</th><th>段位</th><th>积分</th><th>战绩</th><th>战功</th></tr></thead><tbody>' +
+      rows + '</tbody></table></div>' +
+      '<div class="gwar-actions"><button class="btn sm" data-gwar-season>开启新赛季</button>' +
+      '<span class="hint">提前换季会结束当前赛季，积分从 0 重算（战绩保留在历史）</span></div>';
+  }
+
+  function gwarTierName(points) {
+    var tiers = [['王者', 800], ['钻石', 500], ['铂金', 300], ['黄金', 150], ['白银', 60], ['青铜', 0]];
+    for (var i = 0; i < tiers.length; i++) if (points >= tiers[i][1]) return tiers[i][0];
+    return '青铜';
+  }
+
+  function gwarHistoryHtml() {
+    var data = guildState.war;
+    var rows = (data && data.history) || [];
+    if (!rows.length) return '<div class="gwar-empty">还没有历史战事</div>';
+    return '<div class="table-wrap"><table><thead><tr><th>轮次</th><th>对手</th><th>结果</th><th>战旗</th><th>战功</th><th>MVP</th><th>时间</th></tr></thead><tbody>' +
+      rows.map(function (row) {
+        return '<tr><td>第 ' + row.round + ' 轮</td><td>' + esc(row.opponent || '—') + '</td>' +
+          '<td>' + gwarResult(row.result) + '</td>' +
+          '<td>' + guildNum(row.myFlags) + ':' + guildNum(row.enemyFlags) + '</td>' +
+          '<td>' + guildNum(row.myScore) + ':' + guildNum(row.enemyScore) + '</td>' +
+          '<td>' + esc(row.mvpName || '—') + '</td>' +
+          '<td class="hint">' + esc(String(row.settledAt || row.createdAt || '').slice(5, 16)) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  function renderGuildWar() {
+    var data = guildState.war;
+    if (!data) return '';
+    var season = data.season || {};
+    var stats = data.stats || {};
+    var tier = data.tier || { tier: { name: '青铜', icon: '🥉' }, next: null, need: 0, progress: 0 };
+    var war = data.war;
+    var tab = guildState.warTab || 'overview';
+    var tabs = [['overview', '战况'], ['roster', '阵容'], ['log', '战报'], ['rank', '赛季排行'], ['history', '历史']]
+      .map(function (item) {
+        return '<button class="gwar-tab' + (tab === item[0] ? ' active' : '') + '" data-gwar-tab="' + item[0] + '">' + item[1] + '</button>';
+      }).join('');
+    var body = tab === 'roster' ? gwarRosterHtml()
+      : tab === 'log' ? gwarLogHtml()
+        : tab === 'rank' ? gwarRankHtml()
+          : tab === 'history' ? gwarHistoryHtml()
+            : gwarOverviewHtml();
+    var warTag = war
+      ? '<span class="tag ' + (war.status === 'live' ? 'red' : war.status === 'signup' ? 'green' : 'orange') + '">' +
+        (war.status === 'live' ? '进行中' : war.status === 'signup' ? '报名中' : war.status === 'ready' ? '等待匹配' : '已结束') + '</span>'
+      : '<span class="tag">未开战</span>';
+    return '<div class="card gwar-card">' +
+      '<div class="gwar-head"><h3>⚔️ 公会战 · ' + esc(season.name || '') + ' ' + warTag + '</h3>' +
+      '<div class="btn-row"><button class="btn sm" data-gwar-refresh>↻ 刷新</button>' +
+      '<button class="btn sm" data-gwar-open>开战</button>' +
+      '<button class="btn sm" data-gwar-challenge>约战</button></div></div>' +
+      '<div class="gwar-season">' +
+        '<div class="gwar-cell gwar-tiercell"><span class="ico">' + esc(tier.tier.icon) + '</span><div><b>' + esc(tier.tier.name) + '</b><span>' +
+          guildNum(stats.points) + ' 分 · 排名 #' + guildNum(data.rank) + '</span></div></div>' +
+        '<div class="gwar-cell"><span>战绩</span><b>' + guildNum(stats.wins) + ' 胜 ' + guildNum(stats.draws) + ' 平 ' + guildNum(stats.losses) + ' 负</b></div>' +
+        '<div class="gwar-cell"><span>连胜</span><b>' + guildNum(stats.streak) + '</b></div>' +
+        '<div class="gwar-cell"><span>赛季战旗</span><b>' + guildNum(stats.flagsFor) + ':' + guildNum(stats.flagsAgainst) + '</b></div>' +
+        '<div class="gwar-cell"><span>赛季剩余</span><b>' + gwarLeft(season.endsAt) + '</b></div>' +
+      '</div>' +
+      '<div class="gwar-progress"><i style="width:' + (tier.progress || 0) + '%"></i></div>' +
+      '<div class="hint">' + (tier.next ? '距' + esc(tier.next.name) + '还差 ' + guildNum(tier.need) + ' 分' : '已是最高段位') +
+        ' · 赛季积分：胜 30 + 连胜加成，平 15，负 10</div>' +
+      '<div class="gwar-tabs">' + tabs + '</div>' + body + '</div>';
   }
 
   function renderGuildDetail() {
@@ -2776,12 +3417,57 @@
     var max = members.reduce(function (best, item) { return Math.max(best, Number(item.contribution) || 0); }, 1);
     var mode = g.joinMode === 'approve' ? '需审批' : '自由加入';
 
+    var editor = guildState.editing ? '<div class="guild-editor">' +
+      '<div class="guild-edit-row">' +
+        '<div class="field"><label>公会名（2~16 字）</label><input id="geName" maxlength="16" value="' + esc(g.name) + '"></div>' +
+        '<div class="field"><label>加入方式</label><select id="geMode">' +
+          '<option value="open"' + (g.joinMode === 'open' ? ' selected' : '') + '>自由加入</option>' +
+          '<option value="approve"' + (g.joinMode === 'approve' ? ' selected' : '') + '>需审批</option>' +
+        '</select></div>' +
+      '</div>' +
+      '<div class="field"><label>公会介绍（最多 500 字，留空即清空）</label>' +
+        '<textarea id="geDesc" maxlength="500" rows="3">' + esc(g.description || '') + '</textarea></div>' +
+      '<div class="field"><label>公告（最多 500 字，留空即清空名片公告）</label>' +
+        '<textarea id="geNotice" maxlength="500" rows="3">' + esc(g.notice || '') + '</textarea></div>' +
+      '<div class="field"><label class="guild-check"><input type="checkbox" id="gePublish"> 同时记进公告历史</label>' +
+        '<label class="guild-check"><input type="checkbox" id="geAtAll"> 历史里标 @全员</label></div>' +
+      '<div class="btn-row"><button class="btn primary" data-gsave>保存修改</button>' +
+        '<button class="btn" data-gcancel>取消</button>' +
+        '<span class="hint">群里成员看到的就是这里的内容</span></div>' +
+      '</div>' : '';
+
+    var adder = guildState.adding
+      ? '<div class="guild-adder">' +
+          '<div class="member-picker">' +
+            '<input id="guildPickInput" autocomplete="off" placeholder="搜群昵称 / 游戏角色 / 群名，↑↓ 选，回车加入">' +
+            '<div class="picker-menu" id="guildPickMenu" style="display:none"></div>' +
+          '</div>' +
+          '<select id="guildPickScope" class="picker-scope" title="按群 / 私聊筛选候选人">' +
+            '<option value="">全部群聊与私聊</option>' +
+            '<option value="c2c">只看私聊</option>' +
+          '</select>' +
+          '<button class="btn sm" data-gsync title="调官方接口把没发过言的群友也补进本地库">同步官方群成员</button>' +
+          '<button class="btn sm" data-gaddclose>关闭</button>' +
+        '</div>'
+      : '';
+
     var banner = '<div class="card guild-banner">' +
-      '<h2>🏰 ' + esc(g.name) + '</h2>' +
+      '<div class="guild-banner-head"><h2>🏰 ' + esc(g.name) + '</h2>' +
+        '<div class="btn-row">' +
+          (guildState.editing
+            ? '<button class="btn sm" data-gcancel>收起编辑</button>'
+            : '<button class="btn sm" data-gedit>✏️ 编辑资料</button>') +
+          (guildState.adding
+            ? '<button class="btn sm" data-gaddclose>收起拉人</button>'
+            : '<button class="btn sm" data-gadd>➕ 拉人进会</button>') +
+          '<button class="btn sm danger" data-gdel>解散</button>' +
+        '</div></div>' +
       '<div class="meta"><span class="tag green">会长（Q 群昵称）' + esc(data.ownerName || '未知') + '</span>' +
       '<span class="tag">' + mode + '</span>' +
       '<span class="tag">建于 ' + esc(String(g.createdAt || '').slice(0, 10)) + '</span>' +
       '<span class="tag">' + guildNum(g.memberCount) + ' 人</span></div>' +
+      adder +
+      editor +
       '<div class="guild-metrics">' +
         '<div class="guild-metric"><b>' + guildNum(g.contribution) + '</b><span>总贡献</span></div>' +
         '<div class="guild-metric"><b>' + members.length + '</b><span>在册成员</span></div>' +
@@ -2790,22 +3476,33 @@
       '</div>' +
       (g.description
         ? '<div class="guild-intro"><b>📖 公会介绍 · </b>' + esc(g.description) + '</div>'
-        : '<div class="guild-intro empty">还没写公会介绍。群里 /公会 介绍 &lt;文本&gt; 可以加（会长 / 副会长）。</div>') +
+        : '<div class="guild-intro empty">还没写公会介绍。点右上角「编辑资料」或群里 /公会 介绍 &lt;文本&gt; 都能加。</div>') +
       (g.notice
         ? '<div class="guild-notice">' + esc(g.notice) + '</div>'
-        : '<div class="guild-notice empty">还没发过公告。群里 /公会 公告 &lt;文本&gt; 可以写，加 @全员 会通知所有成员。</div>') +
+        : '<div class="guild-notice empty">还没发过公告。点「编辑资料」写，群里 /公会 公告 &lt;文本&gt; 也行。</div>') +
       '</div>';
 
     var memberRows = members.map(function (m) {
       var role = guildRoleInfo(m.role);
       var pct = Math.round((Number(m.contribution) || 0) / max * 100);
+      var openid = esc(m.openid || '');
+      var acts = m.role === 'leader'
+        ? '<span class="hint">会长</span>'
+        : '<div class="guild-acts">' +
+          (m.role === 'vice'
+            ? '<button class="btn sm" data-gact="member" data-gopenid="' + openid + '" title="降为普通成员">撤副会</button>'
+            : '<button class="btn sm" data-gact="vice" data-gopenid="' + openid + '" title="设为副会长">设副会</button>') +
+          '<button class="btn sm" data-gact="transfer" data-gopenid="' + openid + '" title="把会长转给 TA">转让</button>' +
+          '<button class="btn sm danger" data-gact="remove" data-gopenid="' + openid + '" title="移出公会">移出</button>' +
+          '</div>';
       return '<tr>' +
         '<td><span class="tag ' + role[2] + '">' + role[0] + ' ' + role[1] + '</span></td>' +
         '<td class="guild-member-name">' + esc(m.displayName || '某位群友') + '</td>' +
         '<td>' + (m.gameName ? '<span class="tag green">' + esc(m.gameName) + '</span>' : '<span class="hint">未绑定</span>') + '</td>' +
         '<td class="guild-contrib"><div class="guild-contrib-val"><span>发言 ' + guildNum(m.chatPoints) + ' · 捐 ' + guildNum(m.donatedPoints) + '</span><b>' + guildNum(m.contribution) + '</b></div>' +
         '<div class="guild-bar"><i style="width:' + pct + '%"></i></div></td>' +
-        '<td class="hint">' + esc(String(m.joinedAt || '').slice(0, 10)) + '</td></tr>';
+        '<td class="hint">' + esc(String(m.joinedAt || '').slice(0, 10)) + '</td>' +
+        '<td>' + acts + '</td></tr>';
     }).join('');
 
     var annRows = anns.map(function (a) {
@@ -2817,18 +3514,395 @@
     }).join('');
 
     var requestRows = requests.map(function (r) {
-      return '<tr><td>' + esc(r.displayName || '某位群友') + '</td><td class="hint">' + esc(String(r.createdAt || '').slice(5)) + '</td></tr>';
+      return '<tr><td>' + esc(r.displayName || '某位群友') + '</td>' +
+        '<td class="hint">' + esc(String(r.createdAt || '').slice(5)) + '</td>' +
+        '<td><div class="guild-acts">' +
+          '<button class="btn sm primary" data-greq="1" data-gopenid="' + esc(r.openid || '') + '">同意</button>' +
+          '<button class="btn sm danger" data-greq="0" data-gopenid="' + esc(r.openid || '') + '">拒绝</button>' +
+        '</div></td></tr>';
     }).join('');
 
-    $('guildDetail').innerHTML = banner +
+    $('guildDetail').innerHTML = banner + renderGuildWar() +
       '<div class="card"><div class="guild-section-title"><h3>成员 · 贡献排行</h3><span class="hint">每分钟发言 1 点 + 捐献积分</span></div>' +
-      '<div class="table-wrap"><table><thead><tr><th>身份</th><th>群友</th><th>游戏角色</th><th>贡献</th><th>加入</th></tr></thead><tbody>' +
-      (memberRows || '<tr><td colspan="5" class="guild-empty">还没有成员</td></tr>') + '</tbody></table></div></div>' +
+      '<div class="table-wrap"><table><thead><tr><th>身份</th><th>群友</th><th>游戏角色</th><th>贡献</th><th>加入</th><th>操作</th></tr></thead><tbody>' +
+      (memberRows || '<tr><td colspan="6" class="guild-empty">还没有成员</td></tr>') + '</tbody></table></div></div>' +
       '<div class="card"><div class="guild-section-title"><h3>公告历史</h3><span class="hint">最新在前 · 最多 50 条</span></div>' +
       (annRows || '<div class="guild-empty">还没发过公告</div>') + '</div>' +
-      '<div class="card"><div class="guild-section-title"><h3>待审批</h3><span class="hint">群里 /公会 审批 处理</span></div>' +
-      '<div class="table-wrap"><table><thead><tr><th>申请人</th><th>时间</th></tr></thead><tbody>' +
-      (requestRows || '<tr><td colspan="2" class="guild-empty">没有待审批的申请</td></tr>') + '</tbody></table></div></div>';
+      '<div class="card"><div class="guild-section-title"><h3>待审批</h3><span class="hint">这里点同意也能入会</span></div>' +
+      '<div class="table-wrap"><table><thead><tr><th>申请人</th><th>时间</th><th>操作</th></tr></thead><tbody>' +
+      (requestRows || '<tr><td colspan="3" class="guild-empty">没有待审批的申请</td></tr>') + '</tbody></table></div></div>';
+
+    wireGuildPicker();
+  }
+
+  /**
+   * 公共选群友组件：数据源就是「群友档案」，任何要选人的地方都直接复用。
+   *   createMemberPicker({ input, menu, scope?, limit?, status?, onPick })
+   * - 输入即搜（群昵称 / QQ 名字 / 游戏角色 / 群名 / OpenID），↑↓ 移动、回车选中、ESC 收起
+   * - 聚焦就列出全部群友，滚到底或点「加载更多」继续翻，不再卡在 20 条
+   * - 顶部显示「匹配 N 位 · 已显示 X」，退群的人带「已退群」标签（默认不出现）
+   * - scope 传一个 <select> 就能按「全部 / 私聊 / 某个群」筛；不传就是全部
+   */
+  function createMemberPicker(config) {
+    var input = config.input;
+    var menu = config.menu;
+    var scopeEl = config.scope || null;
+    var pageSize = Math.max(5, Math.min(100, Number(config.limit) || 20));
+    var items = [];
+    var total = 0;
+    var active = -1;
+    var timer = 0;
+    var seq = 0;
+    var loading = false;
+
+    function displayName(item) { return item.name || item.groupName || item.c2cName || '某位群友'; }
+
+    /** 筛选下拉 → 接口参数；没下拉就用调用方给的默认状态。 */
+    function filterQuery() {
+      var value = scopeEl ? scopeEl.value : (config.scopeValue || '');
+      if (value === 'c2c') return '&scene=c2c';
+      if (value === 'left') return '&status=left';
+      if (value === 'all') return '&status=all';
+      if (value.indexOf('group:') === 0) return '&group=' + encodeURIComponent(value.slice(6));
+      return '&status=' + (config.status === 'all' ? 'all' : 'active');
+    }
+
+    function close() {
+      menu.style.display = 'none';
+      menu.innerHTML = '';
+      active = -1;
+    }
+
+    function optionHtml(item, index) {
+      var groups = String(item.groupList || '').split('|').filter(Boolean).map(function (raw) {
+        return { name: raw.slice(1), inGroup: raw.charAt(0) === '+' };
+      });
+      if (!groups.length) {
+        groups = String(item.groupNames || '').split('|').filter(Boolean).map(function (name) {
+          return { name: name, inGroup: true };
+        });
+      }
+      var tags = groups.slice(0, 2).map(function (g) {
+        return '<span class="tag ' + (g.inGroup ? 'green' : 'ghost') + '" title="' +
+          esc(g.name + (g.inGroup ? '' : ' · 已退群')) + '">' + esc(g.name) + '</span>';
+      }).join('');
+      if (groups.length > 2) {
+        tags += '<span class="tag" title="' + esc(groups.map(function (g) {
+          return g.name + (g.inGroup ? '' : '（已退）');
+        }).join(' / ')) + '">+' + (groups.length - 2) + '</span>';
+      }
+      if (item.c2cName) tags += '<span class="tag orange" title="私聊过">私聊</span>';
+      if (item.gameName) tags += '<span class="tag green" title="MC 角色">' + esc(item.gameName) + '</span>';
+      if (item.guildId) tags += '<span class="tag orange">已在 ' + esc(item.guildName || '其它公会') + '</span>';
+      var left = !Number(item.activeGroups) && Number(item.groupCount) > 0;
+      var meta = (item.messageCount ? guildNum(item.messageCount) + ' 条' : '没发过言') +
+        (item.lastSeen ? ' · ' + esc(String(item.lastSeen).slice(5, 16)) : '');
+      return '<button type="button" class="picker-opt' + (index === active ? ' active' : '') + (left ? ' is-left' : '') +
+        '" data-pick="' + index + '">' +
+        '<span class="picker-name">' + esc(displayName(item)) + '</span>' +
+        (left ? '<span class="tag ghost">已退群</span>' : '') + tags +
+        '<span class="picker-meta">' + meta + '</span></button>';
+    }
+
+    function paint() {
+      var keepScroll = menu.scrollTop;
+      if (!items.length) {
+        menu.innerHTML = '<div class="picker-empty">' +
+          (input.value.trim()
+            ? '这个范围里没搜到匹配的群友'
+            : '本地还没有群友档案：先在群里聊两句，或去「群友档案」点同步群成员') + '</div>';
+        menu.style.display = 'block';
+        return;
+      }
+      var rest = total - items.length;
+      menu.innerHTML =
+        '<div class="picker-head"><span>匹配 ' + total + ' 位群友</span><span>已显示 ' + items.length + '</span></div>' +
+        items.map(optionHtml).join('') +
+        (rest > 0 ? '<button type="button" class="picker-more" data-more>加载更多（还有 ' + rest + ' 位）</button>' : '');
+      menu.style.display = 'block';
+      menu.scrollTop = keepScroll;
+    }
+
+    /** reset=true 从头发一页；false 往后追加（加载更多）。 */
+    function fetchPage(reset) {
+      if (loading) return;
+      var mine = ++seq;
+      var offset = reset ? 0 : items.length;
+      loading = true;
+      api('/api/members/search?limit=' + pageSize + '&offset=' + offset +
+        '&q=' + encodeURIComponent(input.value.trim()) + filterQuery())
+        .then(function (data) {
+          if (mine !== seq) return;
+          loading = false;
+          var rows = (data && data.members) || [];
+          items = reset ? rows : items.concat(rows);
+          total = Number(data && data.total);
+          if (!isFinite(total) || total < items.length) total = items.length;
+          active = items.length ? (reset ? 0 : active) : -1;
+          paint();
+        })
+        .catch(function (error) {
+          if (mine !== seq) return;
+          loading = false;
+          items = [];
+          total = 0;
+          menu.innerHTML = '<div class="picker-empty">' + esc(error.message) + '</div>';
+          menu.style.display = 'block';
+        });
+    }
+
+    function pick(index) {
+      var item = items[index];
+      if (!item) return;
+      close();
+      input.value = '';
+      items = [];
+      total = 0;
+      if (config.onPick) config.onPick(item);
+    }
+
+    input.addEventListener('input', function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () { fetchPage(true); }, 180);
+    });
+    input.addEventListener('focus', function () { fetchPage(true); });
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (!items.length) return;
+        event.preventDefault();
+        active = (active + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        paint();
+        var box = menu.querySelector('.picker-opt.active');
+        if (box) box.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      if (event.key === 'Enter') {
+        if (active < 0 && items.length) active = 0;
+        if (active >= 0) { event.preventDefault(); pick(active); }
+        return;
+      }
+      if (event.key === 'Escape') { close(); input.blur(); }
+    });
+    menu.addEventListener('mousedown', function (event) {
+      var more = event.target.closest('[data-more]');
+      if (more) { event.preventDefault(); fetchPage(false); return; }
+      var btn = event.target.closest('[data-pick]');
+      if (!btn) return;
+      event.preventDefault();
+      pick(Number(btn.getAttribute('data-pick')));
+    });
+    // 滚到底自动续一页，100 多号人不用一直点
+    menu.addEventListener('scroll', function () {
+      if (loading || items.length >= total) return;
+      if (menu.scrollTop + menu.clientHeight >= menu.scrollHeight - 24) fetchPage(false);
+    });
+    // 切换「全部 / 私聊 / 某个群」时重头搜一遍，结果范围立刻跟着变
+    if (scopeEl) {
+      scopeEl.addEventListener('change', function () {
+        items = [];
+        total = 0;
+        active = -1;
+        fetchPage(true);
+        input.focus();
+      });
+    }
+
+    return {
+      search: function () { fetchPage(true); },
+      close: close,
+      focus: function () { input.focus(); },
+    };
+  }
+
+  function wireGuildPicker() {
+    if (!guildState.adding || !guildState.detail) return;
+    var input = $('guildPickInput');
+    var menu = $('guildPickMenu');
+    if (!input || !menu) return;
+    var scope = $('guildPickScope');
+    if (scope) fillGroupSelect(scope, '全部群聊与私聊');
+    guildState.picker = createMemberPicker({
+      input: input,
+      menu: menu,
+      scope: scope,
+      onPick: function (item) {
+        if (item.guildId) {
+          showAlert('「' + (item.name || 'TA') + '」已经在「' + (item.guildName || '别的公会') + '」里了', 'err');
+          return;
+        }
+        api('/api/guild/member/add', {
+          method: 'POST',
+          body: JSON.stringify({ id: guildState.detail.guild.id, openid: item.openid })
+        }).then(function (result) {
+          showAlert(result.message || '已加入');
+          guildState.adding = false;
+          return loadGuildDetail(guildState.detail.guild.id);
+        }).catch(function (error) { showAlert(error.message, 'err'); });
+      }
+    });
+    guildState.picker.focus();
+  }
+
+  function guildPost(path, body) {
+    return api(path, { method: 'POST', body: JSON.stringify(body) })
+      .then(function (result) {
+        showAlert(result.message || '已保存');
+        guildState.editing = false;
+        return loadGuilds();
+      })
+      .catch(function (error) { showAlert(error.message, 'err'); });
+  }
+
+  function saveGuildEdit() {
+    var data = guildState.detail;
+    if (!data) return;
+    var name = ($('geName').value || '').trim();
+    var desc = ($('geDesc').value || '').trim();
+    var notice = ($('geNotice').value || '').trim();
+    if (name.length < 2 || name.length > 16) { showAlert('公会名要 2~16 个字', 'err'); return; }
+    if (desc.length > 500) { showAlert('公会介绍最多 500 字', 'err'); return; }
+    if (notice.length > 500) { showAlert('公告最多 500 字', 'err'); return; }
+    guildPost('/api/guild/update', {
+      id: data.guild.id,
+      name: name,
+      description: desc,
+      notice: notice,
+      joinMode: $('geMode').value,
+      publishNotice: $('gePublish').checked && !!notice,
+      atAll: $('geAtAll').checked
+    });
+  }
+
+  function guildWarReload() {
+    return loadGuildDetail(guildState.selected);
+  }
+
+  function guildWarPost(path, body) {
+    return api(path, { method: 'POST', body: JSON.stringify(body) })
+      .then(function (result) {
+        showAlert(result.message || '已保存');
+        return guildWarReload();
+      })
+      .catch(function (error) { showAlert(error.message, 'err'); });
+  }
+
+  function onGuildDetailClick(event) {
+    var btn = event.target.closest('button');
+    if (!btn || !guildState.detail) return;
+    var guild = guildState.detail.guild;
+    var war = (guildState.war && guildState.war.war) || null;
+    if (btn.hasAttribute('data-gwar-tab')) {
+      guildState.warTab = btn.getAttribute('data-gwar-tab');
+      renderGuildDetail();
+      return;
+    }
+    if (btn.hasAttribute('data-gwar-refresh')) { guildWarReload(); return; }
+    if (btn.hasAttribute('data-gwar-open')) {
+      var hoursEl = $('gwarOpenHours');
+      var hours = Math.max(1, Math.min(168, Number(hoursEl ? hoursEl.value : 24) || 24));
+      guildWarPost('/api/guild/war/open', { guildId: guild.id, hours: hours });
+      return;
+    }
+    if (btn.hasAttribute('data-gwar-challenge')) {
+      var nameEl = $('gwarChallengeName');
+      var target = (nameEl ? nameEl.value : prompt('要约战的公会名：') || '').trim();
+      if (!target) { showAlert('先填公会名', 'err'); return; }
+      guildWarPost('/api/guild/war/open', { guildId: guild.id, target: target });
+      return;
+    }
+    if (btn.hasAttribute('data-gwar-match')) {
+      if (!confirm('把报名截止时间提前到现在，并立即匹配对手？')) return;
+      guildWarPost('/api/guild/war/match', {});
+      return;
+    }
+    if (btn.hasAttribute('data-gwar-settle')) {
+      if (!war || !confirm('提前结算这场战事？未夺的据点会按当前战功判给高的一方。')) return;
+      guildWarPost('/api/guild/war/settle', { warId: war.id });
+      return;
+    }
+    if (btn.hasAttribute('data-gwar-signup')) {
+      var memberEl = $('gwarSignMember');
+      var laneEl = $('gwarSignLane');
+      var openid = memberEl ? memberEl.value : '';
+      if (!openid) { showAlert('先选一个成员', 'err'); return; }
+      guildState.warSignMember = openid;
+      guildState.warSignLane = laneEl ? laneEl.value : 'center';
+      guildWarPost('/api/guild/war/signup', { guildId: guild.id, openid: openid, lane: guildState.warSignLane });
+      return;
+    }
+    if (btn.hasAttribute('data-gwar-remove')) {
+      var removeEl = $('gwarSignMember');
+      var removeOpenid = removeEl ? removeEl.value : '';
+      if (!removeOpenid) { showAlert('先选一个成员', 'err'); return; }
+      guildWarPost('/api/guild/war/cancel', { guildId: guild.id, openid: removeOpenid });
+      return;
+    }
+    if (btn.hasAttribute('data-gwar-score')) {
+      var targetOpenid = btn.getAttribute('data-gwar-score') || '';
+      var input = prompt('补录多少战功？（正数，会记进 TA 所在的那一路）');
+      if (input === null) return;
+      var points = Math.trunc(Number(input));
+      if (!isFinite(points) || points <= 0) { showAlert('战功要填正数', 'err'); return; }
+      guildWarPost('/api/guild/war/score', { warId: war ? war.id : 0, openid: targetOpenid, points: points, note: '网页补录' });
+      return;
+    }
+    if (btn.hasAttribute('data-gwar-mission-load')) {
+      var missionEl = $('gwarMissionMember');
+      guildState.warOpenid = missionEl ? missionEl.value : '';
+      guildWarReload();
+      return;
+    }
+    if (btn.hasAttribute('data-gwar-mission')) {
+      var code = btn.getAttribute('data-gwar-mission') || '';
+      guildWarPost('/api/guild/war/mission', { guildId: guild.id, openid: guildState.warOpenid, code: code });
+      return;
+    }
+    if (btn.hasAttribute('data-gwar-season')) {
+      var seasonName = prompt('新赛季名称（留空自动叫「第 N 赛季」）：', '') || '';
+      if (!confirm('确定结束当前赛季、开启新赛季？所有公会的赛季积分从 0 重算。')) return;
+      guildWarPost('/api/guild/war/season', { name: seasonName });
+      return;
+    }
+    if (btn.hasAttribute('data-gedit')) { guildState.editing = true; renderGuildDetail(); return; }
+    if (btn.hasAttribute('data-gcancel')) { guildState.editing = false; renderGuildDetail(); return; }
+    if (btn.hasAttribute('data-gadd')) { guildState.adding = true; guildState.editing = false; renderGuildDetail(); return; }
+    if (btn.hasAttribute('data-gaddclose')) { guildState.adding = false; renderGuildDetail(); return; }
+    if (btn.hasAttribute('data-gsync')) {
+      btn.disabled = true;
+      btn.textContent = '同步中…';
+      api('/api/members/sync', { method: 'POST', body: JSON.stringify({}) })
+        .then(function (result) {
+          showAlert('官方拉到 ' + result.fetched + ' 人，新补进本地 ' + result.added + ' 人');
+          if (guildState.picker) guildState.picker.search();
+        })
+        .catch(function (error) { showAlert(error.message, 'err'); })
+        .then(function () { btn.disabled = false; btn.textContent = '同步官方群成员'; });
+      return;
+    }
+    if (btn.hasAttribute('data-gsave')) { saveGuildEdit(); return; }
+    if (btn.hasAttribute('data-gdel')) {
+      var typed = prompt('解散「' + guild.name + '」会清掉成员、公告和历史，且无法恢复。\n请输入公会名确认：');
+      if (typed === null) return;
+      if (typed.trim() !== guild.name) { showAlert('名字不对，没解散', 'err'); return; }
+      guildPost('/api/guild/delete', { id: guild.id, confirm: typed.trim() });
+      return;
+    }
+    var openid = btn.getAttribute('data-gopenid') || '';
+    if (!openid) return;
+    if (btn.hasAttribute('data-greq')) {
+      guildPost('/api/guild/request/handle', { id: guild.id, openid: openid, approve: btn.getAttribute('data-greq') === '1' });
+      return;
+    }
+    var act = btn.getAttribute('data-gact');
+    if (!act) return;
+    if (act === 'remove' && !confirm('把 TA 移出公会？TA 的贡献记录会一起清掉。')) return;
+    if (act === 'transfer' && !confirm('把会长转给 TA？你会变成普通成员。')) return;
+    var path = act === 'remove' ? '/api/guild/member/remove'
+      : act === 'transfer' ? '/api/guild/member/transfer'
+        : '/api/guild/member/role';
+    var body = { id: guild.id, openid: openid };
+    if (act === 'vice' || act === 'member') body.role = act;
+    guildPost(path, body);
   }
 
   function startLogTimer() {
@@ -2854,6 +3928,16 @@
   $('reloadMcBtn').onclick = loadMcBind;
   $('reloadGuildBtn').onclick = loadGuilds;
   $('guildFilter').oninput = renderGuildList;
+  $('guildDetail').onclick = onGuildDetailClick;
+  $('guildDetail').onchange = function (event) {
+    var laneSel = event.target.closest('[data-gwar-lane]');
+    if (!laneSel || !guildState.detail || !guildState.war || !guildState.war.war) return;
+    guildWarPost('/api/guild/war/lane', {
+      guildId: guildState.detail.guild.id,
+      openid: laneSel.getAttribute('data-gwar-lane'),
+      lane: laneSel.value
+    });
+  };
   $('guildListBody').onclick = function (event) {
     var item = event.target.closest('[data-guild-id]');
     if (item) loadGuildDetail(item.dataset.guildId);
@@ -2952,11 +4036,315 @@
     }
   });
   $('memberSearch').oninput = renderMemberTable;
-  $('memberScene').onchange = renderMemberTable;
   $('memberSort').onchange = loadMembers;
   $('memberFavOnly').onchange = renderMemberTable;
   $('memberBoundOnly').onchange = renderMemberTable;
   $('memberExportBtn').onclick = exportMembersCsv;
+  // 用官方名单对账：新人补档 + 官方没有的人标成已退群（进群/退群事件没订阅时的兜底）
+  $('memberSyncBtn').onclick = async function () {
+    var btn = $('memberSyncBtn');
+    var scope = scopeGroup($('memberScope').value);
+    btn.disabled = true;
+    btn.textContent = '同步中…';
+    try {
+      var result = await api('/api/members/sync', {
+        method: 'POST',
+        body: JSON.stringify(scope ? { groupOpenid: scope } : { allGroups: true }),
+      });
+      groupCache = [];
+      await loadMembers();
+      var scopeText = scope ? '「' + groupLabelOf(scope) + '」' : (result.groups || 1) + ' 个群';
+      var failed = (result.failed || []).length;
+      showAlert(
+        '已对齐 ' + scopeText + '（官方名单 ' + (result.fetched || 0) + ' 人）\n' +
+        '新增 ' + (result.added || 0) + ' 人，标记退群 ' + (result.left || 0) + ' 人' +
+        (failed ? '\n' + failed + ' 个群拉取失败（机器人可能不在群里）' : ''),
+        failed ? 'err' : '',
+      );
+    } catch (error) { showAlert(error.message, 'err'); }
+    btn.disabled = false;
+    btn.textContent = '同步群成员';
+  };
+  // ---------- Q 群管家（qun.qq.com）导入 ----------
+  var QUN_COOKIE_KEY = 'qqbot.qun.cookie';
+  var QUN_GROUPCODE_KEY = 'qqbot.qun.groupcode';
+  /** 前端只用来做「识别提示」，真正的归一在服务端 parseCookieInput 里 */
+  function qunCookieInfo(raw) {
+    var text = String(raw || '').replace(/\r/g, '\n').trim().replace(/^[`"']+|[`"']+$/g, '');
+    var lines = text ? text.split('\n').map(function (line) { return line.trim(); }).filter(Boolean) : [];
+    var hit = null;
+    for (var i = 0; i < lines.length; i += 1) {
+      if (/^cookie\s*:/i.test(lines[i])) { hit = lines[i].replace(/^cookie\s*:\s*/i, ''); break; }
+    }
+    var joined = (hit || lines.join('; ')).trim();
+    var map = {};
+    joined.split(';').forEach(function (part) {
+      var at = part.indexOf('=');
+      if (at <= 0) return;
+      var key = part.slice(0, at).trim().toLowerCase();
+      if (!(key in map)) map[key] = part.slice(at + 1).trim();
+    });
+    var uin = String(map.uin || map.o_uin || map.p_uin || map.uin2 || '').replace(/^o/i, '').replace(/\D/g, '');
+    var skey = map.skey || map.p_skey || map.skey2 || '';
+    return { uin: uin, skey: skey, hasCookie: !!joined };
+  }
+  function maskSkey(value) {
+    var text = String(value || '');
+    if (text.length <= 8) return text ? text.slice(0, 2) + '***' : '';
+    return text.slice(0, 4) + '…' + text.slice(-3);
+  }
+  function renderQunCookieHint() {
+    var box = $('qunCookieHint');
+    if (!box) return;
+    var raw = $('qunCookie').value;
+    var info = qunCookieInfo(raw);
+    if (!info.hasCookie) {
+      box.className = 'qun-cookie-hint';
+      box.textContent = '还没填。点上面「打开 Q群管家」登录，抄一行 Cookie 过来就行。';
+      return;
+    }
+    var parts = [];
+    if (info.uin) parts.push('QQ ' + info.uin);
+    if (info.skey) parts.push('skey ' + maskSkey(info.skey));
+    if (info.uin && info.skey) {
+      box.className = 'qun-cookie-hint ok';
+      box.innerHTML = '已识别：<span class="mono">' + esc(parts.join(' · ')) + '</span>，可以点「检查登录」或直接「拉取并导入」';
+    } else {
+      box.className = 'qun-cookie-hint bad';
+      box.innerHTML = '识别到 <span class="mono">' + esc(parts.join(' · ') || '空') + '</span>，还缺 ' +
+        (!info.uin ? '<span class="mono">uin</span> ' : '') + (!info.skey ? '<span class="mono">skey</span>' : '') +
+        '：要复制 Cookie <b>整行</b>，不是某一段';
+    }
+  }
+  function qunGroupCodeValue() {
+    var typed = $('qunGroupCode').value.trim();
+    if (typed) return typed;
+    var option = $('qunGroup').selectedOptions && $('qunGroup').selectedOptions[0];
+    return option ? (option.getAttribute('data-code') || '') : '';
+  }
+  // 群号记在本机，下次打开面板不用重敲
+  function rememberQunGroupCode() {
+    var code = $('qunGroupCode').value.trim();
+    try {
+      if (/^\d{5,12}$/.test(code)) localStorage.setItem(QUN_GROUPCODE_KEY, code);
+      else localStorage.removeItem(QUN_GROUPCODE_KEY);
+    } catch (error) { /* 隐身模式下存不了，忽略 */ }
+  }
+  function recallQunGroupCode() {
+    try { return localStorage.getItem(QUN_GROUPCODE_KEY) || ''; } catch (error) { return ''; }
+  }
+  function openQunTarget() {
+    var code = qunGroupCodeValue();
+    window.open('https://qun.qq.com/member.html' + (code ? '#gid=' + encodeURIComponent(code) : ''), '_blank', 'noopener');
+  }
+  async function readClipboardToCookie() {
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('no-api');
+      var text = await navigator.clipboard.readText();
+      if (!text || !text.trim()) throw new Error('剪贴板是空的');
+      $('qunCookie').value = text.trim();
+      renderQunCookieHint();
+    } catch (error) {
+      showAlert('读不到剪贴板：浏览器要 https / localhost 才允许，手动 Ctrl+V 贴进来也一样' +
+        (error && error.message === '剪贴板是空的' ? '（现在是空的）' : ''), 'err');
+    }
+  }
+  function qunBknValue() {
+    var raw = ($('qunBkn') && $('qunBkn').value || '').trim();
+    if (!raw) return undefined;
+    var num = Number(raw);
+    return Number.isFinite(num) && num > 0 ? Math.trunc(num) : undefined;
+  }
+  async function probeQunLogin() {
+    var groupOpenid = qunSelectedGroup();
+    var cookie = $('qunCookie').value.trim();
+    var curlText = ($('qunCurl').value || '').trim();
+    if (!groupOpenid) { showAlert('先选一个群', 'err'); return; }
+    if (!cookie && !curlText) { showAlert('先把 Cookie 贴上（或粘一段 cURL）', 'err'); return; }
+    var btn = $('qunProbeBtn');
+    btn.disabled = true;
+    var label = btn.textContent;
+    btn.textContent = '检查中…';
+    try {
+      var data = await api('/api/members/qun/probe', {
+        method: 'POST',
+        body: JSON.stringify({ groupOpenid: groupOpenid, groupCode: qunGroupCodeValue(), cookie: cookie, bkn: qunBknValue(), curl: curlText }),
+      });
+      var sample = (data.sample || []).map(function (row) {
+        return esc(row.label || row.uin) + (row.uin ? '（' + esc(row.uin) + '）' : '');
+      }).join('、');
+      $('qunProbeResult').innerHTML = '<div class="qun-probe">' +
+        (data.total
+          ? '登录可用 · 群 <b>' + esc(data.groupCode) + '</b> 共 <b>' + guildNum(data.total) + '</b> 人' +
+            (data.uin ? '，当前 QQ <b>' + esc(data.uin) + '</b>' : '') + (sample ? '<br>前几位：' + sample : '')
+          : '<span style="color:var(--red)">登录通了，但接口回 <b>0 人</b>：' + esc(data.hint || '群号或权限不对') + '</span>') +
+        (data.debug ? '<br><span class="mono" style="color:var(--muted)">' + esc(data.debug) + '</span>' : '') +
+        '</div>';
+    } catch (error) {
+      var detail = error.data && error.data.debug;
+      $('qunProbeResult').innerHTML = '<div class="qun-probe" style="color:var(--red)">' + esc(error.message) +
+        (detail ? '<br><span class="mono" style="color:var(--muted)">' + esc(detail) + '</span>' : '') + '</div>';
+    }
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+  function syncQunRemember() {
+    try {
+      if ($('qunRemember').checked) localStorage.setItem(QUN_COOKIE_KEY, $('qunCookie').value);
+      else localStorage.removeItem(QUN_COOKIE_KEY);
+    } catch (error) { /* 隐身模式下存不了，忽略 */ }
+  }
+  function qunSelectedGroup() {
+    var select = $('qunGroup');
+    var option = select && select.selectedOptions && select.selectedOptions[0];
+    return (option && option.value) || '';
+  }
+  function syncQunGroupCode() {
+    var select = $('qunGroup');
+    var option = select && select.selectedOptions && select.selectedOptions[0];
+    var code = option ? (option.getAttribute('data-code') || '') : '';
+    if (code) {
+      // 群记录里有群号就以它为准，顺手记下来
+      $('qunGroupCode').value = code;
+      rememberQunGroupCode();
+    } else if (!$('qunGroupCode').value.trim()) {
+      // 群还没存群号：回填上次手填过的
+      $('qunGroupCode').value = recallQunGroupCode();
+    }
+  }
+  async function openQunImport() {
+    var panel = $('qunImportPanel');
+    panel.hidden = false;
+    var list = await fetchGroups();
+    var keep = qunSelectedGroup() || scopeGroup($('memberScope').value) || '';
+    $('qunGroup').innerHTML = list.length
+      ? list.map(function (g) {
+        return '<option value="' + esc(g.groupOpenid) + '" data-code="' + esc(g.groupCode || '') + '">' +
+          esc(groupLabel(g)) + (g.groupCode ? '（' + esc(g.groupCode) + '）' : '') + '</option>';
+      }).join('')
+      : '<option value="">（还没有群记录，先在群里正常聊一句）</option>';
+    if (keep) $('qunGroup').value = keep;
+    syncQunGroupCode();
+    $('qunResult').innerHTML = '';
+    $('qunProbeResult').innerHTML = '';
+    try {
+      var saved = localStorage.getItem(QUN_COOKIE_KEY);
+      if (saved && !$('qunCookie').value.trim()) {
+        $('qunCookie').value = saved;
+        $('qunRemember').checked = true;
+      }
+    } catch (error) { /* ignore */ }
+    renderQunCookieHint();
+    if (panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function renderQunResult(data, dryRun) {
+    var result = data.result || {};
+    var cells = [
+      ['名单人数', result.fetched], ['新建档案', result.added], ['认领老档案', result.claimed],
+      ['补 QQ 号', result.updated], ['改回在群', result.rejoined], ['标成退群', result.left],
+    ];
+    var html = '<div class="qun-stat">' + cells.map(function (cell) {
+      return '<div>' + cell[0] + '<b>' + guildNum(cell[1]) + '</b></div>';
+    }).join('') + '</div>';
+    if (data.warning) html += '<div class="hint" style="color:var(--orange)">' + esc(data.warning) + '</div>';
+    if (!result.fetched) {
+      html += '<div class="hint" style="color:var(--red)">一条都没认出来。' +
+        (data.pulled ? '' : '检查登录能用、拉取却是 0，基本是<b>接口没给成员</b>——群号不对，或者当前登录的 QQ 不是这个群的管理员。') +
+        '可以先用方式②把名单贴进来，效果一样。</div>';
+    }
+    if (data.debug) {
+      html += '<div class="qun-probe"><b>接口原话</b>（排错用，可以整段发我）：<br><span class="mono">' +
+        esc(data.debug) + '</span></div>';
+    }
+    if (data.pulled) {
+      html += '<div class="hint">Q 群名单 ' + guildNum(data.pulled) + ' 人' +
+        (data.complete === false ? '（这次没拉全，不会自动标退群）' : '') + '</div>';
+    }
+    var samples = result.samples || [];
+    if (samples.length) {
+      html += '<div class="qun-sample">前 ' + samples.length + ' 条：' + samples.map(function (row) {
+        var tag = row.action === 'added' ? '新建' : row.action === 'claimed' ? '认领' : '更新';
+        return '<code>' + esc(row.label) + '</code>（' + tag + ' · ' + esc(row.uin) + '）';
+      }).join('、') + '</div>';
+    }
+    html += dryRun
+      ? '<div class="hint" style="color:var(--orange)">这是预览，一行都没写进去。确认没问题就取消勾选「只预览不写库」再点一次。</div>'
+      : '<div class="hint">已经写进档案，列表马上刷新。</div>';
+    $('qunResult').innerHTML = html;
+  }
+  async function runQunImport(kind) {
+    var groupOpenid = qunSelectedGroup();
+    if (!groupOpenid) { showAlert('先选一个群', 'err'); return; }
+    var dryRun = $('qunDryRun').checked;
+    var payload = {
+      groupOpenid: groupOpenid,
+      groupCode: $('qunGroupCode').value.trim(),
+      markLeft: $('qunMarkLeft').checked && !dryRun,
+      dryRun: dryRun,
+    };
+    var btn = kind === 'cookie' ? $('qunPullBtn') : $('qunTextBtn');
+    var label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '处理中…';
+    try {
+      var data;
+      if (kind === 'cookie') {
+        payload.cookie = $('qunCookie').value.trim();
+        payload.bkn = qunBknValue();
+        payload.curl = ($('qunCurl').value || '').trim();
+        if (!payload.cookie && !payload.curl) throw new Error('贴 Cookie 或粘一段 cURL，至少给一个');
+        data = await api('/api/members/qun/pull', { method: 'POST', body: JSON.stringify(payload) });
+      } else {
+        payload.text = $('qunText').value;
+        data = await api('/api/members/qun/import', { method: 'POST', body: JSON.stringify(payload) });
+      }
+      renderQunResult(data, dryRun);
+      if (!dryRun) { syncQunRemember(); groupCache = []; await loadMembers(); }
+    } catch (error) {
+      var detail = error.data && error.data.debug;
+      $('qunResult').innerHTML = '<div class="hint" style="color:var(--red)">' + esc(error.message) +
+        (detail ? '<br><span class="mono" style="color:var(--muted)">' + esc(detail) + '</span>' : '') + '</div>';
+    }
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+  $('memberQunBtn').onclick = openQunImport;
+  $('qunImportClose').onclick = function () { $('qunImportPanel').hidden = true; };
+  $('qunGroup').onchange = syncQunGroupCode;
+  $('qunGroupCode').addEventListener('input', rememberQunGroupCode);
+  $('qunCookie').addEventListener('input', renderQunCookieHint);
+  $('qunOpenBtn').onclick = openQunTarget;
+  $('qunPasteBtn').onclick = readClipboardToCookie;
+  $('qunProbeBtn').onclick = probeQunLogin;
+  $('qunRemember').onchange = syncQunRemember;
+  $('qunPullBtn').onclick = function () { runQunImport('cookie'); };
+  $('qunTextBtn').onclick = function () { runQunImport('text'); };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-qunmode]'), function (btn) {
+    btn.onclick = function () {
+      var mode = btn.getAttribute('data-qunmode');
+      Array.prototype.forEach.call(document.querySelectorAll('[data-qunmode]'), function (item) {
+        item.classList.toggle('active', item === btn);
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('[data-qunbody]'), function (body) {
+        body.hidden = body.getAttribute('data-qunbody') !== mode;
+      });
+    };
+  });
+  $('memberGroupNamesBtn').onclick = async function () {
+    var btn = $('memberGroupNamesBtn');
+    btn.disabled = true;
+    try {
+      var result = await api('/api/groups/refresh', { method: 'POST', body: '{}' });
+      groupCache = [];
+      groupNamesTried = true;
+      await loadMembers();
+      var updated = (result && result.updated) || [];
+      showAlert(updated.length
+        ? '已刷新 ' + updated.length + ' 个群名：' + updated.map(function (g) { return g.name; }).join('、')
+        : '没拿到群名，先确认机器人还在群里、且有群信息权限', updated.length ? '' : 'err');
+    } catch (error) { showAlert(error.message, 'err'); }
+    btn.disabled = false;
+  };
   $('reloadGachaBtn').onclick = loadGacha;
   $('gachaMember').onchange = function () { $('gachaUser').value = $('gachaMember').value; loadGacha(); };
   $('gachaMember').onkeydown = function (event) {
@@ -3201,6 +4589,14 @@
   $('loginToken').onkeydown = function (event) { if (event.key === 'Enter') $('loginOk').click(); };
 
   loadOverview();
+  // 支持 ?tab=guild&wtab=roster 直接打开某一页 / 公会战某个子页（截图 / 收藏 / 分享都方便）
+  var params = new URLSearchParams(location.search);
+  var initialWarTab = params.get('wtab');
+  if (initialWarTab) guildState.warTab = initialWarTab;
+  var initialTab = params.get('tab');
+  if (initialTab && TITLES[initialTab]) switchTab(initialTab);
+  // ?tab=members&qun=1 直接展开「从 Q群 导入」面板（截图 / 收藏都方便）
+  if (params.get('qun') === '1') setTimeout(function () { openQunImport(); }, 600);
   overviewTimer = setInterval(function () { if (currentTab === 'overview') loadOverview(); }, 10000);
 })();
 </script>

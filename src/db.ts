@@ -4,6 +4,14 @@ import { createPool, type Pool, type PoolConnection, type ResultSetHeader, type 
 import type { Config } from './config';
 import type { Logger, LogEntry } from './logger';
 import type { MessageContext, Scene } from './types';
+import {
+  CHALLENGE_SIGNUP_HOURS, GUILD_WAR_MISSIONS, LANE_TARGET, LANES, LIVE_HOURS, READY_TIMEOUT_HOURS,
+  SEASON_DAYS, SIGNUP_HOURS, WAR_CHAT_POINTS, WAR_DONATE_CAP, WAR_DONATE_RATE, WAR_REWARD,
+  WAR_SIGNUPS, WAR_STARTERS, laneLabel, rewardFor, seasonPointsFor,
+  type GuildWarLane, type GuildWarStatus,
+} from './guildwar';
+
+export type { GuildWarLane, GuildWarStatus } from './guildwar';
 
 /** 数据库统一使用服务器本地时间（MySQL DATETIME 不带时区）。 */
 export function toMysqlTime(input: Date | number | string = new Date()): string {
@@ -95,6 +103,8 @@ export interface MessageRow {
 
 export interface MemberRow {
   openid: string;
+  /** QQ 号：Q 群管家（qun.qq.com）导入才有，官方事件里拿不到，未知就是空串 */
+  qqUin: string;
   /** 最近一次说话用的名字（群里是群名片，私聊是 QQ 名字），只作展示兜底 */
   name: string;
   /** 群昵称（群名片）：只从群消息取 */
@@ -122,6 +132,113 @@ export interface MemberRow {
   note: string;
   tagsJson: string;
   favorite: boolean;
+  /** 待过几个群（member_groups 里的行数，含已退群） */
+  groupCount: number;
+  /** 所在群的名字，`|` 分隔，最近活跃的在前（最多 5 个） */
+  groupNames: string;
+  /** 带状态前缀的群清单：`+群名` 在群 / `-群名` 已退群，顺序与 groupIds 一致 */
+  groupList: string;
+  /** 所在群的 OpenID，`|` 分隔，与 groupNames 一一对应 */
+  groupIds: string;
+  /** 当前还在的群数量 */
+  activeGroups: number;
+  /** 已经退出的群数量 */
+  leftGroups: number;
+}
+
+/** 群目录：机器人见过的群 + 名字（名字靠官方接口刷新，拿不到就留空用尾号兜底）。 */
+export interface GroupRow {
+  groupOpenid: string;
+  name: string;
+  /** 群号（qun.qq.com 的 gid，导入成员时用；不知道就是空） */
+  groupCode: string;
+  /** 当前还在这个群的人数（in_group=1） */
+  memberCount: number;
+  /** 已退群但档案还在的人数 */
+  leftCount: number;
+  /** 累计建过档的人数（含退群） */
+  knownCount: number;
+  messageCount: number;
+  lastSeen: string;
+}
+
+/** Q 群管家（qun.qq.com）名单里的一行。 */
+export interface QunMemberRow {
+  uin: string;
+  nickname: string;
+  card: string;
+  role: number;
+  joinAt: string | null;
+  lastSpeakAt: string | null;
+  level: number;
+  points: number;
+}
+
+export interface QunImportResult {
+  groupOpenid: string;
+  groupCode: string;
+  /** 名单里有效的人数 */
+  fetched: number;
+  /** 新建档案（本地原来没这个人） */
+  added: number;
+  /** 命中已有 QQ 号档案，补上昵称 / 群名片 / 入群时间 */
+  updated: number;
+  /** 按群名片 / QQ 昵称认领回来的老档案（本地原来只存了 OpenID） */
+  claimed: number;
+  /** 本地标着已退群、这次名单里有，改回在群 */
+  rejoined: number;
+  /** 本地在群、名单里没有，被标成已退群（只有勾了「对账」才算） */
+  left: number;
+  samples: Array<{ action: 'added' | 'updated' | 'claimed'; uin: string; openid: string; label: string }>;
+  dryRun: boolean;
+}
+
+/** 某位群友在某个群的记录。 */
+export interface MemberGroupRow {
+  groupOpenid: string;
+  groupName: string;
+  messageCount: number;
+  /** 是否还在这个群（false = 已退群，历史发言仍保留） */
+  inGroup: boolean;
+  /** 退群时间，还在群里就是空串 */
+  leftAt: string;
+  /** Q 群管家导入的 QQ 号，没有就是空串 */
+  qqUin: string;
+  /** 入群时间（Q 群管家给的时间，比本地第一次见他更准），未知空串 */
+  joinAt: string;
+  /** 群内最后发言时间（Q 群管家口径），未知空串 */
+  lastSpeakAt: string;
+  /** 群身份：0 成员 / 1 管理员 / 2 群主（Q 群管家口径） */
+  qunRole: number;
+  firstSeen: string;
+  lastSeen: string;
+}
+
+/** 后台「选群友」组件用的精简成员：一个 OpenID 一行，带游戏角色与公会归属。 */
+export interface MemberPickRow {
+  openid: string;
+  /** 展示名：群昵称优先，其次最近发言名 / QQ 名字 */
+  name: string;
+  groupName: string;
+  /** 绑定过的游戏角色名（Java 优先），没绑就是空串 */
+  gameName: string;
+  messageCount: number;
+  lastSeen: string;
+  /** 所在的公会 id，0 表示没公会 */
+  guildId: number;
+  guildName: string;
+  /** 待过几个群 */
+  groupCount: number;
+  /** 所在群名字，`|` 分隔（最近活跃在前，最多 3 个） */
+  groupNames: string;
+  /** 带状态前缀的群清单：`+群名` 在群 / `-群名` 已退群 */
+  groupList: string;
+  /** 所在群 OpenID，`|` 分隔 */
+  groupIds: string;
+  /** 当前还在的群数量 */
+  activeGroups: number;
+  /** 已退出的群数量 */
+  leftGroups: number;
 }
 
 /** 群友改名留痕：一次昵称变化一行。 */
@@ -234,6 +351,8 @@ export interface MemberDetail {
   recentMessages: MessageRow[];
   /** 昵称变更历史，新的在前。 */
   nameHistory: MemberNameRow[];
+  /** 待过的群（含各自发言数），新的在前。 */
+  groups: MemberGroupRow[];
 }
 
 /** 钓鱼收入只有 20% 计入等级经验，避免钓得多的人等级虚高。 */
@@ -357,6 +476,122 @@ export interface GuildAnnouncementRow {
   /** 发布时是否 @ 了公会全体成员 */
   atAll: boolean;
   createdAt: string;
+}
+
+/**
+ * 公会战：一个赛季 4 周、每周一轮；一轮里两个公会各出 8 人，分三路抢据点。
+ * 全部数据落在机器人自己的库，和游戏无关，靠群活跃 / 捐献 / 军令累计战功。
+ * 类型定义在纯规则模块 `guildwar.ts`，这里 re-export 方便调用方只引 db。
+ */
+
+export interface GuildSeasonRow {
+  id: number;
+  /** 第几赛季，只增不减 */
+  seq: number;
+  name: string;
+  status: 'active' | 'ended';
+  startsAt: string;
+  endsAt: string;
+  createdAt: string;
+}
+
+export interface GuildWarRow {
+  id: number;
+  seasonId: number;
+  round: number;
+  status: GuildWarStatus;
+  guildA: number;
+  guildB: number | null;
+  aScore: number;
+  bScore: number;
+  aFlags: number;
+  bFlags: number;
+  aPower: number;
+  bPower: number;
+  signupUntil: string;
+  startsAt: string;
+  endsAt: string;
+  /** 0 = 平局，null = 还没结算 */
+  winnerId: number | null;
+  mvpOpenid: string;
+  mvpName: string;
+  note: string;
+  createdAt: string;
+  settledAt: string;
+  /** 连表带出来的公会名，解散后会变空 */
+  aName: string;
+  bName: string;
+}
+
+export interface GuildWarPlayerRow {
+  warId: number;
+  guildId: number;
+  openid: string;
+  displayName: string;
+  lane: GuildWarLane;
+  power: number;
+  score: number;
+  isStarter: boolean;
+  signedAt: string;
+  updatedAt: string;
+}
+
+export interface GuildWarFlagRow {
+  warId: number;
+  lane: GuildWarLane;
+  guildId: number;
+  capturedAt: string;
+}
+
+export interface GuildWarEventRow {
+  id: number;
+  warId: number;
+  guildId: number;
+  openid: string;
+  /** 连表带出的玩家名，系统事件为空 */
+  name: string;
+  kind: 'start' | 'signup' | 'lane' | 'chat' | 'donate' | 'mission' | 'flag' | 'settle' | 'mvp' | 'reward' | 'match' | 'cancel' | 'manual';
+  points: number;
+  note: string;
+  createdAt: string;
+}
+
+export interface GuildWarStatsRow {
+  guildId: number;
+  seasonId: number;
+  guildName: string;
+  played: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  points: number;
+  streak: number;
+  bestStreak: number;
+  flagsFor: number;
+  flagsAgainst: number;
+  scoreFor: number;
+  scoreAgainst: number;
+  mvpCount: number;
+  updatedAt: string;
+}
+
+/** 一路的战况：两边各自的总战功。 */
+export interface GuildWarLaneScore {
+  lane: GuildWarLane;
+  guildA: number;
+  guildB: number;
+}
+
+/** 公会战面板一次给前端的数据。 */
+export interface GuildWarMission {
+  code: 'checkin' | 'chat' | 'donate';
+  name: string;
+  desc: string;
+  progress: number;
+  target: number;
+  reward: number;
+  done: boolean;
+  claimed: boolean;
 }
 
 export interface GroupConfigRow {
@@ -695,6 +930,7 @@ export class Database {
 
         `CREATE TABLE IF NOT EXISTS ${this.t('members')} (
           \`openid\` VARCHAR(255) NOT NULL,
+          \`qq_uin\` VARCHAR(20) NOT NULL DEFAULT '',
           \`name\` VARCHAR(255) NOT NULL DEFAULT '',
           \`scene\` VARCHAR(10) NOT NULL DEFAULT '',
           \`group_name\` VARCHAR(255) NOT NULL DEFAULT '',
@@ -703,7 +939,36 @@ export class Database {
           \`message_count\` INT NOT NULL DEFAULT 0,
           \`first_seen\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
           \`last_seen\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-          PRIMARY KEY (\`openid\`)
+          PRIMARY KEY (\`openid\`),
+          KEY \`idx_member_uin\` (\`qq_uin\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        `CREATE TABLE IF NOT EXISTS ${this.t('member_groups')} (
+          \`openid\` VARCHAR(255) NOT NULL,
+          \`group_openid\` VARCHAR(255) NOT NULL,
+          \`message_count\` INT NOT NULL DEFAULT 0,
+          \`in_group\` TINYINT(1) NOT NULL DEFAULT 1,
+          \`left_at\` DATETIME(3) DEFAULT NULL,
+          \`qq_uin\` VARCHAR(20) NOT NULL DEFAULT '',
+          \`join_at\` DATETIME(3) DEFAULT NULL,
+          \`last_speak_at\` DATETIME(3) DEFAULT NULL,
+          \`qun_role\` TINYINT NOT NULL DEFAULT 0,
+          \`qun_synced_at\` DATETIME(3) DEFAULT NULL,
+          \`first_seen\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          \`last_seen\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`openid\`, \`group_openid\`),
+          KEY \`idx_member_groups_group\` (\`group_openid\`, \`last_seen\`),
+          KEY \`idx_member_groups_uin\` (\`qq_uin\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        `CREATE TABLE IF NOT EXISTS ${this.t('groups')} (
+          \`group_openid\` VARCHAR(255) NOT NULL,
+          \`name\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`group_code\` VARCHAR(20) NOT NULL DEFAULT '',
+          \`last_seen\` DATETIME(3) DEFAULT NULL,
+          \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`group_openid\`),
+          KEY \`idx_group_code\` (\`group_code\`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
         `CREATE TABLE IF NOT EXISTS ${this.t('member_names')} (
@@ -999,6 +1264,106 @@ export class Database {
           KEY \`idx_guild_announcement\` (\`guild_id\`, \`id\`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+        `CREATE TABLE IF NOT EXISTS ${this.t('guild_seasons')} (
+          \`id\` BIGINT NOT NULL AUTO_INCREMENT,
+          \`seq\` INT NOT NULL,
+          \`name\` VARCHAR(40) NOT NULL,
+          \`status\` VARCHAR(10) NOT NULL DEFAULT 'active',
+          \`starts_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          \`ends_at\` DATETIME(3) NOT NULL,
+          \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`id\`),
+          UNIQUE KEY \`uq_guild_season_seq\` (\`seq\`),
+          KEY \`idx_guild_season_status\` (\`status\`, \`id\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        `CREATE TABLE IF NOT EXISTS ${this.t('guild_wars')} (
+          \`id\` BIGINT NOT NULL AUTO_INCREMENT,
+          \`season_id\` BIGINT NOT NULL,
+          \`round\` INT NOT NULL DEFAULT 1,
+          \`status\` VARCHAR(10) NOT NULL DEFAULT 'signup',
+          \`guild_a\` BIGINT NOT NULL,
+          \`guild_b\` BIGINT DEFAULT NULL,
+          \`a_score\` INT NOT NULL DEFAULT 0,
+          \`b_score\` INT NOT NULL DEFAULT 0,
+          \`a_flags\` TINYINT NOT NULL DEFAULT 0,
+          \`b_flags\` TINYINT NOT NULL DEFAULT 0,
+          \`a_power\` INT NOT NULL DEFAULT 0,
+          \`b_power\` INT NOT NULL DEFAULT 0,
+          \`signup_until\` DATETIME(3) DEFAULT NULL,
+          \`starts_at\` DATETIME(3) DEFAULT NULL,
+          \`ends_at\` DATETIME(3) DEFAULT NULL,
+          \`winner_id\` BIGINT DEFAULT NULL,
+          \`mvp_openid\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`mvp_name\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`note\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          \`settled_at\` DATETIME(3) DEFAULT NULL,
+          PRIMARY KEY (\`id\`),
+          KEY \`idx_guild_war_season\` (\`season_id\`, \`id\`),
+          KEY \`idx_guild_war_a\` (\`guild_a\`, \`status\`),
+          KEY \`idx_guild_war_b\` (\`guild_b\`, \`status\`),
+          KEY \`idx_guild_war_status\` (\`status\`, \`signup_until\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        `CREATE TABLE IF NOT EXISTS ${this.t('guild_war_players')} (
+          \`war_id\` BIGINT NOT NULL,
+          \`guild_id\` BIGINT NOT NULL,
+          \`user_openid\` VARCHAR(255) NOT NULL,
+          \`display_name\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`lane\` VARCHAR(10) NOT NULL DEFAULT 'center',
+          \`power\` INT NOT NULL DEFAULT 0,
+          \`score\` INT NOT NULL DEFAULT 0,
+          \`is_starter\` TINYINT(1) NOT NULL DEFAULT 1,
+          \`signed_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`war_id\`, \`user_openid\`),
+          KEY \`idx_guild_war_player\` (\`war_id\`, \`guild_id\`, \`score\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        `CREATE TABLE IF NOT EXISTS ${this.t('guild_war_flags')} (
+          \`war_id\` BIGINT NOT NULL,
+          \`lane\` VARCHAR(10) NOT NULL,
+          \`guild_id\` BIGINT NOT NULL,
+          \`captured_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`war_id\`, \`lane\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        `CREATE TABLE IF NOT EXISTS ${this.t('guild_war_events')} (
+          \`id\` BIGINT NOT NULL AUTO_INCREMENT,
+          \`war_id\` BIGINT NOT NULL,
+          \`guild_id\` BIGINT NOT NULL DEFAULT 0,
+          \`user_openid\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`kind\` VARCHAR(16) NOT NULL,
+          \`points\` INT NOT NULL DEFAULT 0,
+          \`note\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`id\`),
+          KEY \`idx_guild_war_event\` (\`war_id\`, \`id\`),
+          KEY \`idx_guild_war_event_kind\` (\`war_id\`, \`kind\`, \`created_at\`),
+          KEY \`idx_guild_war_event_user\` (\`war_id\`, \`user_openid\`, \`kind\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        `CREATE TABLE IF NOT EXISTS ${this.t('guild_war_stats')} (
+          \`guild_id\` BIGINT NOT NULL,
+          \`season_id\` BIGINT NOT NULL,
+          \`played\` INT NOT NULL DEFAULT 0,
+          \`wins\` INT NOT NULL DEFAULT 0,
+          \`losses\` INT NOT NULL DEFAULT 0,
+          \`draws\` INT NOT NULL DEFAULT 0,
+          \`points\` INT NOT NULL DEFAULT 0,
+          \`streak\` INT NOT NULL DEFAULT 0,
+          \`best_streak\` INT NOT NULL DEFAULT 0,
+          \`flags_for\` INT NOT NULL DEFAULT 0,
+          \`flags_against\` INT NOT NULL DEFAULT 0,
+          \`score_for\` INT NOT NULL DEFAULT 0,
+          \`score_against\` INT NOT NULL DEFAULT 0,
+          \`mvp_count\` INT NOT NULL DEFAULT 0,
+          \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`guild_id\`, \`season_id\`),
+          KEY \`idx_guild_war_stats\` (\`season_id\`, \`points\`, \`wins\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
         `CREATE TABLE IF NOT EXISTS ${this.t('settings')} (
           \`k\` VARCHAR(64) NOT NULL,
           \`v\` TEXT NOT NULL,
@@ -1017,6 +1382,18 @@ export class Database {
       await this.migrateCheckinColumns(conn);
       await this.migrateGroupConfigColumns(conn);
       await this.migrateMemberNameColumns(conn);
+      await this.migrateMemberGroups(conn);
+      // 群友进出：`in_group` 记当前是否还在这个群，`left_at` 记退群时间（只留历史，不删档）
+      await this.ensureColumn(conn, 'member_groups', 'in_group', '`in_group` TINYINT(1) NOT NULL DEFAULT 1');
+      await this.ensureColumn(conn, 'member_groups', 'left_at', '`left_at` DATETIME(3) DEFAULT NULL');
+      // Q 群管家（qun.qq.com）导入：QQ 号 + 入群时间 + 群内最后发言 + 身份，官方事件里拿不到这些
+      await this.ensureColumn(conn, 'members', 'qq_uin', "`qq_uin` VARCHAR(20) NOT NULL DEFAULT ''");
+      await this.ensureColumn(conn, 'member_groups', 'qq_uin', "`qq_uin` VARCHAR(20) NOT NULL DEFAULT ''");
+      await this.ensureColumn(conn, 'member_groups', 'join_at', '`join_at` DATETIME(3) DEFAULT NULL');
+      await this.ensureColumn(conn, 'member_groups', 'last_speak_at', '`last_speak_at` DATETIME(3) DEFAULT NULL');
+      await this.ensureColumn(conn, 'member_groups', 'qun_role', '`qun_role` TINYINT NOT NULL DEFAULT 0');
+      await this.ensureColumn(conn, 'member_groups', 'qun_synced_at', '`qun_synced_at` DATETIME(3) DEFAULT NULL');
+      await this.ensureColumn(conn, 'groups', 'group_code', "`group_code` VARCHAR(20) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'custom_commands', 'aliases', "`aliases` VARCHAR(1000) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'guilds', 'description', "`description` VARCHAR(1000) NOT NULL DEFAULT ''");
       await this.migrateLogTimezone(conn);
@@ -1184,12 +1561,58 @@ export class Database {
   }
 
   /**
+   * 从历史消息回填「谁在哪个群」和「见过哪些群」。
+   * 用 `bot_meta.member_groups_v1` 幂等，只跑一次；之后的增量由 `upsertMember` 写。
+   */
+  private async migrateMemberGroups(conn: PoolConnection): Promise<void> {
+    try {
+      const [marks] = await conn.query<RowDataPacket[]>(
+        `SELECT \`v\` FROM ${this.t('meta')} WHERE \`k\` = 'member_groups_v1'`,
+      );
+      if (marks.length > 0) return;
+
+      await conn.query(
+        `INSERT INTO ${this.t('member_groups')}
+           (\`openid\`, \`group_openid\`, \`message_count\`, \`first_seen\`, \`last_seen\`)
+         SELECT \`user_openid\`, \`group_openid\`, COUNT(*), MIN(\`received_at\`), MAX(\`received_at\`)
+         FROM ${this.t('messages')}
+         WHERE \`scene\` = 'group' AND \`group_openid\` <> '' AND \`user_openid\` <> ''
+         GROUP BY \`user_openid\`, \`group_openid\`
+         ON DUPLICATE KEY UPDATE
+           \`message_count\` = VALUES(\`message_count\`),
+           \`first_seen\` = LEAST(\`first_seen\`, VALUES(\`first_seen\`)),
+           \`last_seen\` = GREATEST(\`last_seen\`, VALUES(\`last_seen\`))`,
+      );
+      await conn.query(
+        `INSERT INTO ${this.t('groups')} (\`group_openid\`, \`last_seen\`)
+         SELECT \`group_openid\`, MAX(\`received_at\`) FROM ${this.t('messages')}
+         WHERE \`group_openid\` <> '' GROUP BY \`group_openid\`
+         ON DUPLICATE KEY UPDATE \`last_seen\` = GREATEST(\`last_seen\`, VALUES(\`last_seen\`))`,
+      );
+      // 发送目标里人工填的标签，可以当群名先用着（官方接口刷新会覆盖）
+      await conn.query(
+        `UPDATE ${this.t('groups')} g
+         JOIN ${this.t('send_targets')} t ON t.\`scene\` = 'group' AND t.\`openid\` = g.\`group_openid\`
+         SET g.\`name\` = t.\`label\`
+         WHERE g.\`name\` = '' AND t.\`label\` <> ''`,
+      );
+      await conn.query(
+        `INSERT INTO ${this.t('meta')} (\`k\`, \`v\`) VALUES ('member_groups_v1', '1')
+         ON DUPLICATE KEY UPDATE \`v\` = '1'`,
+      );
+      this.log.info('已从历史消息回填群友-群归属');
+    } catch (error) {
+      this.log.warn('群友-群归属回填失败，跳过', { error: String(error) });
+    }
+  }
+
+  /**
    * 幂等补列：MySQL 8 没有 ADD COLUMN IF NOT EXISTS，先用 information_schema 判断。
    * 失败只 warn 不阻断启动（老库没权限改表时，机器人仍能跑起来）。
    */
   private async ensureColumn(
     conn: PoolConnection,
-    table: 'checkins' | 'group_config' | 'members' | 'custom_commands' | 'guilds',
+    table: 'checkins' | 'group_config' | 'members' | 'member_groups' | 'custom_commands' | 'guilds' | 'groups',
     column: string,
     ddl: string,
   ): Promise<void> {
@@ -1558,6 +1981,16 @@ export class Database {
          \`message_count\`=\`message_count\` + 1`,
       [openid, name, scene, inGroup ? name : '', inGroup ? '' : name, groupOpenid],
     );
+
+    // 「谁在哪个群」单独记一份：同一个人可以待过多个群，群友档案和选人组件都按这个分类
+    if (inGroup && groupOpenid) {
+      await this.q(
+        `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`)
+         VALUES (?, ?, 1)
+         ON DUPLICATE KEY UPDATE \`message_count\` = \`message_count\` + 1, \`in_group\` = 1, \`left_at\` = NULL`,
+        [openid, groupOpenid],
+      );
+    }
   }
 
   async recordCommand(command: string, ctx: MessageContext): Promise<void> {
@@ -1670,7 +2103,7 @@ export class Database {
 
   /** 成员列表的公共字段与联表，档案页详情也复用，保证列表与详情口径一致。 */
   private memberSelectSql(): string {
-    return `SELECT m.\`openid\`, m.\`name\`, m.\`scene\`, m.\`message_count\` AS \`messageCount\`,
+    return `SELECT m.\`openid\`, m.\`qq_uin\` AS \`qqUin\`, m.\`name\`, m.\`scene\`, m.\`message_count\` AS \`messageCount\`,
                    m.\`group_name\` AS \`groupName\`, m.\`c2c_name\` AS \`c2cName\`,
                    m.\`first_seen\` AS \`firstSeen\`, m.\`last_seen\` AS \`lastSeen\`,
                    COALESCE(c.\`points\`, 0) AS \`points\`, COALESCE(c.\`streak\`, 0) AS \`streak\`,
@@ -1681,7 +2114,13 @@ export class Database {
                    COALESCE(v.\`violationCount\`, 0) AS \`violationCount\`,
                    COALESCE(n.\`nameChanges\`, 0) AS \`nameChanges\`,
                    COALESCE(p.\`note\`, '') AS \`note\`, COALESCE(p.\`tags_json\`, '[]') AS \`tagsJson\`,
-                   COALESCE(p.\`favorite\`, 0) AS \`favorite\`
+                   COALESCE(p.\`favorite\`, 0) AS \`favorite\`,
+                   COALESCE(gg.\`groupCount\`, 0) AS \`groupCount\`,
+                   COALESCE(gg.\`groupNames\`, '') AS \`groupNames\`,
+                   COALESCE(gg.\`groupList\`, '') AS \`groupList\`,
+                   COALESCE(gg.\`groupIds\`, '') AS \`groupIds\`,
+                   COALESCE(gg.\`activeGroups\`, 0) AS \`activeGroups\`,
+                   COALESCE(gg.\`leftGroups\`, 0) AS \`leftGroups\`
             FROM ${this.t('members')} m
             LEFT JOIN ${this.t('checkins')} c ON c.\`key\` = CONCAT(m.\`scene\`, ':', m.\`openid\`)
             LEFT JOIN (SELECT \`qq_openid\`, COUNT(*) AS \`bindingCount\` FROM ${this.t('mc_bindings')} GROUP BY \`qq_openid\`) b
@@ -1693,17 +2132,38 @@ export class Database {
             LEFT JOIN (SELECT \`openid\`, COUNT(*) AS \`nameChanges\` FROM ${this.t('member_names')} GROUP BY \`openid\`) n
               ON n.\`openid\` = m.\`openid\`
             LEFT JOIN ${this.t('member_profiles')} p
-              ON p.\`openid\` = m.\`openid\` AND p.\`scene\` = m.\`scene\``;
+              ON p.\`openid\` = m.\`openid\` AND p.\`scene\` = m.\`scene\`
+            LEFT JOIN (SELECT mg.\`openid\`,
+                              COUNT(*) AS \`groupCount\`,
+                              SUM(mg.\`in_group\` = 1) AS \`activeGroups\`,
+                              SUM(mg.\`in_group\` = 0) AS \`leftGroups\`,
+                              GROUP_CONCAT(COALESCE(NULLIF(g.\`name\`, ''), CONCAT('群 ', RIGHT(mg.\`group_openid\`, 6)))
+                                           ORDER BY mg.\`last_seen\` DESC SEPARATOR '|') AS \`groupNames\`,
+                              GROUP_CONCAT(CONCAT(IF(mg.\`in_group\` = 1, '+', '-'),
+                                                  COALESCE(NULLIF(g.\`name\`, ''), CONCAT('群 ', RIGHT(mg.\`group_openid\`, 6))))
+                                           ORDER BY mg.\`last_seen\` DESC SEPARATOR '|') AS \`groupList\`,
+                              GROUP_CONCAT(mg.\`group_openid\` ORDER BY mg.\`last_seen\` DESC SEPARATOR '|') AS \`groupIds\`
+                       FROM ${this.t('member_groups')} mg
+                       LEFT JOIN ${this.t('groups')} g ON g.\`group_openid\` = mg.\`group_openid\`
+                       GROUP BY mg.\`openid\`) gg
+              ON gg.\`openid\` = m.\`openid\``;
   }
 
   private normalizeMemberRow(row: RowDataPacket): MemberRow {
     const result = row as unknown as MemberRow;
     result.favorite = Number(result.favorite) === 1;
+    result.qqUin = String(result.qqUin ?? '');
     result.groupName = String(result.groupName ?? '');
     result.c2cName = String(result.c2cName ?? '');
     result.nameChanges = Number(result.nameChanges ?? 0);
     result.spentPoints = Number(result.spentPoints ?? 0);
     result.fishPoints = Number(result.fishPoints ?? 0);
+    result.groupCount = Number(result.groupCount ?? 0);
+    result.groupNames = String(result.groupNames ?? '');
+    result.groupList = String(result.groupList ?? '');
+    result.groupIds = String(result.groupIds ?? '');
+    result.activeGroups = Number(result.activeGroups ?? 0);
+    result.leftGroups = Number(result.leftGroups ?? 0);
     result.tagsJson = typeof result.tagsJson === 'string' ? result.tagsJson : '[]';
     // 列表与档案用同一套经验口径，钓鱼积分只按 20% 计
     result.exp = memberExp({
@@ -1727,17 +2187,642 @@ export class Database {
     return rows as unknown as MemberNameRow[];
   }
 
-  /** sort: messages 发言数 / points 积分 / recent 最近活跃 / commands 命令数。 */
-  async getMembers(limit: number, sort = 'messages'): Promise<MemberRow[]> {
+  /**
+   * sort: messages 发言数 / points 积分 / recent 最近活跃 / commands 命令数。
+   * filter.group 传群 OpenID 只看那个群的人；filter.scene 传 group / c2c 按最近场景筛；
+   * filter.status 传 active（还在群）/ left（已退群）只挑对应状态的档案。
+   */
+  async getMembers(
+    limit: number,
+    sort = 'messages',
+    filter: { scene?: string; group?: string; status?: string } = {},
+  ): Promise<MemberRow[]> {
     const order = sort === 'points' ? '`points` DESC'
       : sort === 'recent' ? '`lastSeen` DESC'
         : sort === 'commands' ? '`commandCount` DESC'
           : '`messageCount` DESC';
+    const where: string[] = [];
+    const params: Array<string | number> = [];
+    if (filter.scene === 'c2c') {
+      // 「私聊」按有没有私聊过算，而不是「最近一次是私聊」——不然群里聊两句就消失了
+      where.push("m.`c2c_name` <> ''");
+    } else if (filter.scene === 'group') {
+      where.push(`EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg WHERE mg.\`openid\` = m.\`openid\`)`);
+    }
+    const status = filter.status === 'active' || filter.status === 'left' ? filter.status : '';
+    const group = String(filter.group ?? '').trim().slice(0, 255);
+    if (group) {
+      // 选了具体的群：状态跟着这个群走（在这个群 / 已退出这个群）
+      const inGroup = status === 'active' ? ' AND mg.`in_group` = 1' : status === 'left' ? ' AND mg.`in_group` = 0' : '';
+      where.push(`EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg
+                          WHERE mg.\`openid\` = m.\`openid\` AND mg.\`group_openid\` = ?${inGroup})`);
+      params.push(group);
+    } else if (status === 'active') {
+      where.push(`EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg
+                          WHERE mg.\`openid\` = m.\`openid\` AND mg.\`in_group\` = 1)`);
+    } else if (status === 'left') {
+      // 一个群都不在了才算「已退群」：退了一个群但还在另一个群的人不算
+      where.push(`EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg WHERE mg.\`openid\` = m.\`openid\`)
+                  AND NOT EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg2
+                                  WHERE mg2.\`openid\` = m.\`openid\` AND mg2.\`in_group\` = 1)`);
+    }
+    const clause = where.length > 0 ? ` WHERE ${where.join(' AND ')}` : '';
     const rows = await this.q<RowDataPacket[]>(
-      `${this.memberSelectSql()} ORDER BY \`favorite\` DESC, ${order} LIMIT ?`,
-      [limit],
+      `${this.memberSelectSql()}${clause} ORDER BY \`favorite\` DESC, ${order} LIMIT ?`,
+      [...params, limit],
     );
     return rows.map((row) => this.normalizeMemberRow(row));
+  }
+
+  /**
+   * 后台「选群友」组件的筛选条件：群昵称 / QQ 名字 / 游戏角色 / 群名 / OpenID 都认。
+   * filter.group 传群 OpenID 只搜那个群的人；filter.scene 传 'c2c' 只看私聊过的；
+   * filter.status 默认 active（排除已退群的人），传 'all' 就不过滤，传 'left' 只看已退群的。
+   */
+  private memberPickWhere(
+    query: string,
+    filter: { group?: string; scene?: string; status?: string } = {},
+  ): { clause: string; params: Array<string | number> } {
+    const q = String(query ?? '').trim().slice(0, 64);
+    const like = `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+    const where: string[] = [
+      `(? = '' OR m.\`group_name\` LIKE ? OR m.\`c2c_name\` LIKE ? OR m.\`name\` LIKE ?
+        OR b.\`playerName\` LIKE ? OR m.\`openid\` = ?
+        OR EXISTS (SELECT 1 FROM ${this.t('member_groups')} mgx
+                     LEFT JOIN ${this.t('groups')} gx ON gx.\`group_openid\` = mgx.\`group_openid\`
+                   WHERE mgx.\`openid\` = m.\`openid\` AND gx.\`name\` LIKE ?))`,
+    ];
+    const params: Array<string | number> = [q, like, like, like, like, q, like];
+    const group = String(filter.group ?? '').trim().slice(0, 255);
+    const status = filter.status === 'all' ? '' : filter.status === 'left' ? 'left' : 'active';
+    if (group) {
+      // 选了群：状态就按「在这个群里 / 已退出这个群」算
+      const flag = status === 'left' ? ' AND mg.`in_group` = 0' : status === 'active' ? ' AND mg.`in_group` = 1' : '';
+      where.push(`EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg
+                          WHERE mg.\`openid\` = m.\`openid\` AND mg.\`group_openid\` = ?${flag})`);
+      params.push(group);
+    } else if (status === 'active') {
+      // 退了一个群但还在别的群的人不算退群；只有私聊过（没有群记录）的人照常能选
+      where.push(`(NOT EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg0
+                               WHERE mg0.\`openid\` = m.\`openid\` AND mg0.\`in_group\` = 0)
+                   OR EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg1
+                              WHERE mg1.\`openid\` = m.\`openid\` AND mg1.\`in_group\` = 1))`);
+    } else if (status === 'left') {
+      where.push(`EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg2
+                          WHERE mg2.\`openid\` = m.\`openid\` AND mg2.\`in_group\` = 0)
+                  AND NOT EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg3
+                                  WHERE mg3.\`openid\` = m.\`openid\` AND mg3.\`in_group\` = 1)`);
+    }
+    if (filter.scene === 'c2c') {
+      where.push("m.\`c2c_name\` <> ''");
+    }
+    return { clause: where.join(' AND '), params };
+  }
+
+  /** 选人组件的数据源（群友档案精简版），分页：offset 用于「加载更多」。 */
+  async searchMemberPicks(
+    query: string,
+    limit = 20,
+    filter: { group?: string; scene?: string; status?: string } = {},
+    offset = 0,
+  ): Promise<MemberPickRow[]> {
+    const { clause, params } = this.memberPickWhere(query, filter);
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT m.\`openid\`, m.\`name\`, m.\`group_name\` AS \`groupName\`, m.\`c2c_name\` AS \`c2cName\`,
+              m.\`message_count\` AS \`messageCount\`,
+              DATE_FORMAT(m.\`last_seen\`, '%Y-%m-%d %H:%i:%s') AS \`lastSeen\`,
+              COALESCE(b.\`playerName\`, '') AS \`gameName\`,
+              COALESCE(gm.\`guild_id\`, 0) AS \`guildId\`,
+              COALESCE(gu.\`name\`, '') AS \`guildName\`,
+              COALESCE(gg.\`groupCount\`, 0) AS \`groupCount\`,
+              COALESCE(gg.\`groupNames\`, '') AS \`groupNames\`,
+              COALESCE(gg.\`groupList\`, '') AS \`groupList\`,
+              COALESCE(gg.\`groupIds\`, '') AS \`groupIds\`,
+              COALESCE(gg.\`activeGroups\`, 0) AS \`activeGroups\`,
+              COALESCE(gg.\`leftGroups\`, 0) AS \`leftGroups\`
+       FROM ${this.t('members')} m
+       LEFT JOIN (
+         SELECT \`qq_openid\`,
+                SUBSTRING_INDEX(GROUP_CONCAT(\`player_name\` ORDER BY FIELD(\`platform\`, 'java', 'bedrock')), ',', 1) AS \`playerName\`
+         FROM ${this.t('mc_bindings')} GROUP BY \`qq_openid\`
+       ) b ON b.\`qq_openid\` = m.\`openid\`
+       LEFT JOIN ${this.t('guild_members')} gm ON gm.\`user_openid\` = m.\`openid\`
+       LEFT JOIN ${this.t('guilds')} gu ON gu.\`id\` = gm.\`guild_id\`
+       LEFT JOIN (SELECT mg.\`openid\`,
+                         COUNT(*) AS \`groupCount\`,
+                         SUM(mg.\`in_group\` = 1) AS \`activeGroups\`,
+                         SUM(mg.\`in_group\` = 0) AS \`leftGroups\`,
+                         GROUP_CONCAT(COALESCE(NULLIF(g.\`name\`, ''), CONCAT('群 ', RIGHT(mg.\`group_openid\`, 6)))
+                                      ORDER BY mg.\`last_seen\` DESC SEPARATOR '|') AS \`groupNames\`,
+                         GROUP_CONCAT(CONCAT(IF(mg.\`in_group\` = 1, '+', '-'),
+                                             COALESCE(NULLIF(g.\`name\`, ''), CONCAT('群 ', RIGHT(mg.\`group_openid\`, 6))))
+                                      ORDER BY mg.\`last_seen\` DESC SEPARATOR '|') AS \`groupList\`,
+                         GROUP_CONCAT(mg.\`group_openid\` ORDER BY mg.\`last_seen\` DESC SEPARATOR '|') AS \`groupIds\`
+                  FROM ${this.t('member_groups')} mg
+                  LEFT JOIN ${this.t('groups')} g ON g.\`group_openid\` = mg.\`group_openid\`
+                  GROUP BY mg.\`openid\`) gg ON gg.\`openid\` = m.\`openid\`
+       WHERE ${clause}
+       ORDER BY (COALESCE(gg.\`activeGroups\`, 0) > 0) DESC, m.\`last_seen\` DESC
+       LIMIT ? OFFSET ?`,
+      [...params, limit, Math.max(0, Math.floor(offset))],
+    );
+    return rows.map((row) => ({
+      openid: String(row.openid ?? ''),
+      name: String(row.groupName || row.name || row.c2cName || ''),
+      groupName: String(row.groupName ?? ''),
+      gameName: String(row.gameName ?? ''),
+      messageCount: Number(row.messageCount ?? 0),
+      lastSeen: String(row.lastSeen ?? ''),
+      guildId: Number(row.guildId ?? 0),
+      guildName: String(row.guildName ?? ''),
+      groupCount: Number(row.groupCount ?? 0),
+      groupNames: String(row.groupNames ?? ''),
+      groupList: String(row.groupList ?? ''),
+      groupIds: String(row.groupIds ?? ''),
+      activeGroups: Number(row.activeGroups ?? 0),
+      leftGroups: Number(row.leftGroups ?? 0),
+    }));
+  }
+
+  /** 选人组件的总数：同样的筛选条件算个 count，给界面显示「共 112 位 / 还有 N 位」。 */
+  async countMemberPicks(
+    query: string,
+    filter: { group?: string; scene?: string; status?: string } = {},
+  ): Promise<number> {
+    const { clause, params } = this.memberPickWhere(query, filter);
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`n\` FROM ${this.t('members')} m
+       LEFT JOIN (
+         SELECT \`qq_openid\`,
+                SUBSTRING_INDEX(GROUP_CONCAT(\`player_name\` ORDER BY FIELD(\`platform\`, 'java', 'bedrock')), ',', 1) AS \`playerName\`
+         FROM ${this.t('mc_bindings')} GROUP BY \`qq_openid\`
+       ) b ON b.\`qq_openid\` = m.\`openid\`
+       WHERE ${clause}`,
+      params,
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  /**
+   * 把官方群成员名单补进成员表：**只插新人、只补空名字**，不动消息数与活跃时间。
+   * 返回新增条数。
+   */
+  async ensureMembers(list: Array<{ openid: string; name: string }>, groupOpenid = ''): Promise<number> {
+    const rows = list
+      .map((item) => ({ openid: String(item.openid ?? '').slice(0, 255), name: String(item.name ?? '').slice(0, 255) }))
+      .filter((item) => item.openid)
+      .slice(0, 3000);
+    if (rows.length === 0) return 0;
+    const group = String(groupOpenid ?? '').trim().slice(0, 255);
+
+    let added = 0;
+    for (let i = 0; i < rows.length; i += 100) {
+      const chunk = rows.slice(i, i + 100);
+      const placeholders = chunk.map(() => '(?, ?, ?, ?)').join(', ');
+      const params: string[] = [];
+      for (const item of chunk) params.push(item.openid, item.name, item.name, 'group');
+      const result = await this.q<ResultSetHeader>(
+        `INSERT IGNORE INTO ${this.t('members')}
+           (\`openid\`, \`name\`, \`group_name\`, \`scene\`)
+         VALUES ${placeholders}`,
+        params,
+      );
+      added += Number(result.affectedRows ?? 0);
+    }
+
+    // 老成员可能是私聊先入库、群名片空着，这里补一次空名字。
+    for (let i = 0; i < rows.length; i += 100) {
+      const chunk = rows.slice(i, i + 100).filter((item) => item.name);
+      if (chunk.length === 0) continue;
+      const ids = chunk.map(() => '?').join(', ');
+      const cases = chunk.map(() => 'WHEN ? THEN ?').join(' ');
+      const caseParams = chunk.flatMap((item) => [item.openid, item.name]);
+      const idParams = chunk.map((item) => item.openid);
+      await this.q(
+        `UPDATE ${this.t('members')}
+         SET \`group_name\` = CASE \`openid\` ${cases} ELSE \`group_name\` END
+         WHERE \`openid\` IN (${ids}) AND \`group_name\` = ''`,
+        [...caseParams, ...idParams],
+      );
+      await this.q(
+        `UPDATE ${this.t('members')}
+         SET \`name\` = CASE \`openid\` ${cases} ELSE \`name\` END
+         WHERE \`openid\` IN (${ids}) AND \`name\` = ''`,
+        [...caseParams, ...idParams],
+      );
+    }
+
+    // 官方名单里的人未必发过言，但确实在这个群：补一条「群归属」，筛选这个群时能看到他们。
+    if (group) {
+      for (let i = 0; i < rows.length; i += 100) {
+        const chunk = rows.slice(i, i + 100);
+        const placeholders = chunk.map(() => '(?, ?, 0)').join(', ');
+        const params: string[] = [];
+        for (const item of chunk) params.push(item.openid, group);
+        await this.q(
+          `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`)
+           VALUES ${placeholders}
+           ON DUPLICATE KEY UPDATE \`openid\` = \`openid\`, \`in_group\` = 1, \`left_at\` = NULL`,
+          params,
+        );
+      }
+      await this.q(
+        `INSERT INTO ${this.t('groups')} (\`group_openid\`, \`last_seen\`) VALUES (?, NOW(3))
+         ON DUPLICATE KEY UPDATE \`last_seen\` = NOW(3)`,
+        [group],
+      );
+    }
+    return added;
+  }
+
+  /** 最近一个有过消息的群 OpenID，给「同步群成员」兜底用。 */
+  async getLatestGroupOpenid(): Promise<string> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`group_openid\` AS \`groupOpenid\` FROM ${this.t('messages')}
+       WHERE \`group_openid\` <> '' ORDER BY \`id\` DESC LIMIT 1`,
+    );
+    return String(rows[0]?.groupOpenid ?? '');
+  }
+
+  /**
+   * 机器人见过的群（含只有发送目标、还没有群友记录的群），
+   * 带本地建档人数、累计发言与最近活跃，给筛选下拉用。
+   */
+  async getGroups(): Promise<GroupRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT t.\`group_openid\` AS \`groupOpenid\`,
+              COALESCE(NULLIF(g.\`name\`, ''), '') AS \`name\`,
+              COALESCE(g.\`group_code\`, '') AS \`groupCode\`,
+              (SELECT COUNT(*) FROM ${this.t('member_groups')} mg
+                WHERE mg.\`group_openid\` = t.\`group_openid\` AND mg.\`in_group\` = 1) AS \`memberCount\`,
+              (SELECT COUNT(*) FROM ${this.t('member_groups')} mg
+                WHERE mg.\`group_openid\` = t.\`group_openid\` AND mg.\`in_group\` = 0) AS \`leftCount\`,
+              (SELECT COUNT(*) FROM ${this.t('member_groups')} mg
+                WHERE mg.\`group_openid\` = t.\`group_openid\`) AS \`knownCount\`,
+              COALESCE((SELECT SUM(mg.\`message_count\`) FROM ${this.t('member_groups')} mg WHERE mg.\`group_openid\` = t.\`group_openid\`), 0) AS \`messageCount\`,
+              DATE_FORMAT(COALESCE(
+                (SELECT MAX(mg.\`last_seen\`) FROM ${this.t('member_groups')} mg WHERE mg.\`group_openid\` = t.\`group_openid\`),
+                g.\`last_seen\`
+              ), '%Y-%m-%d %H:%i:%s') AS \`lastSeen\`
+       FROM (
+         SELECT \`group_openid\` FROM ${this.t('member_groups')}
+         UNION
+         SELECT \`group_openid\` FROM ${this.t('groups')}
+         UNION
+         SELECT \`openid\` FROM ${this.t('send_targets')} WHERE \`scene\` = 'group'
+       ) t
+       LEFT JOIN ${this.t('groups')} g ON g.\`group_openid\` = t.\`group_openid\`
+       ORDER BY \`messageCount\` DESC, \`lastSeen\` DESC`,
+    );
+    return rows.map((row) => ({
+      groupOpenid: String(row.groupOpenid ?? ''),
+      name: String(row.name ?? ''),
+      groupCode: String(row.groupCode ?? ''),
+      memberCount: Number(row.memberCount ?? 0),
+      leftCount: Number(row.leftCount ?? 0),
+      knownCount: Number(row.knownCount ?? 0),
+      messageCount: Number(row.messageCount ?? 0),
+      lastSeen: String(row.lastSeen ?? ''),
+    }));
+  }
+
+  /** 记下群名（官方接口刷新 / 同步成员时写），空名字不覆盖已有的。 */
+  async saveGroupName(groupOpenid: string, name: string): Promise<void> {
+    const id = String(groupOpenid ?? '').trim().slice(0, 255);
+    if (!id) return;
+    const value = String(name ?? '').trim().slice(0, 255);
+    await this.q(
+      `INSERT INTO ${this.t('groups')} (\`group_openid\`, \`name\`, \`last_seen\`)
+       VALUES (?, ?, NOW(3))
+       ON DUPLICATE KEY UPDATE
+         \`name\` = IF(? = '', \`name\`, ?),
+         \`last_seen\` = NOW(3)`,
+      [id, value, value, value],
+    );
+  }
+
+  /** 某位群友待过的群（新近活跃在前），档案页展示用；含已退群的群与退群时间。 */
+  async getMemberGroups(openid: string): Promise<MemberGroupRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT mg.\`group_openid\` AS \`groupOpenid\`,
+              COALESCE(NULLIF(g.\`name\`, ''), CONCAT('群 ', RIGHT(mg.\`group_openid\`, 6))) AS \`groupName\`,
+              mg.\`message_count\` AS \`messageCount\`,
+              mg.\`in_group\` AS \`inGroup\`,
+              CASE WHEN mg.\`left_at\` IS NULL THEN ''
+                   ELSE DATE_FORMAT(mg.\`left_at\`, '%Y-%m-%d %H:%i:%s') END AS \`leftAt\`,
+              COALESCE(mg.\`qq_uin\`, '') AS \`qqUin\`,
+              CASE WHEN mg.\`join_at\` IS NULL THEN ''
+                   ELSE DATE_FORMAT(mg.\`join_at\`, '%Y-%m-%d %H:%i:%s') END AS \`joinAt\`,
+              CASE WHEN mg.\`last_speak_at\` IS NULL THEN ''
+                   ELSE DATE_FORMAT(mg.\`last_speak_at\`, '%Y-%m-%d %H:%i:%s') END AS \`lastSpeakAt\`,
+              COALESCE(mg.\`qun_role\`, 0) AS \`qunRole\`,
+              DATE_FORMAT(mg.\`first_seen\`, '%Y-%m-%d %H:%i:%s') AS \`firstSeen\`,
+              DATE_FORMAT(mg.\`last_seen\`, '%Y-%m-%d %H:%i:%s') AS \`lastSeen\`
+       FROM ${this.t('member_groups')} mg
+       LEFT JOIN ${this.t('groups')} g ON g.\`group_openid\` = mg.\`group_openid\`
+       WHERE mg.\`openid\` = ?
+       ORDER BY mg.\`in_group\` DESC, mg.\`last_seen\` DESC`,
+      [openid],
+    );
+    return rows.map((row) => ({
+      groupOpenid: String(row.groupOpenid ?? ''),
+      groupName: String(row.groupName ?? ''),
+      messageCount: Number(row.messageCount ?? 0),
+      inGroup: Number(row.inGroup ?? 1) === 1,
+      leftAt: String(row.leftAt ?? ''),
+      qqUin: String(row.qqUin ?? ''),
+      joinAt: String(row.joinAt ?? ''),
+      lastSpeakAt: String(row.lastSpeakAt ?? ''),
+      qunRole: Number(row.qunRole ?? 0),
+      firstSeen: String(row.firstSeen ?? ''),
+      lastSeen: String(row.lastSeen ?? ''),
+    }));
+  }
+
+  /** 全库群友状态统计：总数 / 还在至少一个群 / 已退群 / 只有私聊记录（与当前筛选无关）。 */
+  async getMemberStatusStats(): Promise<{ total: number; active: number; left: number; c2cOnly: number }> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`total\`,
+              SUM(EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg
+                          WHERE mg.\`openid\` = m.\`openid\` AND mg.\`in_group\` = 1)) AS \`active\`,
+              SUM(NOT EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg
+                              WHERE mg.\`openid\` = m.\`openid\` AND mg.\`in_group\` = 1)
+                  AND EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg2
+                              WHERE mg2.\`openid\` = m.\`openid\`)) AS \`left\`,
+              SUM(NOT EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg3
+                              WHERE mg3.\`openid\` = m.\`openid\`)) AS \`c2cOnly\`
+       FROM ${this.t('members')} m`,
+    );
+    return {
+      total: Number(rows[0]?.total ?? 0),
+      active: Number(rows[0]?.active ?? 0),
+      left: Number(rows[0]?.left ?? 0),
+      c2cOnly: Number(rows[0]?.c2cOnly ?? 0),
+    };
+  }
+
+  /**
+   * 有人进群（官方成员变动事件 / 同步官方名单）：建档 + 标记在这个群。
+   * 只动归属和名字，不动发言数——刚进群还没说话。
+   */
+  async markMemberJoined(openid: string, groupOpenid: string, name = ''): Promise<void> {
+    const id = String(openid ?? '').trim().slice(0, 255);
+    const group = String(groupOpenid ?? '').trim().slice(0, 255);
+    const nickname = String(name ?? '').trim().slice(0, 255);
+    if (!id || !group) return;
+    await this.q(
+      `INSERT INTO ${this.t('members')} (\`openid\`, \`name\`, \`scene\`, \`group_name\`, \`last_group_openid\`, \`message_count\`)
+       VALUES (?, ?, 'group', ?, ?, 0)
+       ON DUPLICATE KEY UPDATE
+         \`name\` = IF(VALUES(\`name\`) = '', \`name\`, VALUES(\`name\`)),
+         \`group_name\` = IF(VALUES(\`group_name\`) = '', \`group_name\`, VALUES(\`group_name\`)),
+         \`last_group_openid\` = VALUES(\`last_group_openid\`)`,
+      [id, nickname, nickname, group],
+    );
+    await this.q(
+      `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`left_at\`)
+       VALUES (?, ?, 0, 1, NULL)
+       ON DUPLICATE KEY UPDATE \`in_group\` = 1, \`left_at\` = NULL`,
+      [id, group],
+    );
+    await this.q(
+      `INSERT INTO ${this.t('groups')} (\`group_openid\`, \`last_seen\`) VALUES (?, NOW(3))
+       ON DUPLICATE KEY UPDATE \`last_seen\` = NOW(3)`,
+      [group],
+    );
+  }
+
+  /**
+   * 有人退群：只标记、不删档——历史发言、积分、公会都还留着，档案里显示「已退群」。
+   * 返回 true 表示这条归属以前是「在群」，这次真的变了（用来判重要不要记日志）。
+   */
+  async markMemberLeft(openid: string, groupOpenid: string): Promise<boolean> {
+    const id = String(openid ?? '').trim().slice(0, 255);
+    const group = String(groupOpenid ?? '').trim().slice(0, 255);
+    if (!id || !group) return false;
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('member_groups')}
+       SET \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3))
+       WHERE \`openid\` = ? AND \`group_openid\` = ? AND \`in_group\` = 1`,
+      [id, group],
+    );
+    if (Number(result.affectedRows ?? 0) === 0) {
+      // 没发过言就退了：补一条「退群」记录，档案里能看出他来过
+      await this.q(
+        `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`left_at\`)
+         VALUES (?, ?, 0, 0, NOW(3))
+         ON DUPLICATE KEY UPDATE \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3))`,
+        [id, group],
+      );
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * 拿官方名单和本地比对：官方不在的人标记成「已退群」。
+   * 名单为空直接返回 0——接口抽风时不能把整群人都标成退群。
+   */
+  async markMissingMembers(groupOpenid: string, officialOpenids: string[]): Promise<number> {
+    const group = String(groupOpenid ?? '').trim().slice(0, 255);
+    const ids = [...new Set(officialOpenids.map((id) => String(id ?? '').trim()).filter(Boolean))].slice(0, 5000);
+    if (!group || ids.length === 0) return 0;
+    const placeholders = ids.map(() => '?').join(',');
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('member_groups')}
+       SET \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3))
+       WHERE \`group_openid\` = ? AND \`in_group\` = 1
+         AND \`openid\` NOT IN (${placeholders})`,
+      [group, ...ids],
+    );
+    return Number(result.affectedRows ?? 0);
+  }
+
+  /**
+   * 把 Q 群管家（qun.qq.com）拉到的成员名单并进档案。
+   *
+   * 机器人手上只有 OpenID，Q 群那边只有 QQ 号，两边靠这三步对上：
+   *   1. 本地已经记过这个 QQ 号 → 直接是它；
+   *   2. 本地这个群里有人群名片（或 QQ 昵称）和名单里一模一样、且还没绑 QQ 号 → 认领；
+   *   3. 都对不上 → 建一条 `qun:<QQ号>` 的新档案（发言数 0，等他自己说话再合并）。
+   * 只补缺的字段（昵称 / 群名片 / 入群时间 / 最后发言 / 身份），不会覆盖已有发言数、积分、备注。
+   *
+   * `dryRun` 只算差异不写库；`markLeft` 才会把「名单里没有但仍标在群」的人标成已退群
+   * （调用方要确认这次是真拉到了完整名单，不然会把整群人误标成退群）。
+   */
+  async importQunMembers(input: {
+    groupOpenid: string;
+    groupCode?: string;
+    rows: QunMemberRow[];
+    dryRun?: boolean;
+    markLeft?: boolean;
+  }): Promise<QunImportResult> {
+    const group = String(input.groupOpenid ?? '').trim().slice(0, 255);
+    if (!group) throw new Error('缺少 groupOpenid');
+    const groupCode = String(input.groupCode ?? '').trim().slice(0, 20);
+    const dryRun = !!input.dryRun;
+    const result: QunImportResult = {
+      groupOpenid: group, groupCode, fetched: 0, added: 0, updated: 0, claimed: 0, rejoined: 0, left: 0,
+      samples: [], dryRun,
+    };
+
+    // 同一个 QQ 号在名单里出现两次时只认第一条
+    const byUin = new Map<string, QunMemberRow>();
+    for (const row of input.rows ?? []) {
+      const uin = String(row?.uin ?? '').trim();
+      if (!/^\d{4,12}$/.test(uin) || byUin.has(uin)) continue;
+      byUin.set(uin, row);
+    }
+    const list = [...byUin.values()];
+    result.fetched = list.length;
+    if (!list.length) return result;
+    if (!dryRun && groupCode) await this.setGroupCode(group, groupCode);
+
+    // 1) 已有的 QQ 号档案
+    const existing = new Map<string, string>();
+    const uins = list.map((row) => row.uin);
+    for (let i = 0; i < uins.length; i += 200) {
+      const chunk = uins.slice(i, i + 200);
+      const rows = await this.q<RowDataPacket[]>(
+        `SELECT \`openid\`, \`qq_uin\` AS \`uin\` FROM ${this.t('members')}
+         WHERE \`qq_uin\` IN (${chunk.map(() => '?').join(',')})`,
+        chunk,
+      );
+      for (const row of rows) existing.set(String(row.uin), String(row.openid));
+    }
+
+    // 2) 本群里还没绑 QQ 号的老档案，作为「认领」候选
+    const candidates = await this.q<RowDataPacket[]>(
+      `SELECT mg.\`openid\`, mg.\`qq_uin\` AS \`uin\`, mg.\`in_group\` AS \`inGroup\`,
+              COALESCE(m.\`group_name\`, '') AS \`card\`, COALESCE(m.\`name\`, '') AS \`name\`
+       FROM ${this.t('member_groups')} mg
+       LEFT JOIN ${this.t('members')} m ON m.\`openid\` = mg.\`openid\`
+       WHERE mg.\`group_openid\` = ?`,
+      [group],
+    );
+    const byCard = new Map<string, string[]>();
+    const byName = new Map<string, string[]>();
+    const inGroupOf = new Map<string, boolean>();
+    const push = (map: Map<string, string[]>, key: string, openid: string): void => {
+      if (!key) return;
+      const list2 = map.get(key) ?? [];
+      if (!list2.includes(openid)) list2.push(openid);
+      map.set(key, list2);
+    };
+    for (const row of candidates) {
+      const openid = String(row.openid);
+      inGroupOf.set(openid, Number(row.inGroup ?? 1) === 1);
+      if (String(row.uin ?? '').trim()) continue;
+      push(byCard, String(row.card ?? '').trim(), openid);
+      push(byName, String(row.name ?? '').trim(), openid);
+    }
+    // 认领是「一对一」的：一个人被认走就不再参与下一行的匹配
+    const claim = (map: Map<string, string[]>, key: string): string => {
+      const list2 = map.get(key);
+      if (!list2 || list2.length !== 1) return '';
+      const openid = list2[0]!;
+      const other = map.get(key)!;
+      other.length = 0;
+      for (const [, ids] of byCard) { const at = ids.indexOf(openid); if (at >= 0) ids.splice(at, 1); }
+      for (const [, ids] of byName) { const at = ids.indexOf(openid); if (at >= 0) ids.splice(at, 1); }
+      return openid;
+    };
+
+    const touched = new Set<string>();
+    for (const row of list) {
+      let openid = existing.get(row.uin) ?? '';
+      let action: 'added' | 'updated' | 'claimed' = 'updated';
+      if (!openid) {
+        openid = claim(byCard, row.card.trim()) || claim(byName, row.nickname.trim());
+        if (openid) action = 'claimed';
+      }
+      if (!openid) {
+        openid = `qun:${row.uin}`;
+        action = 'added';
+      }
+      const isNew = action === 'added';
+      if (isNew) result.added += 1;
+      else if (action === 'claimed') result.claimed += 1;
+      else result.updated += 1;
+      if (inGroupOf.get(openid) === false) result.rejoined += 1;
+      touched.add(openid);
+      if (result.samples.length < 20) {
+        result.samples.push({
+          action, uin: row.uin, openid,
+          label: row.card || row.nickname || row.uin,
+        });
+      }
+      if (dryRun) continue;
+
+      if (isNew) {
+        await this.q(
+          `INSERT INTO ${this.t('members')}
+             (\`openid\`, \`qq_uin\`, \`name\`, \`scene\`, \`group_name\`, \`c2c_name\`, \`last_group_openid\`, \`message_count\`)
+           VALUES (?, ?, ?, 'group', ?, '', ?, 0)
+           ON DUPLICATE KEY UPDATE
+             \`qq_uin\` = VALUES(\`qq_uin\`),
+             \`name\` = IF(\`name\` = '', VALUES(\`name\`), \`name\`),
+             \`group_name\` = IF(\`group_name\` = '', VALUES(\`group_name\`), \`group_name\`),
+             \`last_group_openid\` = VALUES(\`last_group_openid\`)`,
+          [openid, row.uin, row.nickname || row.card, row.card, group],
+        );
+      } else {
+        await this.q(
+          `UPDATE ${this.t('members')} SET
+             \`qq_uin\` = ?,
+             \`name\` = IF(\`name\` = '', ?, \`name\`),
+             \`group_name\` = IF(\`group_name\` = '', ?, \`group_name\`)
+           WHERE \`openid\` = ?`,
+          [row.uin, row.nickname || row.card, row.card, openid],
+        );
+      }
+
+      await this.q(
+        `INSERT INTO ${this.t('member_groups')}
+           (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`qq_uin\`, \`join_at\`, \`last_speak_at\`, \`qun_role\`, \`qun_synced_at\`)
+         VALUES (?, ?, 0, 1, ?, ?, ?, ?, NOW(3))
+         ON DUPLICATE KEY UPDATE
+           \`qq_uin\` = VALUES(\`qq_uin\`),
+           \`join_at\` = COALESCE(VALUES(\`join_at\`), \`join_at\`),
+           \`last_speak_at\` = COALESCE(VALUES(\`last_speak_at\`), \`last_speak_at\`),
+           \`qun_role\` = VALUES(\`qun_role\`),
+           \`qun_synced_at\` = NOW(3),
+           \`in_group\` = 1,
+           \`left_at\` = NULL`,
+        [openid, group, row.uin, row.joinAt, row.lastSpeakAt, Number(row.role ?? 0)],
+      );
+    }
+
+    // 3) 对账：名单里没有、但本地还标着在群的人 → 已退群
+    if (!dryRun && input.markLeft) {
+      const ids = [...touched];
+      for (let i = 0; i < ids.length; i += 500) {
+        const chunk = ids.slice(i, i + 500);
+        const updated = await this.q<ResultSetHeader>(
+          `UPDATE ${this.t('member_groups')}
+           SET \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3))
+           WHERE \`group_openid\` = ? AND \`in_group\` = 1
+             AND \`openid\` NOT IN (${chunk.map(() => '?').join(',')})`,
+          [group, ...chunk],
+        );
+        result.left += Number(updated.affectedRows ?? 0);
+      }
+    }
+
+    return result;
+  }
+
+  /** 记住群号（qun.qq.com 的 gid），下次导入不用手填。 */
+  async setGroupCode(groupOpenid: string, groupCode: string): Promise<void> {
+    const id = String(groupOpenid ?? '').trim().slice(0, 255);
+    const code = String(groupCode ?? '').trim().slice(0, 20);
+    if (!id || !/^\d{5,12}$/.test(code)) return;
+    await this.q(
+      `INSERT INTO ${this.t('groups')} (\`group_openid\`, \`name\`, \`group_code\`, \`last_seen\`)
+       VALUES (?, '', ?, NOW(3))
+       ON DUPLICATE KEY UPDATE \`group_code\` = VALUES(\`group_code\`), \`last_seen\` = NOW(3)`,
+      [id, code],
+    );
   }
 
   async getMember(openid: string, scene = ''): Promise<MemberRow | null> {
@@ -1911,6 +2996,7 @@ export class Database {
       gameStats,
       recentMessages: await this.getMemberMessages(openid, 10),
       nameHistory: await this.getMemberNames(openid, 30),
+      groups: await this.getMemberGroups(openid),
     };
   }
 
@@ -3154,6 +4240,23 @@ export class Database {
     await this.q(`UPDATE ${this.t('guilds')} SET ${sets.join(', ')} WHERE \`id\` = ?`, params);
   }
 
+  /** 改名。唯一性调用方先查一遍，这里再兜住并发撞唯一键。 */
+  async renameGuild(guildId: number, name: string): Promise<{ ok: boolean; message: string }> {
+    const trimmed = name.trim();
+    if (trimmed.length < 2 || trimmed.length > 16) {
+      return { ok: false, message: '公会名要 2~16 个字' };
+    }
+    try {
+      await this.q(`UPDATE ${this.t('guilds')} SET \`name\` = ? WHERE \`id\` = ?`, [trimmed, guildId]);
+    } catch (error) {
+      if ((error as { code?: string }).code === 'ER_DUP_ENTRY') {
+        return { ok: false, message: `「${trimmed}」这个名字已经被占了，换一个` };
+      }
+      throw error;
+    }
+    return { ok: true, message: '名字改好了' };
+  }
+
   /** 转让会长：原会长降为普通成员，新会长升为 leader。 */
   async transferGuild(guildId: number, toOpenid: string): Promise<void> {
     await this.q(`UPDATE ${this.t('guilds')} SET \`owner_openid\` = ? WHERE \`id\` = ?`, [toOpenid, guildId]);
@@ -3188,6 +4291,19 @@ export class Database {
   }
 
   async deleteGuild(guildId: number): Promise<void> {
+    // 公会战的数据一起清掉，避免历史里留下查不到名字的空壳战事
+    const wars = await this.q<RowDataPacket[]>(
+      `SELECT \`id\` FROM ${this.t('guild_wars')} WHERE \`guild_a\` = ? OR \`guild_b\` = ?`,
+      [guildId, guildId],
+    );
+    for (const row of wars) {
+      const warId = Number(row.id);
+      await this.q(`DELETE FROM ${this.t('guild_war_players')} WHERE \`war_id\` = ?`, [warId]);
+      await this.q(`DELETE FROM ${this.t('guild_war_flags')} WHERE \`war_id\` = ?`, [warId]);
+      await this.q(`DELETE FROM ${this.t('guild_war_events')} WHERE \`war_id\` = ?`, [warId]);
+      await this.q(`DELETE FROM ${this.t('guild_wars')} WHERE \`id\` = ?`, [warId]);
+    }
+    await this.q(`DELETE FROM ${this.t('guild_war_stats')} WHERE \`guild_id\` = ?`, [guildId]);
     await this.q(`DELETE FROM ${this.t('guild_members')} WHERE \`guild_id\` = ?`, [guildId]);
     await this.q(`DELETE FROM ${this.t('guild_requests')} WHERE \`guild_id\` = ?`, [guildId]);
     await this.q(`DELETE FROM ${this.t('guild_announcements')} WHERE \`guild_id\` = ?`, [guildId]);
@@ -3239,6 +4355,1105 @@ export class Database {
       [guildId],
     );
     return Number(rows[0]?.n ?? 0);
+  }
+
+  // ---- 公会战 ----
+
+  private warColumns(): string {
+    return [
+      'w.`id`, w.`season_id` AS `seasonId`, w.`round`, w.`status`,',
+      'w.`guild_a` AS `guildA`, w.`guild_b` AS `guildB`,',
+      'w.`a_score` AS `aScore`, w.`b_score` AS `bScore`, w.`a_flags` AS `aFlags`, w.`b_flags` AS `bFlags`,',
+      'w.`a_power` AS `aPower`, w.`b_power` AS `bPower`,',
+      "DATE_FORMAT(w.`signup_until`, '%Y-%m-%d %H:%i:%s') AS `signupUntil`,",
+      "DATE_FORMAT(w.`starts_at`, '%Y-%m-%d %H:%i:%s') AS `startsAt`,",
+      "DATE_FORMAT(w.`ends_at`, '%Y-%m-%d %H:%i:%s') AS `endsAt`,",
+      'w.`winner_id` AS `winnerId`, w.`mvp_openid` AS `mvpOpenid`, w.`mvp_name` AS `mvpName`, w.`note`,',
+      "DATE_FORMAT(w.`created_at`, '%Y-%m-%d %H:%i:%s') AS `createdAt`,",
+      "DATE_FORMAT(w.`settled_at`, '%Y-%m-%d %H:%i:%s') AS `settledAt`,",
+      "COALESCE(a.`name`, '') AS `aName`, COALESCE(b.`name`, '') AS `bName`",
+    ].join(' ');
+  }
+
+  private warFrom(): string {
+    return `${this.t('guild_wars')} w
+      LEFT JOIN ${this.t('guilds')} a ON a.\`id\` = w.\`guild_a\`
+      LEFT JOIN ${this.t('guilds')} b ON b.\`id\` = w.\`guild_b\``;
+  }
+
+  private normalizeGuildWar(row: RowDataPacket): GuildWarRow {
+    const status = String(row.status);
+    const allowed: GuildWarStatus[] = ['signup', 'ready', 'live', 'settled', 'canceled', 'merged'];
+    return {
+      id: Number(row.id),
+      seasonId: Number(row.seasonId),
+      round: Number(row.round ?? 1),
+      status: allowed.includes(status as GuildWarStatus) ? status as GuildWarStatus : 'canceled',
+      guildA: Number(row.guildA),
+      guildB: row.guildB === null || row.guildB === undefined ? null : Number(row.guildB),
+      aScore: Number(row.aScore ?? 0),
+      bScore: Number(row.bScore ?? 0),
+      aFlags: Number(row.aFlags ?? 0),
+      bFlags: Number(row.bFlags ?? 0),
+      aPower: Number(row.aPower ?? 0),
+      bPower: Number(row.bPower ?? 0),
+      signupUntil: String(row.signupUntil ?? ''),
+      startsAt: String(row.startsAt ?? ''),
+      endsAt: String(row.endsAt ?? ''),
+      winnerId: row.winnerId === null || row.winnerId === undefined ? null : Number(row.winnerId),
+      mvpOpenid: String(row.mvpOpenid ?? ''),
+      mvpName: String(row.mvpName ?? ''),
+      note: String(row.note ?? ''),
+      createdAt: String(row.createdAt ?? ''),
+      settledAt: String(row.settledAt ?? ''),
+      aName: String(row.aName ?? ''),
+      bName: String(row.bName ?? ''),
+    };
+  }
+
+  private normalizeSeason(row: RowDataPacket): GuildSeasonRow {
+    return {
+      id: Number(row.id),
+      seq: Number(row.seq ?? 1),
+      name: String(row.name ?? ''),
+      status: String(row.status) === 'ended' ? 'ended' : 'active',
+      startsAt: String(row.startsAt ?? ''),
+      endsAt: String(row.endsAt ?? ''),
+      createdAt: String(row.createdAt ?? ''),
+    };
+  }
+
+  async getActiveGuildSeason(): Promise<GuildSeasonRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`id\`, \`seq\`, \`name\`, \`status\`,
+              DATE_FORMAT(\`starts_at\`, '%Y-%m-%d %H:%i:%s') AS \`startsAt\`,
+              DATE_FORMAT(\`ends_at\`, '%Y-%m-%d %H:%i:%s') AS \`endsAt\`,
+              DATE_FORMAT(\`created_at\`, '%Y-%m-%d %H:%i:%s') AS \`createdAt\`
+       FROM ${this.t('guild_seasons')} WHERE \`status\` = 'active' ORDER BY \`id\` DESC LIMIT 1`,
+    );
+    return rows[0] ? this.normalizeSeason(rows[0]) : null;
+  }
+
+  /** 赛季到期自动换新；没有任何赛季时补一个。 */
+  async ensureGuildSeason(): Promise<GuildSeasonRow> {
+    const active = await this.getActiveGuildSeason();
+    if (active && new Date(active.endsAt.replace(' ', 'T')).getTime() > Date.now()) return active;
+    return this.startGuildSeason();
+  }
+
+  /** 结束当前赛季、开下一赛季（管理后台可手动提前换季）。 */
+  async startGuildSeason(name = ''): Promise<GuildSeasonRow> {
+    const active = await this.getActiveGuildSeason();
+    if (active) {
+      await this.q(`UPDATE ${this.t('guild_seasons')} SET \`status\` = 'ended' WHERE \`id\` = ?`, [active.id]);
+    }
+    const seqRows = await this.q<RowDataPacket[]>(
+      `SELECT COALESCE(MAX(\`seq\`), 0) + 1 AS \`next\` FROM ${this.t('guild_seasons')}`,
+    );
+    const seq = Math.max(1, Number(seqRows[0]?.next ?? 1));
+    const title = name.trim().slice(0, 40) || `第${seq}赛季`;
+    await this.q(
+      `INSERT INTO ${this.t('guild_seasons')} (\`seq\`, \`name\`, \`status\`, \`starts_at\`, \`ends_at\`)
+       VALUES (?, ?, 'active', NOW(3), DATE_ADD(NOW(3), INTERVAL ? DAY))`,
+      [seq, title, SEASON_DAYS],
+    );
+    const created = await this.getActiveGuildSeason();
+    if (!created) throw new Error('赛季创建失败');
+    return created;
+  }
+
+  async listGuildSeasons(limit = 10): Promise<GuildSeasonRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`id\`, \`seq\`, \`name\`, \`status\`,
+              DATE_FORMAT(\`starts_at\`, '%Y-%m-%d %H:%i:%s') AS \`startsAt\`,
+              DATE_FORMAT(\`ends_at\`, '%Y-%m-%d %H:%i:%s') AS \`endsAt\`,
+              DATE_FORMAT(\`created_at\`, '%Y-%m-%d %H:%i:%s') AS \`createdAt\`
+       FROM ${this.t('guild_seasons')} ORDER BY \`id\` DESC LIMIT ${Math.max(1, Math.min(50, Math.trunc(limit)))}`,
+    );
+    return rows.map((row) => this.normalizeSeason(row));
+  }
+
+  async getGuildWar(id: number): Promise<GuildWarRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.warColumns()} FROM ${this.warFrom()} WHERE w.\`id\` = ? LIMIT 1`,
+      [id],
+    );
+    return rows[0] ? this.normalizeGuildWar(rows[0]) : null;
+  }
+
+  /** 某个公会当前还在进行（报名 / 等待 / 开打）的战事。 */
+  async getActiveGuildWar(guildId: number): Promise<GuildWarRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.warColumns()} FROM ${this.warFrom()}
+       WHERE w.\`status\` IN ('signup', 'ready', 'live')
+         AND (w.\`guild_a\` = ? OR w.\`guild_b\` = ?)
+       ORDER BY w.\`id\` DESC LIMIT 1`,
+      [guildId, guildId],
+    );
+    return rows[0] ? this.normalizeGuildWar(rows[0]) : null;
+  }
+
+  /** 发起战事：默认 24 小时报名；opponentId 有值就是约战（对方也要报名）。 */
+  async openGuildWar(
+    guildId: number,
+    hours = SIGNUP_HOURS,
+    opponentId = 0,
+    note = '',
+  ): Promise<{ ok: boolean; message: string; war?: GuildWarRow }> {
+    const season = await this.ensureGuildSeason();
+    const active = await this.getActiveGuildWar(guildId);
+    if (active) {
+      const target = active.guildA === guildId ? active.bName : active.aName;
+      return {
+        ok: false,
+        message: target
+          ? `「${active.aName || '本会'}」正在和「${target}」交战（${active.status === 'live' ? '进行中' : '报名中'}），打完再开`
+          : '本会已经有一场战事在报名 / 等待匹配了',
+      };
+    }
+    if (opponentId) {
+      if (opponentId === guildId) return { ok: false, message: '不能约战自己' };
+      const opponent = await this.getActiveGuildWar(opponentId);
+      if (opponent) return { ok: false, message: `「${opponent.aName || '对方'}」正在别的战事里，换一个目标` };
+    }
+    const safeHours = Math.max(1, Math.min(168, Math.trunc(hours) || SIGNUP_HOURS));
+    const seasonStart = new Date(season.startsAt.replace(' ', 'T')).getTime();
+    const round = Math.max(1, Math.floor((Date.now() - seasonStart) / (7 * 24 * 3600_000)) + 1);
+    const result = await this.q<ResultSetHeader>(
+      `INSERT INTO ${this.t('guild_wars')}
+       (\`season_id\`, \`round\`, \`status\`, \`guild_a\`, \`guild_b\`, \`signup_until\`, \`note\`)
+       VALUES (?, ?, 'signup', ?, ?, DATE_ADD(NOW(3), INTERVAL ? HOUR), ?)`,
+      [season.id, round, guildId, opponentId || null, safeHours, note.slice(0, 255)],
+    );
+    const warId = Number(result.insertId);
+    await this.addGuildWarEvent(warId, guildId, '', 'start', 0, note || (opponentId ? '约战' : '发起战事'));
+    return {
+      ok: true,
+      message: opponentId
+        ? `约战已发出，双方 ${safeHours} 小时内都能报名，两边都有人就开打`
+        : `战事已开启，${safeHours} 小时内报名，截止后自动匹配对手`,
+      war: (await this.getGuildWar(warId)) ?? undefined,
+    };
+  }
+
+  async addGuildWarEvent(
+    warId: number,
+    guildId: number,
+    openid: string,
+    kind: GuildWarEventRow['kind'],
+    points = 0,
+    note = '',
+  ): Promise<void> {
+    await this.q(
+      `INSERT INTO ${this.t('guild_war_events')}
+       (\`war_id\`, \`guild_id\`, \`user_openid\`, \`kind\`, \`points\`, \`note\`)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [warId, guildId, openid, kind, Math.trunc(points), note.slice(0, 255)],
+    );
+  }
+
+  async signupGuildWar(
+    warId: number,
+    guildId: number,
+    openid: string,
+    displayName: string,
+    lane: GuildWarLane = 'center',
+  ): Promise<{ ok: boolean; message: string; starter?: boolean; lane?: GuildWarLane }> {
+    const war = await this.getGuildWar(warId);
+    if (!war || (war.guildA !== guildId && war.guildB !== guildId)) {
+      return { ok: false, message: '这场战事跟本会无关' };
+    }
+    if (war.status !== 'signup') return { ok: false, message: '报名已经截止了' };
+    if (new Date(war.signupUntil.replace(' ', 'T')).getTime() <= Date.now()) {
+      return { ok: false, message: '报名已经截止了' };
+    }
+    const member = await this.getGuildMember(guildId, openid);
+    if (!member) return { ok: false, message: '你不在这个公会里' };
+
+    const exists = await this.q<RowDataPacket[]>(
+      `SELECT \`is_starter\` AS \`starter\` FROM ${this.t('guild_war_players')}
+       WHERE \`war_id\` = ? AND \`user_openid\` = ? LIMIT 1`,
+      [warId, openid],
+    );
+    if (exists[0]) {
+      await this.q(
+        `UPDATE ${this.t('guild_war_players')}
+         SET \`lane\` = ?, \`display_name\` = COALESCE(NULLIF(?, ''), \`display_name\`)
+         WHERE \`war_id\` = ? AND \`user_openid\` = ?`,
+        [lane, displayName.slice(0, 255), warId, openid],
+      );
+      return {
+        ok: true,
+        message: `你已在出战名单里（${laneLabel(lane)}），随时可以用 /公会战 换路 调整`,
+        starter: Number(exists[0].starter) === 1,
+        lane,
+      };
+    }
+
+    const counts = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`total\`, COALESCE(SUM(\`is_starter\` = 1), 0) AS \`starters\`
+       FROM ${this.t('guild_war_players')} WHERE \`war_id\` = ? AND \`guild_id\` = ?`,
+      [warId, guildId],
+    );
+    const total = Number(counts[0]?.total ?? 0);
+    const starters = Number(counts[0]?.starters ?? 0);
+    if (total >= WAR_SIGNUPS) return { ok: false, message: `报名最多 ${WAR_SIGNUPS} 人，先让替补退一个` };
+    const starter = starters < WAR_STARTERS;
+
+    await this.q(
+      `INSERT INTO ${this.t('guild_war_players')}
+       (\`war_id\`, \`guild_id\`, \`user_openid\`, \`display_name\`, \`lane\`, \`power\`, \`is_starter\`)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [warId, guildId, openid, displayName.slice(0, 255), lane, Math.max(0, member.contribution), starter ? 1 : 0],
+    );
+    await this.addGuildWarEvent(warId, guildId, openid, 'signup', 0, `报名 · ${laneLabel(lane)}`);
+    await this.refreshGuildWarPower(warId);
+    return {
+      ok: true,
+      message: starter
+        ? `报名成功，进首发（${laneLabel(lane)}）`
+        : `报名成功，首发 ${WAR_STARTERS} 人已满，你先在替补席，有人退出会自动补上`,
+      starter,
+      lane,
+    };
+  }
+
+  async cancelGuildWarSignup(warId: number, guildId: number, openid: string): Promise<boolean> {
+    const result = await this.q<ResultSetHeader>(
+      `DELETE FROM ${this.t('guild_war_players')}
+       WHERE \`war_id\` = ? AND \`guild_id\` = ? AND \`user_openid\` = ?`,
+      [warId, guildId, openid],
+    );
+    if (!result.affectedRows) return false;
+    // 空出首发名额，按报名先后自动补一个替补
+    const bench = await this.q<RowDataPacket[]>(
+      `SELECT \`user_openid\` AS \`openid\` FROM ${this.t('guild_war_players')}
+       WHERE \`war_id\` = ? AND \`guild_id\` = ? AND \`is_starter\` = 0
+       ORDER BY \`signed_at\` ASC, \`user_openid\` ASC LIMIT 1`,
+      [warId, guildId],
+    );
+    if (bench[0]) {
+      await this.q(
+        `UPDATE ${this.t('guild_war_players')} SET \`is_starter\` = 1
+         WHERE \`war_id\` = ? AND \`user_openid\` = ?`,
+        [warId, String(bench[0].openid)],
+      );
+      await this.addGuildWarEvent(warId, guildId, String(bench[0].openid), 'signup', 0, '替补补位');
+    }
+    await this.addGuildWarEvent(warId, guildId, openid, 'signup', 0, '取消报名');
+    await this.refreshGuildWarPower(warId);
+    return true;
+  }
+
+  async setGuildWarLane(
+    warId: number,
+    guildId: number,
+    openid: string,
+    lane: GuildWarLane,
+  ): Promise<boolean> {
+    const war = await this.getGuildWar(warId);
+    if (!war || (war.status !== 'signup' && war.status !== 'live')) return false;
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('guild_war_players')} SET \`lane\` = ?
+       WHERE \`war_id\` = ? AND \`guild_id\` = ? AND \`user_openid\` = ?`,
+      [lane, warId, guildId, openid],
+    );
+    if (!result.affectedRows) return false;
+    await this.addGuildWarEvent(warId, guildId, openid, 'lane', 0, `换到 ${laneLabel(lane)}`);
+    return true;
+  }
+
+  async getGuildWarPlayer(warId: number, openid: string): Promise<GuildWarPlayerRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`war_id\` AS \`warId\`, \`guild_id\` AS \`guildId\`, \`user_openid\` AS \`openid\`,
+              \`display_name\` AS \`displayName\`, \`lane\`, \`power\`, \`score\`, \`is_starter\` AS \`isStarter\`,
+              DATE_FORMAT(\`signed_at\`, '%Y-%m-%d %H:%i:%s') AS \`signedAt\`,
+              DATE_FORMAT(\`updated_at\`, '%Y-%m-%d %H:%i:%s') AS \`updatedAt\`
+       FROM ${this.t('guild_war_players')} WHERE \`war_id\` = ? AND \`user_openid\` = ? LIMIT 1`,
+      [warId, openid],
+    );
+    return rows[0] ? this.normalizeWarPlayer(rows[0]) : null;
+  }
+
+  async listGuildWarPlayers(warId: number, guildId?: number): Promise<GuildWarPlayerRow[]> {
+    const where = guildId ? ' AND `guild_id` = ?' : '';
+    const params: Array<string | number> = guildId ? [warId, guildId] : [warId];
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`war_id\` AS \`warId\`, \`guild_id\` AS \`guildId\`, \`user_openid\` AS \`openid\`,
+              \`display_name\` AS \`displayName\`, \`lane\`, \`power\`, \`score\`, \`is_starter\` AS \`isStarter\`,
+              DATE_FORMAT(\`signed_at\`, '%Y-%m-%d %H:%i:%s') AS \`signedAt\`,
+              DATE_FORMAT(\`updated_at\`, '%Y-%m-%d %H:%i:%s') AS \`updatedAt\`
+       FROM ${this.t('guild_war_players')} WHERE \`war_id\` = ?${where}
+       ORDER BY \`is_starter\` DESC, \`score\` DESC, \`signed_at\` ASC`,
+      params,
+    );
+    return rows.map((row) => this.normalizeWarPlayer(row));
+  }
+
+  private normalizeWarPlayer(row: RowDataPacket): GuildWarPlayerRow {
+    const lane = String(row.lane);
+    return {
+      warId: Number(row.warId),
+      guildId: Number(row.guildId),
+      openid: String(row.openid ?? ''),
+      displayName: String(row.displayName ?? ''),
+      lane: lane === 'vanguard' || lane === 'throne' ? lane : 'center',
+      power: Number(row.power ?? 0),
+      score: Number(row.score ?? 0),
+      isStarter: Number(row.isStarter ?? 0) === 1,
+      signedAt: String(row.signedAt ?? ''),
+      updatedAt: String(row.updatedAt ?? ''),
+    };
+  }
+
+  async getGuildWarLaneScores(warId: number): Promise<Array<{ guildId: number; lane: GuildWarLane; score: number }>> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`guild_id\` AS \`guildId\`, \`lane\`, COALESCE(SUM(\`score\`), 0) AS \`score\`
+       FROM ${this.t('guild_war_players')}
+       WHERE \`war_id\` = ? AND \`is_starter\` = 1
+       GROUP BY \`guild_id\`, \`lane\``,
+      [warId],
+    );
+    return rows.map((row) => {
+      const lane = String(row.lane);
+      return {
+        guildId: Number(row.guildId),
+        lane: (lane === 'vanguard' || lane === 'throne' ? lane : 'center') as GuildWarLane,
+        score: Number(row.score ?? 0),
+      };
+    });
+  }
+
+  async getGuildWarFlags(warId: number): Promise<GuildWarFlagRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`war_id\` AS \`warId\`, \`lane\`, \`guild_id\` AS \`guildId\`,
+              DATE_FORMAT(\`captured_at\`, '%Y-%m-%d %H:%i:%s') AS \`capturedAt\`
+       FROM ${this.t('guild_war_flags')} WHERE \`war_id\` = ?`,
+      [warId],
+    );
+    return rows.map((row) => {
+      const lane = String(row.lane);
+      return {
+        warId: Number(row.warId),
+        lane: (lane === 'vanguard' || lane === 'throne' ? lane : 'center') as GuildWarLane,
+        guildId: Number(row.guildId),
+        capturedAt: String(row.capturedAt ?? ''),
+      };
+    });
+  }
+
+  async listGuildWarEvents(warId: number, limit = 20, offset = 0): Promise<GuildWarEventRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT e.\`id\`, e.\`war_id\` AS \`warId\`, e.\`guild_id\` AS \`guildId\`,
+              e.\`user_openid\` AS \`openid\`, COALESCE(p.\`display_name\`, '') AS \`name\`,
+              e.\`kind\`, e.\`points\`, e.\`note\`,
+              DATE_FORMAT(e.\`created_at\`, '%Y-%m-%d %H:%i') AS \`createdAt\`
+       FROM ${this.t('guild_war_events')} e
+       LEFT JOIN ${this.t('guild_war_players')} p
+         ON p.\`war_id\` = e.\`war_id\` AND p.\`user_openid\` = e.\`user_openid\`
+       WHERE e.\`war_id\` = ?
+       ORDER BY e.\`id\` DESC
+       LIMIT ${Math.max(1, Math.min(200, Math.trunc(limit)))} OFFSET ${Math.max(0, Math.trunc(offset))}`,
+      [warId],
+    );
+    return rows.map((row) => ({
+      id: Number(row.id),
+      warId: Number(row.warId),
+      guildId: Number(row.guildId),
+      openid: String(row.openid ?? ''),
+      name: String(row.name ?? ''),
+      kind: String(row.kind) as GuildWarEventRow['kind'],
+      points: Number(row.points ?? 0),
+      note: String(row.note ?? ''),
+      createdAt: String(row.createdAt ?? ''),
+    }));
+  }
+
+  async listGuildWarHistory(guildId: number, limit = 10, offset = 0): Promise<GuildWarRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.warColumns()} FROM ${this.warFrom()}
+       WHERE w.\`status\` IN ('settled', 'canceled')
+         AND (w.\`guild_a\` = ? OR w.\`guild_b\` = ?)
+       ORDER BY w.\`id\` DESC
+       LIMIT ${Math.max(1, Math.min(50, Math.trunc(limit)))} OFFSET ${Math.max(0, Math.trunc(offset))}`,
+      [guildId, guildId],
+    );
+    return rows.map((row) => this.normalizeGuildWar(row));
+  }
+
+  async getGuildWarStats(guildId: number, seasonId: number): Promise<GuildWarStatsRow> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT s.\`guild_id\` AS \`guildId\`, s.\`season_id\` AS \`seasonId\`, COALESCE(g.\`name\`, '') AS \`guildName\`,
+              s.\`played\`, s.\`wins\`, s.\`losses\`, s.\`draws\`, s.\`points\`, s.\`streak\`, s.\`best_streak\` AS \`bestStreak\`,
+              s.\`flags_for\` AS \`flagsFor\`, s.\`flags_against\` AS \`flagsAgainst\`,
+              s.\`score_for\` AS \`scoreFor\`, s.\`score_against\` AS \`scoreAgainst\`, s.\`mvp_count\` AS \`mvpCount\`,
+              DATE_FORMAT(s.\`updated_at\`, '%Y-%m-%d %H:%i:%s') AS \`updatedAt\`
+       FROM ${this.t('guild_war_stats')} s
+       LEFT JOIN ${this.t('guilds')} g ON g.\`id\` = s.\`guild_id\`
+       WHERE s.\`guild_id\` = ? AND s.\`season_id\` = ? LIMIT 1`,
+      [guildId, seasonId],
+    );
+    const row = rows[0];
+    if (!row) {
+      return {
+        guildId, seasonId, guildName: '', played: 0, wins: 0, losses: 0, draws: 0, points: 0,
+        streak: 0, bestStreak: 0, flagsFor: 0, flagsAgainst: 0, scoreFor: 0, scoreAgainst: 0,
+        mvpCount: 0, updatedAt: '',
+      };
+    }
+    return {
+      guildId: Number(row.guildId),
+      seasonId: Number(row.seasonId),
+      guildName: String(row.guildName ?? ''),
+      played: Number(row.played ?? 0),
+      wins: Number(row.wins ?? 0),
+      losses: Number(row.losses ?? 0),
+      draws: Number(row.draws ?? 0),
+      points: Number(row.points ?? 0),
+      streak: Number(row.streak ?? 0),
+      bestStreak: Number(row.bestStreak ?? 0),
+      flagsFor: Number(row.flagsFor ?? 0),
+      flagsAgainst: Number(row.flagsAgainst ?? 0),
+      scoreFor: Number(row.scoreFor ?? 0),
+      scoreAgainst: Number(row.scoreAgainst ?? 0),
+      mvpCount: Number(row.mvpCount ?? 0),
+      updatedAt: String(row.updatedAt ?? ''),
+    };
+  }
+
+  async listGuildWarStats(seasonId: number, limit = 20): Promise<GuildWarStatsRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT s.\`guild_id\` AS \`guildId\`, s.\`season_id\` AS \`seasonId\`, g.\`name\` AS \`guildName\`,
+              s.\`played\`, s.\`wins\`, s.\`losses\`, s.\`draws\`, s.\`points\`, s.\`streak\`, s.\`best_streak\` AS \`bestStreak\`,
+              s.\`flags_for\` AS \`flagsFor\`, s.\`flags_against\` AS \`flagsAgainst\`,
+              s.\`score_for\` AS \`scoreFor\`, s.\`score_against\` AS \`scoreAgainst\`, s.\`mvp_count\` AS \`mvpCount\`,
+              DATE_FORMAT(s.\`updated_at\`, '%Y-%m-%d %H:%i:%s') AS \`updatedAt\`
+       FROM ${this.t('guild_war_stats')} s
+       JOIN ${this.t('guilds')} g ON g.\`id\` = s.\`guild_id\`
+       WHERE s.\`season_id\` = ?
+       ORDER BY s.\`points\` DESC, s.\`wins\` DESC, s.\`score_for\` DESC
+       LIMIT ${Math.max(1, Math.min(100, Math.trunc(limit)))}`,
+      [seasonId],
+    );
+    return rows.map((row) => ({
+      guildId: Number(row.guildId),
+      seasonId: Number(row.seasonId),
+      guildName: String(row.guildName ?? ''),
+      played: Number(row.played ?? 0),
+      wins: Number(row.wins ?? 0),
+      losses: Number(row.losses ?? 0),
+      draws: Number(row.draws ?? 0),
+      points: Number(row.points ?? 0),
+      streak: Number(row.streak ?? 0),
+      bestStreak: Number(row.bestStreak ?? 0),
+      flagsFor: Number(row.flagsFor ?? 0),
+      flagsAgainst: Number(row.flagsAgainst ?? 0),
+      scoreFor: Number(row.scoreFor ?? 0),
+      scoreAgainst: Number(row.scoreAgainst ?? 0),
+      mvpCount: Number(row.mvpCount ?? 0),
+      updatedAt: String(row.updatedAt ?? ''),
+    }));
+  }
+
+  async getGuildWarRank(guildId: number, seasonId: number): Promise<number> {
+    const mine = await this.getGuildWarStats(guildId, seasonId);
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`n\` FROM ${this.t('guild_war_stats')}
+       WHERE \`season_id\` = ? AND (\`points\` > ? OR (\`points\` = ? AND \`wins\` > ?))`,
+      [seasonId, mine.points, mine.points, mine.wins],
+    );
+    return Number(rows[0]?.n ?? 0) + 1;
+  }
+
+  async countGuildWars(): Promise<number> {
+    const rows = await this.q<RowDataPacket[]>(`SELECT COUNT(*) AS \`n\` FROM ${this.t('guild_wars')}`);
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  async countLiveGuildWars(): Promise<number> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`n\` FROM ${this.t('guild_wars')} WHERE \`status\` = 'live'`,
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  private async refreshGuildWarPower(warId: number): Promise<void> {
+    await this.q(
+      `UPDATE ${this.t('guild_wars')} w SET
+         w.\`a_power\` = (SELECT COALESCE(SUM(p.\`power\`), 0) FROM ${this.t('guild_war_players')} p
+                          WHERE p.\`war_id\` = w.\`id\` AND p.\`guild_id\` = w.\`guild_a\` AND p.\`is_starter\` = 1),
+         w.\`b_power\` = (SELECT COALESCE(SUM(p.\`power\`), 0) FROM ${this.t('guild_war_players')} p
+                          WHERE p.\`war_id\` = w.\`id\` AND p.\`guild_id\` = w.\`guild_b\` AND p.\`is_starter\` = 1)
+       WHERE w.\`id\` = ?`,
+      [warId],
+    );
+  }
+
+  /**
+   * 战功入账（发言 / 捐献 / 军令 / 后台补录共用）。
+   * 只算首发；入账后立刻检查三路有没有到 1000 分夺旗，三旗到手提前结算。
+   */
+  async addGuildWarScore(
+    warId: number,
+    openid: string,
+    points: number,
+    kind: 'chat' | 'donate' | 'mission' | 'manual',
+    note = '',
+  ): Promise<{ ok: boolean; message: string; points: number; lane: GuildWarLane; flagged: GuildWarLane[]; ended: boolean }> {
+    const war = await this.getGuildWar(warId);
+    if (!war || war.status !== 'live') {
+      return { ok: false, message: '战事不在进行中', points: 0, lane: 'center', flagged: [], ended: false };
+    }
+    const player = await this.getGuildWarPlayer(warId, openid);
+    if (!player) return { ok: false, message: 'TA 不在出战名单里', points: 0, lane: 'center', flagged: [], ended: false };
+    if (!player.isStarter) return { ok: false, message: 'TA 在替补席，暂时不计战功', points: 0, lane: player.lane, flagged: [], ended: false };
+
+    let amount = Math.max(0, Math.trunc(points));
+    if (amount <= 0) return { ok: false, message: '战功必须是正数', points: 0, lane: player.lane, flagged: [], ended: false };
+
+    if (kind === 'donate') {
+      const rows = await this.q<RowDataPacket[]>(
+        `SELECT COALESCE(SUM(\`points\`), 0) AS \`n\` FROM ${this.t('guild_war_events')}
+         WHERE \`war_id\` = ? AND \`user_openid\` = ? AND \`kind\` = 'donate'`,
+        [warId, openid],
+      );
+      const used = Number(rows[0]?.n ?? 0);
+      amount = Math.min(amount, Math.max(0, WAR_DONATE_CAP - used));
+      if (amount <= 0) {
+        return { ok: false, message: `本场捐献战功已经到上限（${WAR_DONATE_CAP}）`, points: 0, lane: player.lane, flagged: [], ended: false };
+      }
+    }
+
+    await this.q(
+      `UPDATE ${this.t('guild_war_players')} SET \`score\` = \`score\` + ?
+       WHERE \`war_id\` = ? AND \`user_openid\` = ?`,
+      [amount, warId, openid],
+    );
+    await this.addGuildWarEvent(warId, player.guildId, openid, kind, amount, note);
+    await this.refreshGuildWarScore(warId);
+    const captured = await this.captureGuildWarFlags(warId);
+    return {
+      ok: true,
+      message: '已入账',
+      points: amount,
+      lane: player.lane,
+      flagged: captured.captured,
+      ended: captured.ended,
+    };
+  }
+
+  /** 把两边的总战功从选手表重算一遍，避免并发 / 补录后对不上。 */
+  private async refreshGuildWarScore(warId: number): Promise<void> {
+    await this.q(
+      `UPDATE ${this.t('guild_wars')} w SET
+         w.\`a_score\` = (SELECT COALESCE(SUM(p.\`score\`), 0) FROM ${this.t('guild_war_players')} p
+                          WHERE p.\`war_id\` = w.\`id\` AND p.\`guild_id\` = w.\`guild_a\` AND p.\`is_starter\` = 1),
+         w.\`b_score\` = (SELECT COALESCE(SUM(p.\`score\`), 0) FROM ${this.t('guild_war_players')} p
+                          WHERE p.\`war_id\` = w.\`id\` AND p.\`guild_id\` = w.\`guild_b\` AND p.\`is_starter\` = 1)
+       WHERE w.\`id\` = ?`,
+      [warId],
+    );
+  }
+
+  /** 检查三路据点：任一路先到 1000 且高于对手，立即夺旗；三旗到手提前结算。 */
+  private async captureGuildWarFlags(warId: number): Promise<{ captured: GuildWarLane[]; ended: boolean }> {
+    const war = await this.getGuildWar(warId);
+    if (!war || war.status !== 'live' || !war.guildB) return { captured: [], ended: false };
+    const [scores, flags] = await Promise.all([
+      this.getGuildWarLaneScores(warId),
+      this.getGuildWarFlags(warId),
+    ]);
+    const taken = new Set(flags.map((row) => row.lane));
+    const captured: GuildWarLane[] = [];
+
+    for (const def of LANES) {
+      if (taken.has(def.key)) continue;
+      const a = scores.find((row) => row.lane === def.key && row.guildId === war.guildA)?.score ?? 0;
+      const b = scores.find((row) => row.lane === def.key && row.guildId === war.guildB)?.score ?? 0;
+      let winner = 0;
+      if (a >= LANE_TARGET && a > b) winner = war.guildA;
+      else if (b >= LANE_TARGET && b > a) winner = war.guildB;
+      if (!winner) continue;
+      await this.q(
+        `INSERT INTO ${this.t('guild_war_flags')} (\`war_id\`, \`lane\`, \`guild_id\`)
+         VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE \`guild_id\` = \`guild_id\``,
+        [warId, def.key, winner],
+      );
+      const guildName = winner === war.guildA ? war.aName : war.bName;
+      await this.addGuildWarEvent(warId, winner, '', 'flag', 0,
+        `${guildName || '公会'}夺下${def.name}（${a}:${b}）`);
+      captured.push(def.key);
+    }
+
+    if (captured.length === 0) return { captured, ended: false };
+    await this.refreshGuildWarFlagCounts(warId);
+    const fresh = await this.getGuildWar(warId);
+    if (fresh && fresh.aFlags + fresh.bFlags >= LANES.length) {
+      await this.settleGuildWar(warId);
+      return { captured, ended: true };
+    }
+    return { captured, ended: false };
+  }
+
+  private async refreshGuildWarFlagCounts(warId: number): Promise<void> {
+    await this.q(
+      `UPDATE ${this.t('guild_wars')} w SET
+         w.\`a_flags\` = (SELECT COUNT(*) FROM ${this.t('guild_war_flags')} f
+                         WHERE f.\`war_id\` = w.\`id\` AND f.\`guild_id\` = w.\`guild_a\`),
+         w.\`b_flags\` = (SELECT COUNT(*) FROM ${this.t('guild_war_flags')} f
+                         WHERE f.\`war_id\` = w.\`id\` AND f.\`guild_id\` = w.\`guild_b\`)
+       WHERE w.\`id\` = ?`,
+      [warId],
+    );
+  }
+
+  /**
+   * 结算：已夺的旗保留，没夺的按结束时战功高者补旗；旗多者胜，平旗比总战功。
+   * bye=true 表示轮空（报名了没对手），按小胜发赛季积分，不发参与奖励。
+   */
+  async settleGuildWar(warId: number, bye = false): Promise<GuildWarRow | null> {
+    const war = await this.getGuildWar(warId);
+    if (!war) return null;
+    if (war.status === 'settled' || war.status === 'canceled' || war.status === 'merged') return war;
+    if (!bye && war.status !== 'live') return war;
+
+    if (!bye && war.guildB) {
+      const [scores, flags] = await Promise.all([
+        this.getGuildWarLaneScores(warId),
+        this.getGuildWarFlags(warId),
+      ]);
+      const taken = new Set(flags.map((row) => row.lane));
+      for (const def of LANES) {
+        if (taken.has(def.key)) continue;
+        const a = scores.find((row) => row.lane === def.key && row.guildId === war.guildA)?.score ?? 0;
+        const b = scores.find((row) => row.lane === def.key && row.guildId === war.guildB)?.score ?? 0;
+        if (a === b) continue;
+        const winner = a > b ? war.guildA : war.guildB;
+        await this.q(
+          `INSERT INTO ${this.t('guild_war_flags')} (\`war_id\`, \`lane\`, \`guild_id\`)
+           VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE \`guild_id\` = \`guild_id\``,
+          [warId, def.key, winner],
+        );
+        await this.addGuildWarEvent(warId, winner, '', 'flag', 0,
+          `时间到，${winner === war.guildA ? war.aName : war.bName || '公会'}以 ${Math.max(a, b)}:${Math.min(a, b)} 拿下${def.name}`);
+      }
+      await this.refreshGuildWarFlagCounts(warId);
+      await this.refreshGuildWarScore(warId);
+    }
+
+    const fresh = await this.getGuildWar(warId);
+    if (!fresh) return null;
+    const scoreA = fresh.aScore;
+    const scoreB = fresh.bScore;
+    let winner: number | null = 0;
+    if (bye) winner = fresh.guildA;
+    else if (!fresh.guildB) winner = fresh.guildA;
+    else if (fresh.aFlags > fresh.bFlags) winner = fresh.guildA;
+    else if (fresh.bFlags > fresh.aFlags) winner = fresh.guildB;
+    else if (scoreA > scoreB) winner = fresh.guildA;
+    else if (scoreB > scoreA) winner = fresh.guildB;
+    else winner = 0;
+
+    const mvpRows = fresh.guildB
+      ? await this.q<RowDataPacket[]>(
+        `SELECT \`user_openid\` AS \`openid\`, \`guild_id\` AS \`guildId\`, \`display_name\` AS \`name\`, \`score\`
+         FROM ${this.t('guild_war_players')}
+         WHERE \`war_id\` = ? AND \`is_starter\` = 1 AND \`score\` > 0
+         ORDER BY \`score\` DESC, \`signed_at\` ASC LIMIT 1`,
+        [warId],
+      )
+      : [];
+    const mvpOpenid = String(mvpRows[0]?.openid ?? '');
+    const mvpName = String(mvpRows[0]?.name ?? '');
+    const mvpGuild = Number(mvpRows[0]?.guildId ?? 0);
+
+    const resultText = bye
+      ? '轮空（本站没有匹配到对手）'
+      : winner === 0
+        ? `平局 ${scoreA}:${scoreB}`
+        : `${winner === fresh.guildA ? fresh.aName : fresh.bName || '对手'}胜 · 战旗 ${fresh.aFlags}:${fresh.bFlags} · 战功 ${scoreA}:${scoreB}`;
+
+    await this.q(
+      `UPDATE ${this.t('guild_wars')} SET
+         \`status\` = 'settled', \`winner_id\` = ?, \`mvp_openid\` = ?, \`mvp_name\` = ?,
+         \`a_score\` = ?, \`b_score\` = ?, \`settled_at\` = NOW(3),
+         \`note\` = COALESCE(NULLIF(?, ''), \`note\`)
+       WHERE \`id\` = ?`,
+      [winner, mvpOpenid, mvpName, scoreA, scoreB, bye ? '轮空' : '', warId],
+    );
+    await this.addGuildWarEvent(warId, 0, '', 'settle', 0, resultText);
+    if (mvpOpenid) {
+      await this.addGuildWarEvent(warId, mvpGuild, mvpOpenid, 'mvp', 0,
+        `MVP · ${mvpName || '某位群友'}（${Number(mvpRows[0]?.score ?? 0)} 战功）`);
+    }
+
+    if (fresh.guildB) {
+      const resultA = bye ? 'bye' : winner === 0 ? 'draw' : winner === fresh.guildA ? 'win' : 'loss';
+      const resultB = bye ? 'loss' : winner === 0 ? 'draw' : winner === fresh.guildB ? 'win' : 'loss';
+      await this.applyGuildWarStats(fresh.guildA, fresh.seasonId, resultA,
+        fresh.aFlags, fresh.bFlags, scoreA, scoreB, mvpGuild === fresh.guildA);
+      await this.applyGuildWarStats(fresh.guildB, fresh.seasonId, resultB,
+        fresh.bFlags, fresh.aFlags, scoreB, scoreA, mvpGuild === fresh.guildB);
+    } else {
+      await this.applyGuildWarStats(fresh.guildA, fresh.seasonId, bye ? 'bye' : 'win',
+        fresh.aFlags, 0, scoreA, 0, false);
+    }
+
+    if (!bye) await this.rewardGuildWar(fresh, winner, mvpOpenid);
+    return this.getGuildWar(warId);
+  }
+
+  /** 赛季战绩累加：胜场 + 积分（含连胜加成），负 / 平清零连胜。 */
+  private async applyGuildWarStats(
+    guildId: number,
+    seasonId: number,
+    result: 'win' | 'draw' | 'loss' | 'bye',
+    flagsFor: number,
+    flagsAgainst: number,
+    scoreFor: number,
+    scoreAgainst: number,
+    mvp: boolean,
+  ): Promise<void> {
+    const prev = await this.getGuildWarStats(guildId, seasonId);
+    const win = result === 'win' || result === 'bye';
+    const draw = result === 'draw';
+    const points = seasonPointsFor(result, prev.streak);
+    const streak = win ? prev.streak + 1 : 0;
+    const best = Math.max(prev.bestStreak, streak);
+    await this.q(
+      `INSERT INTO ${this.t('guild_war_stats')}
+       (\`guild_id\`, \`season_id\`, \`played\`, \`wins\`, \`losses\`, \`draws\`, \`points\`,
+        \`streak\`, \`best_streak\`, \`flags_for\`, \`flags_against\`, \`score_for\`, \`score_against\`, \`mvp_count\`)
+       VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         \`played\` = \`played\` + 1,
+         \`wins\` = \`wins\` + VALUES(\`wins\`),
+         \`losses\` = \`losses\` + VALUES(\`losses\`),
+         \`draws\` = \`draws\` + VALUES(\`draws\`),
+         \`points\` = \`points\` + VALUES(\`points\`),
+         \`streak\` = VALUES(\`streak\`),
+         \`best_streak\` = GREATEST(\`best_streak\`, VALUES(\`best_streak\`)),
+         \`flags_for\` = \`flags_for\` + VALUES(\`flags_for\`),
+         \`flags_against\` = \`flags_against\` + VALUES(\`flags_against\`),
+         \`score_for\` = \`score_for\` + VALUES(\`score_for\`),
+         \`score_against\` = \`score_against\` + VALUES(\`score_against\`),
+         \`mvp_count\` = \`mvp_count\` + VALUES(\`mvp_count\`)`,
+      [guildId, seasonId, win ? 1 : 0, result === 'loss' ? 1 : 0, draw ? 1 : 0,
+        points, streak, best, flagsFor, flagsAgainst, scoreFor, scoreAgainst, mvp ? 1 : 0],
+    );
+  }
+
+  /** 结算奖励：胜 120 / 平 80 / 负 50 签到积分，MVP 再 +100。 */
+  private async rewardGuildWar(war: GuildWarRow, winner: number | null, mvpOpenid: string): Promise<void> {
+    const players = await this.q<RowDataPacket[]>(
+      `SELECT \`user_openid\` AS \`openid\`, \`guild_id\` AS \`guildId\`, \`display_name\` AS \`name\`
+       FROM ${this.t('guild_war_players')} WHERE \`war_id\` = ? AND \`is_starter\` = 1`,
+      [war.id],
+    );
+    let paid = 0;
+    for (const row of players) {
+      const openid = String(row.openid);
+      if (!openid) continue;
+      const guildId = Number(row.guildId);
+      const result = winner === 0 ? 'draw' : winner === guildId ? 'win' : 'loss';
+      const base = rewardFor(result);
+      const extra = openid === mvpOpenid ? WAR_REWARD.mvp : 0;
+      await this.addCheckinPoints(`group:${openid}`, String(row.name ?? ''), base + extra);
+      paid += 1;
+    }
+    if (paid > 0) {
+      await this.addGuildWarEvent(war.id, 0, '', 'reward', 0,
+        `已给 ${paid} 位出战成员发放结算奖励${mvpOpenid ? '，MVP 额外 +100' : ''}`);
+    }
+  }
+
+  /**
+   * 推进所有战事：报名截止锁阵容 → 自动匹配 → 到期结算。
+   * 由 /api 与面板调用时懒执行，另有 5 分钟一次的插件兜底，不依赖定时任务精度。
+   */
+  async tickGuildWars(): Promise<{ locked: number; matched: number; settled: number; canceled: number }> {
+    await this.ensureGuildSeason();
+    let locked = 0;
+    let matched = 0;
+    let settled = 0;
+    let canceled = 0;
+
+    const expired = await this.q<RowDataPacket[]>(
+      `SELECT \`id\` FROM ${this.t('guild_wars')}
+       WHERE \`status\` = 'signup' AND \`signup_until\` IS NOT NULL AND \`signup_until\` <= NOW(3)`,
+    );
+    for (const row of expired) {
+      const war = await this.getGuildWar(Number(row.id));
+      if (!war) continue;
+      const aCount = await this.countWarStarters(war.id, war.guildA);
+      const bCount = war.guildB ? await this.countWarStarters(war.id, war.guildB) : 0;
+
+      if (war.guildB) {
+        // 约战：双方都得出人，否则取消
+        if (aCount > 0 && bCount > 0) {
+          await this.startGuildWarLive(war.id);
+          matched += 1;
+        } else {
+          await this.cancelGuildWar(war.id, aCount > 0 || bCount > 0 ? '约战有一方没人报名，取消' : '约战双方都没报名，取消');
+          canceled += 1;
+        }
+        continue;
+      }
+      if (aCount === 0) {
+        await this.cancelGuildWar(war.id, '报名截止时没人报名，自动取消');
+        canceled += 1;
+        continue;
+      }
+      await this.refreshGuildWarPower(war.id);
+      await this.q(
+        `UPDATE ${this.t('guild_wars')} SET \`status\` = 'ready', \`starts_at\` = NOW(3) WHERE \`id\` = ?`,
+        [war.id],
+      );
+      await this.addGuildWarEvent(war.id, war.guildA, '', 'match', 0, '报名截止，等待匹配对手');
+      locked += 1;
+    }
+
+    // 等待匹配的战事：战力接近的两两配对；落单超过宽限期算轮空
+    const readyRows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.warColumns()} FROM ${this.warFrom()}
+       WHERE w.\`status\` = 'ready' AND w.\`guild_b\` IS NULL
+       ORDER BY w.\`a_power\` ASC, w.\`id\` ASC`,
+    );
+    const ready = readyRows.map((row) => this.normalizeGuildWar(row));
+    const used = new Set<number>();
+    for (let i = 0; i < ready.length; i += 1) {
+      const a = ready[i]!;
+      if (used.has(a.id)) continue;
+      let best: GuildWarRow | null = null;
+      let bestGap = Number.POSITIVE_INFINITY;
+      for (let j = 0; j < ready.length; j += 1) {
+        const b = ready[j]!;
+        if (i === j || used.has(b.id) || b.guildA === a.guildA) continue;
+        const gap = Math.abs(a.aPower - b.aPower);
+        if (gap < bestGap) { best = b; bestGap = gap; }
+      }
+      if (best) {
+        await this.startGuildWarMatch(a, best);
+        used.add(a.id);
+        used.add(best.id);
+        matched += 1;
+        continue;
+      }
+      const lockedAt = new Date(a.startsAt.replace(' ', 'T')).getTime();
+      if (lockedAt && Date.now() - lockedAt >= READY_TIMEOUT_HOURS * 3600_000) {
+        await this.settleGuildWar(a.id, true);
+        settled += 1;
+      }
+    }
+
+    const dueRows = await this.q<RowDataPacket[]>(
+      `SELECT \`id\` FROM ${this.t('guild_wars')} WHERE \`status\` = 'live' AND \`ends_at\` <= NOW(3)`,
+    );
+    for (const row of dueRows) {
+      const result = await this.settleGuildWar(Number(row.id));
+      if (result?.status === 'settled') settled += 1;
+    }
+    return { locked, matched, settled, canceled };
+  }
+
+  private async countWarStarters(warId: number, guildId: number): Promise<number> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`n\` FROM ${this.t('guild_war_players')}
+       WHERE \`war_id\` = ? AND \`guild_id\` = ? AND \`is_starter\` = 1`,
+      [warId, guildId],
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  private async startGuildWarLive(warId: number): Promise<void> {
+    await this.refreshGuildWarPower(warId);
+    await this.q(
+      `UPDATE ${this.t('guild_wars')} SET \`status\` = 'live', \`starts_at\` = NOW(3),
+         \`ends_at\` = DATE_ADD(NOW(3), INTERVAL ? HOUR), \`signup_until\` = NULL
+       WHERE \`id\` = ?`,
+      [LIVE_HOURS, warId],
+    );
+    const war = await this.getGuildWar(warId);
+    await this.addGuildWarEvent(warId, 0, '', 'match', 0,
+      `对战开始：${war?.aName || '?'} vs ${war?.bName || '?'}，${LIVE_HOURS} 小时内分胜负`);
+  }
+
+  /** 把 B 的报名表并进 A，A 变成正式对战，B 标记已并入。 */
+  private async startGuildWarMatch(a: GuildWarRow, b: GuildWarRow): Promise<void> {
+    const players = this.t('guild_war_players');
+    await this.q(
+      `INSERT INTO ${players}
+       (\`war_id\`, \`guild_id\`, \`user_openid\`, \`display_name\`, \`lane\`, \`power\`, \`score\`, \`is_starter\`, \`signed_at\`)
+       SELECT ?, \`guild_id\`, \`user_openid\`, \`display_name\`, \`lane\`, \`power\`, \`score\`, \`is_starter\`, \`signed_at\`
+       FROM ${players} WHERE \`war_id\` = ?
+       ON DUPLICATE KEY UPDATE \`display_name\` = VALUES(\`display_name\`), \`score\` = VALUES(\`score\`)`,
+      [a.id, b.id],
+    );
+    await this.q(
+      `UPDATE ${this.t('guild_wars')} SET
+         \`guild_b\` = ?, \`status\` = 'live', \`b_power\` = ?,
+         \`starts_at\` = NOW(3), \`ends_at\` = DATE_ADD(NOW(3), INTERVAL ? HOUR), \`signup_until\` = NULL
+       WHERE \`id\` = ?`,
+      [b.guildA, b.aPower, LIVE_HOURS, a.id],
+    );
+    await this.q(
+      `UPDATE ${this.t('guild_wars')} SET \`status\` = 'merged',
+         \`note\` = CONCAT('并入 #', ?), \`settled_at\` = NOW(3) WHERE \`id\` = ?`,
+      [a.id, b.id],
+    );
+    await this.refreshGuildWarPower(a.id);
+    await this.addGuildWarEvent(a.id, 0, '', 'match', 0,
+      `配对成功：${a.aName || '公会 A'} vs ${b.aName || '公会 B'}，战力 ${a.aPower}:${b.aPower}`);
+    await this.addGuildWarEvent(b.id, b.guildA, '', 'cancel', 0, `已并入 #${a.id}`);
+  }
+
+  private async cancelGuildWar(warId: number, note: string): Promise<void> {
+    await this.q(
+      `UPDATE ${this.t('guild_wars')} SET \`status\` = 'canceled', \`note\` = ?, \`settled_at\` = NOW(3)
+       WHERE \`id\` = ?`,
+      [note.slice(0, 255), warId],
+    );
+    await this.addGuildWarEvent(warId, 0, '', 'cancel', 0, note);
+  }
+
+  /** 立即把报名中的战事推进到匹配（后台按钮 / 测试用）。 */
+  async forceMatchGuildWars(): Promise<{ locked: number; matched: number; settled: number; canceled: number }> {
+    await this.q(
+      `UPDATE ${this.t('guild_wars')} SET \`signup_until\` = NOW(3)
+       WHERE \`status\` = 'signup' AND (\`guild_b\` IS NULL)`,
+    );
+    return this.tickGuildWars();
+  }
+
+  async challengeGuildWar(
+    guildId: number,
+    targetName: string,
+  ): Promise<{ ok: boolean; message: string; war?: GuildWarRow }> {
+    const target = await this.getGuildByName(targetName);
+    if (!target) return { ok: false, message: `没有叫「${targetName}」的公会` };
+    if (target.id === guildId) return { ok: false, message: '不能约战自己' };
+    return this.openGuildWar(guildId, CHALLENGE_SIGNUP_HOURS, target.id, '约战');
+  }
+
+  async rejectGuildWarChallenge(guildId: number): Promise<boolean> {
+    const active = await this.getActiveGuildWar(guildId);
+    if (!active || active.status !== 'signup' || active.guildB !== guildId) return false;
+    await this.cancelGuildWar(active.id, `「${active.bName || '对方'}」拒绝了约战`);
+    return true;
+  }
+
+  /** 公会群发言顺带记战功：只对正在进行、且本人在首发名单里的战事生效。 */
+  async addGuildWarChatScores(
+    entries: Array<{ openid: string; points: number; name?: string }>,
+  ): Promise<number> {
+    let touched = 0;
+    for (const entry of entries) {
+      const points = Math.max(0, Math.trunc(entry.points));
+      if (!points) continue;
+      const rows = await this.q<RowDataPacket[]>(
+        `SELECT w.\`id\` AS \`warId\`, p.\`lane\`, p.\`is_starter\` AS \`starter\`
+         FROM ${this.t('guild_war_players')} p
+         JOIN ${this.t('guild_wars')} w ON w.\`id\` = p.\`war_id\`
+         WHERE p.\`user_openid\` = ? AND w.\`status\` = 'live'
+           AND p.\`guild_id\` IN (w.\`guild_a\`, w.\`guild_b\`)
+         ORDER BY w.\`id\` DESC LIMIT 1`,
+        [entry.openid],
+      );
+      if (!rows[0] || Number(rows[0].starter) !== 1) continue;
+      if (entry.name) {
+        await this.q(
+          `UPDATE ${this.t('guild_war_players')} SET \`display_name\` = ?
+           WHERE \`war_id\` = ? AND \`user_openid\` = ?`,
+          [entry.name.slice(0, 255), Number(rows[0].warId), entry.openid],
+        );
+      }
+      const result = await this.addGuildWarScore(
+        Number(rows[0].warId), entry.openid, points * WAR_CHAT_POINTS, 'chat', '群发言',
+      );
+      if (result.ok) touched += result.points;
+    }
+    return touched;
+  }
+
+  /** /公会 捐献 时同步转战功（1 积分 = 2 战功，单场每人上限 1000）。 */
+  async addGuildWarDonation(
+    guildId: number,
+    openid: string,
+    donated: number,
+  ): Promise<{ points: number; lane: GuildWarLane; ended: boolean }> {
+    const war = await this.getActiveGuildWar(guildId);
+    if (!war || war.status !== 'live') return { points: 0, lane: 'center', ended: false };
+    const result = await this.addGuildWarScore(
+      war.id, openid, Math.max(0, Math.trunc(donated)) * WAR_DONATE_RATE, 'donate', `捐献 ${donated}`,
+    );
+    return { points: result.points, lane: result.lane, ended: result.ended };
+  }
+
+  /** 今日军令进度：签到 / 发言 / 捐献三条，领取状态同一天只算一次。 */
+  async getGuildWarDaily(
+    warId: number,
+    openid: string,
+    checkinDone: boolean,
+  ): Promise<{ starter: boolean; tasks: GuildWarMission[] }> {
+    const player = await this.getGuildWarPlayer(warId, openid);
+    const [chatRows, donateRows, missionRows] = await Promise.all([
+      this.q<RowDataPacket[]>(
+        `SELECT COALESCE(SUM(\`points\`), 0) AS \`n\` FROM ${this.t('guild_war_events')}
+         WHERE \`war_id\` = ? AND \`user_openid\` = ? AND \`kind\` = 'chat' AND DATE(\`created_at\`) = CURDATE()`,
+        [warId, openid],
+      ),
+      this.q<RowDataPacket[]>(
+        `SELECT COALESCE(SUM(\`points\`), 0) AS \`n\` FROM ${this.t('guild_war_events')}
+         WHERE \`war_id\` = ? AND \`user_openid\` = ? AND \`kind\` = 'donate' AND DATE(\`created_at\`) = CURDATE()`,
+        [warId, openid],
+      ),
+      this.q<RowDataPacket[]>(
+        `SELECT \`note\` FROM ${this.t('guild_war_events')}
+         WHERE \`war_id\` = ? AND \`user_openid\` = ? AND \`kind\` = 'mission' AND DATE(\`created_at\`) = CURDATE()`,
+        [warId, openid],
+      ),
+    ]);
+    const chat = Number(chatRows[0]?.n ?? 0);
+    const donate = Math.floor(Number(donateRows[0]?.n ?? 0) / WAR_DONATE_RATE);
+    const claimed = new Set(missionRows.map((row) => String(row.note)));
+    const tasks: GuildWarMission[] = GUILD_WAR_MISSIONS.map((def) => {
+      const progress = def.code === 'checkin' ? (checkinDone ? 1 : 0)
+        : def.code === 'chat' ? chat : donate;
+      return {
+        code: def.code,
+        name: def.name,
+        desc: def.desc,
+        progress: Math.min(progress, def.target),
+        target: def.target,
+        reward: def.reward,
+        done: progress >= def.target,
+        claimed: claimed.has(def.code),
+      };
+    });
+    return { starter: Boolean(player?.isStarter), tasks };
+  }
+
+  /** 领取军令战功：达成才给，领过不再给。 */
+  async claimGuildWarMission(
+    warId: number,
+    openid: string,
+    code: string,
+    checkinDone: boolean,
+  ): Promise<{ ok: boolean; message: string; reward: number }> {
+    const daily = await this.getGuildWarDaily(warId, openid, checkinDone);
+    const task = daily.tasks.find((item) => item.code === code);
+    if (!task) return { ok: false, message: '没有这条军令', reward: 0 };
+    if (task.claimed) return { ok: false, message: '今天这条军令已经领过了', reward: 0 };
+    if (!task.done) {
+      return { ok: false, message: `还没完成：${task.progress}/${task.target}`, reward: 0 };
+    }
+    const result = await this.addGuildWarScore(warId, openid, task.reward, 'mission', code);
+    if (!result.ok) return { ok: false, message: result.message, reward: 0 };
+    return {
+      ok: true,
+      message: `军令「${task.name}」完成，战功 +${task.reward}${result.ended ? '，三路战旗已定，战事提前结束' : ''}`,
+      reward: task.reward,
+    };
   }
 
   async addGuildRequest(
@@ -3348,7 +5563,7 @@ export class Database {
   }
 
   async counts(): Promise<Record<string, number>> {
-    const names = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'command_usage', 'mc_bindings', 'mc_quota', 'group_config', 'send_targets', 'events', 'keywords', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'settings', 'meta'];
+    const names = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'member_groups', 'groups', 'command_usage', 'mc_bindings', 'mc_quota', 'group_config', 'send_targets', 'events', 'keywords', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'guild_wars', 'settings', 'meta'];
     const output: Record<string, number> = {};
     for (const name of names) {
       const rows = await this.q<RowDataPacket[]>(`SELECT COUNT(*) AS \`n\` FROM ${this.t(name)}`);
@@ -3387,6 +5602,35 @@ export class NullDatabase {
   async queryMessages(): Promise<Paged<MessageRow>> { return { rows: [], total: 0 }; }
   async searchMessages(): Promise<MessageRow[]> { return []; }
   async getMembers(): Promise<MemberRow[]> { return []; }
+  async searchMemberPicks(): Promise<MemberPickRow[]> { return []; }
+  async countMemberPicks(): Promise<number> { return 0; }
+  async ensureMembers(): Promise<number> { return 0; }
+  async getLatestGroupOpenid(): Promise<string> { return ''; }
+  async getGroups(): Promise<GroupRow[]> { return []; }
+  async saveGroupName(): Promise<void> {}
+  async getMemberGroups(): Promise<MemberGroupRow[]> { return []; }
+  async getMemberStatusStats(): Promise<{ total: number; active: number; left: number; c2cOnly: number }> {
+    return { total: 0, active: 0, left: 0, c2cOnly: 0 };
+  }
+  async markMemberJoined(): Promise<void> {}
+  async markMemberLeft(): Promise<boolean> { return false; }
+  async markMissingMembers(): Promise<number> { return 0; }
+  async importQunMembers(input: {
+    groupOpenid: string;
+    groupCode?: string;
+    rows: QunMemberRow[];
+    dryRun?: boolean;
+    markLeft?: boolean;
+  }): Promise<QunImportResult> {
+    return {
+      groupOpenid: input.groupOpenid,
+      groupCode: input.groupCode ?? '',
+      fetched: (input.rows ?? []).length,
+      added: 0, updated: 0, claimed: 0, rejoined: 0, left: 0,
+      samples: [], dryRun: !!input.dryRun,
+    };
+  }
+  async setGroupCode(): Promise<void> {}
   async getMember(): Promise<MemberRow | null> { return null; }
   async saveMemberProfile(openid: string, scene: string): Promise<MemberProfileRow> {
     return { openid, scene, note: '', tagsJson: '[]', favorite: false, updatedAt: '' };
@@ -3400,7 +5644,7 @@ export class NullDatabase {
       level: 1, levelName: '潜水', exp: 0, expCurrent: 0, expNext: 10,
       activity: [], weekMessages: 0, monthMessages: 0, activeDays: 0,
       checkin: null, checkinRank: 0, commands: [], bindings: [], violations: [], events: [],
-      gameStats: {}, recentMessages: [], nameHistory: [],
+      gameStats: {}, recentMessages: [], nameHistory: [], groups: [],
     };
   }
   async getCommandUsage(): Promise<CommandUsageRow[]> { return []; }
@@ -3517,6 +5761,9 @@ export class NullDatabase {
   async listGuilds(): Promise<GuildRow[]> { return []; }
   async countGuilds(): Promise<number> { return 0; }
   async updateGuildSettings(): Promise<void> {}
+  async renameGuild(): Promise<{ ok: boolean; message: string }> {
+    return { ok: false, message: '数据库没启用' };
+  }
   async transferGuild(): Promise<void> {}
   async setGuildRole(): Promise<number> { return 0; }
   async countGuildVices(): Promise<number> { return 0; }
@@ -3531,6 +5778,68 @@ export class NullDatabase {
   async addGuildDonation(): Promise<number> { return 0; }
   async addGuildChatPoints(): Promise<number> { return 0; }
   async getGuildPlayerNames(): Promise<Map<string, string>> { return new Map(); }
+  async getActiveGuildSeason(): Promise<GuildSeasonRow | null> { return null; }
+  async ensureGuildSeason(): Promise<GuildSeasonRow> {
+    return { id: 0, seq: 0, name: '', status: 'ended', startsAt: '', endsAt: '', createdAt: '' };
+  }
+  async startGuildSeason(): Promise<GuildSeasonRow> {
+    return { id: 0, seq: 0, name: '', status: 'ended', startsAt: '', endsAt: '', createdAt: '' };
+  }
+  async listGuildSeasons(): Promise<GuildSeasonRow[]> { return []; }
+  async getGuildWar(): Promise<GuildWarRow | null> { return null; }
+  async getActiveGuildWar(): Promise<GuildWarRow | null> { return null; }
+  async openGuildWar(): Promise<{ ok: boolean; message: string; war?: GuildWarRow }> {
+    return { ok: false, message: '数据库没启用，公会战用不了' };
+  }
+  async addGuildWarEvent(): Promise<void> {}
+  async signupGuildWar(): Promise<{ ok: boolean; message: string; starter?: boolean; lane?: GuildWarLane }> {
+    return { ok: false, message: '数据库没启用' };
+  }
+  async cancelGuildWarSignup(): Promise<boolean> { return false; }
+  async setGuildWarLane(): Promise<boolean> { return false; }
+  async getGuildWarPlayer(): Promise<GuildWarPlayerRow | null> { return null; }
+  async listGuildWarPlayers(): Promise<GuildWarPlayerRow[]> { return []; }
+  async getGuildWarLaneScores(): Promise<Array<{ guildId: number; lane: GuildWarLane; score: number }>> { return []; }
+  async getGuildWarFlags(): Promise<GuildWarFlagRow[]> { return []; }
+  async listGuildWarEvents(): Promise<GuildWarEventRow[]> { return []; }
+  async listGuildWarHistory(): Promise<GuildWarRow[]> { return []; }
+  async getGuildWarStats(guildId = 0, seasonId = 0): Promise<GuildWarStatsRow> {
+    return {
+      guildId, seasonId, guildName: '', played: 0, wins: 0, losses: 0, draws: 0, points: 0,
+      streak: 0, bestStreak: 0, flagsFor: 0, flagsAgainst: 0, scoreFor: 0, scoreAgainst: 0,
+      mvpCount: 0, updatedAt: '',
+    };
+  }
+  async listGuildWarStats(): Promise<GuildWarStatsRow[]> { return []; }
+  async getGuildWarRank(): Promise<number> { return 1; }
+  async countGuildWars(): Promise<number> { return 0; }
+  async countLiveGuildWars(): Promise<number> { return 0; }
+  async addGuildWarScore(): Promise<{
+    ok: boolean; message: string; points: number; lane: GuildWarLane; flagged: GuildWarLane[]; ended: boolean;
+  }> {
+    return { ok: false, message: '数据库没启用', points: 0, lane: 'center', flagged: [], ended: false };
+  }
+  async settleGuildWar(): Promise<GuildWarRow | null> { return null; }
+  async tickGuildWars(): Promise<{ locked: number; matched: number; settled: number; canceled: number }> {
+    return { locked: 0, matched: 0, settled: 0, canceled: 0 };
+  }
+  async forceMatchGuildWars(): Promise<{ locked: number; matched: number; settled: number; canceled: number }> {
+    return { locked: 0, matched: 0, settled: 0, canceled: 0 };
+  }
+  async challengeGuildWar(): Promise<{ ok: boolean; message: string; war?: GuildWarRow }> {
+    return { ok: false, message: '数据库没启用' };
+  }
+  async rejectGuildWarChallenge(): Promise<boolean> { return false; }
+  async addGuildWarChatScores(): Promise<number> { return 0; }
+  async addGuildWarDonation(): Promise<{ points: number; lane: GuildWarLane; ended: boolean }> {
+    return { points: 0, lane: 'center', ended: false };
+  }
+  async getGuildWarDaily(): Promise<{ starter: boolean; tasks: GuildWarMission[] }> {
+    return { starter: false, tasks: [] };
+  }
+  async claimGuildWarMission(): Promise<{ ok: boolean; message: string; reward: number }> {
+    return { ok: false, message: '数据库没启用', reward: 0 };
+  }
   async saveSetting(): Promise<string> { return ''; }
   async counts(): Promise<Record<string, number>> { return {}; }
   async close(): Promise<void> {}
