@@ -1,5 +1,6 @@
 import type { Router } from '../router';
 import type { BotDatabase } from '../db';
+import { buildRankResult } from './rankview';
 
 const FORTUNES = ['大吉', '中吉', '小吉', '吉', '半吉', '平', '末吉', '小凶', '凶', '大凶'];
 const YI = ['摸鱼', '吃饭', '早睡', '开会', '表白', '发货', '备份', '健身', '读文档', '发呆'];
@@ -100,16 +101,30 @@ export function registerPopularFeatures(router: Router, db: BotDatabase): void {
   router.register({
     name: '积分榜',
     aliases: ['rank', '积分', 'points'],
-    description: '查看积分排行前 10',
+    description: '积分排行：/积分榜 [页码]（每页 10 名，有多少列多少）',
     markdown: true,
-    handler: async () => {
-      const top = await db.getCheckins();
-      if (top.length === 0) return '# 积分榜\n\n还没有人签到，抢个头名？';
+    handler: async ({ rawArgs }) => {
+      const pageSize = 10;
+      const page = Math.max(1, Number(rawArgs.trim()) || 1);
+      const [top, total] = await Promise.all([
+        db.getCheckins(pageSize, (page - 1) * pageSize),
+        db.countCheckins(),
+      ]);
+      if (total === 0) return '# 积分榜\n\n还没有人签到，抢个头名？';
+      const pages = Math.max(1, Math.ceil(total / pageSize));
+      if (top.length === 0) return `没有第 ${page} 页了，一共 ${pages} 页`;
       const medals = ['🥇', '🥈', '🥉'];
-      const lines = top
-        .slice(0, 10)
-        .map((record, index) => `${medals[index] ?? `${index + 1}.`} **${record.name}** — ${record.points} 分 · 连续 ${record.streak} 天`);
-      return ['# 🏆 积分榜', '', ...lines, '', '> 发 `/签到` 每天都能往上爬一点'].join('\n');
+      const lines = top.map((record, index) => {
+        const rank = (page - 1) * pageSize + index + 1;
+        return `${medals[rank - 1] ?? `${rank}.`} **${record.name}** — ${record.points} 分 · 连续 ${record.streak} 天`;
+      });
+      return buildRankResult({
+        title: '🏆 积分榜',
+        meta: `共 ${total} 人 · 第 ${page}/${pages} 页`,
+        lines,
+        plain: ['🏆 积分榜', '──────────────────', ...lines.map((line) => line.replace(/\*\*/g, '')), '发 /签到 每天都能往上爬一点'].join('\n'),
+        nav: { command: '积分榜', page, pages },
+      });
     },
   });
 

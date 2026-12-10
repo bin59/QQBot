@@ -3,6 +3,7 @@ import type { BotDatabase } from '../db';
 import type { PlanLookup, PlanProfile, PlanSummary } from '../plan';
 import { NullPlanReader } from '../plan';
 import { skinPngFor } from '../skin';
+import { buildRankResult, rankLine } from './rankview';
 
 /**
  * 服务器数据查询：南瓜币排行、玩家档案、在线列表、玩家列表、服务器概况。
@@ -10,10 +11,13 @@ import { skinPngFor } from '../skin';
  */
 
 const PAGE_SIZE = 10;
-const MAX_PAGE = 5;
+/** 榜单不截断名次：有多少人排多少页（用 Infinity 表示没有上限）。 */
+const MAX_PAGE = Number.POSITIVE_INFINITY;
 /** 玩家列表页更大：几百号人，10 条一页会翻到天荒地老。 */
 const LIST_PAGE_SIZE = 15;
-const LIST_MAX_PAGE = 10;
+const LIST_MAX_PAGE = Number.POSITIVE_INFINITY;
+/** 只是防手滑输天文数字，不是名次上限。 */
+const PAGE_CEILING = 10_000;
 
 /** 千分位；digits=0 用于排行榜，档案里用默认 2 位。 */
 export function formatMoney(value: number, digits = 2): string {
@@ -109,15 +113,16 @@ function planOf(bot: { plan?: PlanLookup }): PlanLookup | null {
 
 const NO_PLAN = '服务器数据没连上：Plan 只读库未启用（QQBOT_PLAN_ENABLED=false，或正在 dry-run）。';
 
-/** 实际能翻几页：最多 maxPage 页，避免排行榜刷屏。 */
+/** 实际能翻几页：按真实总数算，不截断。 */
 function pagesOf(total: number, pageSize = PAGE_SIZE, maxPage = MAX_PAGE): number {
   return Math.max(1, Math.min(maxPage, Math.ceil(total / pageSize)));
 }
 
-/** 页码参数：纯数字且在 1~maxPage 内才认，其它一律第 1 页。 */
+/** 页码参数：纯数字且在合理范围内才认，其它一律第 1 页。 */
 function parsePage(raw: string, maxPage = MAX_PAGE): number {
   const parsed = Number(raw.trim());
-  return Number.isInteger(parsed) && parsed >= 1 && parsed <= maxPage ? parsed : 1;
+  const cap = Math.min(maxPage, PAGE_CEILING);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= cap ? parsed : 1;
 }
 
 /** 排行榜页脚：第几页、下一页、只列前 N 名；单页且没截断时留空，不占版面。 */
@@ -132,7 +137,6 @@ function rankFooter(
   const foot: string[] = [];
   if (pages > 1) foot.push(`第 ${page}/${pages} 页`);
   if (page < pages) foot.push(`/${command} ${page + 1} 看下一页`);
-  if (total > maxPage * pageSize) foot.push(`只列前 ${maxPage * pageSize} 名`);
   return foot.join(' · ');
 }
 
@@ -156,8 +160,7 @@ export function registerServerInfoCommands(
     handler: async ({ bot, rawArgs }) => {
       const plan = planOf(bot);
       if (!plan) return NO_PLAN;
-      const parsed = Number(rawArgs.trim());
-      const page = Number.isInteger(parsed) && parsed >= 1 && parsed <= MAX_PAGE ? parsed : 1;
+      const page = parsePage(rawArgs);
       try {
         const [rows, total] = await Promise.all([
           plan.topBalances(PAGE_SIZE, (page - 1) * PAGE_SIZE),
@@ -172,7 +175,18 @@ export function registerServerInfoCommands(
           const rank = (page - 1) * PAGE_SIZE + i + 1;
           return `${rankBadge(rank)} ${who(row.name, row.platform)} · ${formatMoney(row.balance, 0)}`;
         });
-        return board('🎃 南瓜币排行榜', total, lines, rankFooter(page, total, '南瓜币'));
+        const pages = pagesOf(total);
+        return buildRankResult({
+          title: '🎃 南瓜币排行榜',
+          meta: `共 ${total} 人 · 第 ${page}/${pages} 页`,
+          lines: rows.map((row, i) => rankLine(
+            rankBadge((page - 1) * PAGE_SIZE + i + 1),
+            who(row.name, row.platform),
+            formatMoney(row.balance, 0),
+          )),
+          plain: board('🎃 南瓜币排行榜', total, lines, rankFooter(page, total, '南瓜币')),
+          nav: { command: '南瓜币', page, pages },
+        });
       } catch (error) {
         return `查排行失败：${error instanceof Error ? error.message : String(error)}`;
       }
@@ -201,7 +215,18 @@ export function registerServerInfoCommands(
           const sessions = row.extra > 0 ? ` · ${formatMoney(row.extra, 0)} 次登录` : '';
           return `${rankBadge(rank)} ${who(row.name, row.platform)} · ${formatPlaytime(row.value)}${sessions}`;
         });
-        return board('⏱ 在线时长榜（含挂机）', total, lines, rankFooter(page, total, '在线榜'));
+        const pages = pagesOf(total);
+        return buildRankResult({
+          title: '⏱ 在线时长榜（含挂机）',
+          meta: `共 ${total} 人 · 第 ${page}/${pages} 页`,
+          lines: rows.map((row, i) => {
+            const rank = (page - 1) * PAGE_SIZE + i + 1;
+            const sessions = row.extra > 0 ? ` · ${formatMoney(row.extra, 0)} 次登录` : '';
+            return `${rankBadge(rank)} **${who(row.name, row.platform)}** ${formatPlaytime(row.value)}${sessions}`;
+          }),
+          plain: board('⏱ 在线时长榜（含挂机）', total, lines, rankFooter(page, total, '在线榜')),
+          nav: { command: '在线榜', page, pages },
+        });
       } catch (error) {
         return `查在线榜失败：${error instanceof Error ? error.message : String(error)}`;
       }
@@ -230,7 +255,18 @@ export function registerServerInfoCommands(
           const pvp = row.extra > 0 ? ` · 被玩家杀 ${formatMoney(row.extra, 0)} 次` : '';
           return `${rankBadge(rank)} ${who(row.name, row.platform)} · ${formatMoney(row.value, 0)} 次${pvp}`;
         });
-        return board('💀 阵亡榜', total, lines, rankFooter(page, total, '阵亡榜'));
+        const pages = pagesOf(total);
+        return buildRankResult({
+          title: '💀 阵亡榜',
+          meta: `共 ${total} 人 · 第 ${page}/${pages} 页`,
+          lines: rows.map((row, i) => {
+            const rank = (page - 1) * PAGE_SIZE + i + 1;
+            const pvp = row.extra > 0 ? ` · 被玩家杀 ${formatMoney(row.extra, 0)} 次` : '';
+            return `${rankBadge(rank)} **${who(row.name, row.platform)}** \`${formatMoney(row.value, 0)} 次\`${pvp}`;
+          }),
+          plain: board('💀 阵亡榜', total, lines, rankFooter(page, total, '阵亡榜')),
+          nav: { command: '阵亡榜', page, pages },
+        });
       } catch (error) {
         return `查阵亡榜失败：${error instanceof Error ? error.message : String(error)}`;
       }
@@ -259,7 +295,18 @@ export function registerServerInfoCommands(
           const pvp = row.extra > 0 ? ` · 玩家 ${formatMoney(row.extra, 0)}` : '';
           return `${rankBadge(rank)} ${who(row.name, row.platform)} · ${formatMoney(row.value, 0)} 杀${pvp}`;
         });
-        return board('⚔️ 击杀榜', total, lines, rankFooter(page, total, '击杀榜'));
+        const pages = pagesOf(total);
+        return buildRankResult({
+          title: '⚔️ 击杀榜',
+          meta: `共 ${total} 人 · 第 ${page}/${pages} 页`,
+          lines: rows.map((row, i) => {
+            const rank = (page - 1) * PAGE_SIZE + i + 1;
+            const pvp = row.extra > 0 ? ` · 玩家 ${formatMoney(row.extra, 0)}` : '';
+            return `${rankBadge(rank)} **${who(row.name, row.platform)}** \`${formatMoney(row.value, 0)} 杀\`${pvp}`;
+          }),
+          plain: board('⚔️ 击杀榜', total, lines, rankFooter(page, total, '击杀榜')),
+          nav: { command: '击杀榜', page, pages },
+        });
       } catch (error) {
         return `查击杀榜失败：${error instanceof Error ? error.message : String(error)}`;
       }
@@ -367,7 +414,19 @@ export function registerServerInfoCommands(
         const out = [`👥 玩家列表 · 共 ${total} 人`, ...(head ? [head] : []), RULE, ...lines];
         const foot = rankFooter(page, total, '玩家列表', LIST_PAGE_SIZE, LIST_MAX_PAGE);
         if (foot) out.push(RULE, foot);
-        return out.join('\n');
+        const pages = pagesOf(total, LIST_PAGE_SIZE, LIST_MAX_PAGE);
+        return buildRankResult({
+          title: '👥 玩家列表',
+          meta: `共 ${total} 人 · 第 ${page}/${pages} 页${head ? ` · ${head}` : ''}`,
+          lines: rows.map((row, i) => {
+            const idx = String((page - 1) * LIST_PAGE_SIZE + i + 1).padStart(2, '0');
+            const when = row.online ? '🟢 在线中' : formatAgo(row.lastSeen);
+            const play = row.totalSeconds > 0 ? ` · 累计 ${formatPlaytime(row.totalSeconds)}` : '';
+            return `\`${idx}\` **${who(row.name, row.platform)}** · ${when}${play}`;
+          }),
+          plain: out.join('\n'),
+          nav: { command: '玩家列表', page, pages },
+        });
       } catch (error) {
         return `查玩家列表失败：${error instanceof Error ? error.message : String(error)}`;
       }

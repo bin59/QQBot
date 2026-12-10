@@ -1,5 +1,49 @@
 # 变更记录
 
+## 2.32.4 (2026-12-10)
+
+- **榜单不再截断名次：有多少人列多少页**。原来南瓜币 / 在线 / 阵亡 / 击杀都卡在 `MAX_PAGE = 5`（5×10=50 名），玩家列表卡在 10 页（150 名），公会排行卡 5 页，公会战战报 / 排行卡 5 页，积分榜只取前 10。
+  - `serverinfo.ts`：`MAX_PAGE` / `LIST_MAX_PAGE` 改为 `Infinity`，页数按真实总数算；页脚去掉「只列前 N 名」；仍保留 `PAGE_CEILING = 10000` 防手滑输入天文页码。
+  - `guild.ts`：公会排行去掉 `Math.min(5, …)`，按 `ceil(total / 10)` 出页。
+  - `guildwar.ts`：战报按 `countGuildWarEvents` 真实条数分页（一页 8 条），排行 `listGuildWarStats(…, 1000)` 全量 + 按 10 条分页，页码越界自动收束到末页。
+  - `popular.ts`：`/积分榜 [页码]` 支持翻页，每页 10 名，`getCheckins(limit, offset)` + `countCheckins()` 分页查询。
+  - `db.ts`：新增 `countCheckins()`、`countGuildWarEvents(warId)`，`getCheckins` 支持 limit/offset（默认仍 100 兼容旧调用），`listGuildWarStats` 上限 100 → 5000。
+- 验证：`npm run build` 通过，全量 **280/280**（新增 `tests/popular.test.ts` 2 条：15 人两页、空表与翻过头；`serverinfo` / `guildwar` 的旧断言同步）。
+
+## 2.32.3 (2026-12-10)
+
+- **按钮标签省略号修复**：用户实测「图标 + 超过 3 个中文字会显示省略号」。新增 `fitButtonLabel` / `labelWidth`（`src/messages.ts`）：按显示宽度截断，emoji 与中文各算两格、ASCII 算一格，统一收到 8 格以内（约「图标 + 2 字」）；`keyboardRow` 构造时自动兜底，`visitedLabel` 同样处理。榜单翻页键改成 `«首页 / ‹上页 / 下页› / 末页»`，跳转键改成 `🎃南瓜 / ⏱在线 / 💀阵亡 / ⚔击杀 / 👥玩家 / 🏆积分 / 🏰公会 / 🔥战报`，自检按钮也同步缩短。
+- **每日早安插件**（`src/features/morning.ts`）：内置 **44 条**文案，分元气 / 治愈 / 搞怪 / 生存服梗 / 天气 / 文艺六类；按「日期 + 群 OpenID」哈希选一条，同一天稳定、跨天变化，重启或多实例都不会各发各的。
+  - 命令：`/早安`（立即预览）、`/早安开 [08:00]`（管理员，本群每天定时）、`/早安关`、`/早安图 <https://…|off>`（配图，多个逗号隔开每天随机选一张）。
+  - 复用 `bot_schedules` 表，不新增迁移；`Scheduler.tick()` 见到 `morning:` 前缀就走早安渲染，markdown + 内嵌图片失败自动退纯文本，保证早安一定发得出去。
+  - **图片**：markdown 正文支持官方 `![text #600px #240px](https://…)` 语法（平台下载转存），按钮本身不支持图片，已在 README 说明。
+  - `BotDatabase` 新增 `updateScheduleContent(id, content)`（换配图不用删了重建任务）。
+- 验证：`npm run build` 通过，全量 **278/278**（新增 `tests/morning.test.ts` 5 条 + `messages.test.ts` 1 条；`rankview.test.ts` 标签断言同步）。
+
+## 2.32.2 (2026-12-10)
+
+- **按钮自检升级为诊断模式：一次回显官方错误码**。用户实测「自检能看到按钮、榜单却是纯文本」——两条路径只差按钮构造（榜单是多行 + data 带空格参数），靠猜没意义。自检命令改为逐一测试 **4 种组合**（简单按钮 / 榜单同款按钮 × Markdown / 纯文本），把每种的 `✅ 成功` 或 `❌ code=<官方错误码>` 汇总回群里，一次定位卡在哪一级。
+  - 榜单同款按钮直接用 `rankButtons({command:'南瓜币',page:2,pages:3})` 生成，与真实榜单完全一致，不再是手搓的近似值。
+  - 错误码取自 `ApiError.code`（如 `40034029` 键盘行列超限、`40034127` 无 Markdown 模板权限），照抄即可对照官方文档。
+  - `/按钮自检` 描述同步更新；`tests/keyboardSelfTest.test.ts` 重写为 3 条（全成功 / 多行被拒回显 code / Markdown 没权限时纯文本仍可用）。
+  - 验证：`npm run build` 通过，全量 **272/272**。
+
+## 2.32.1 (2026-12-10)
+
+- **修「按钮没显示」：Markdown 失败不再连按钮一起丢**。原来富消息发送只试 `Markdown + 按钮`，后台没开 Markdown 能力就整条退回纯文本，按钮跟着没了——看起来像「keyboard 权限没开」。实际上榜单用的是**内嵌指令按钮**（actionType=2），不需要后台申请「消息按钮模板」，而 `msg_type=0` 的纯文本消息同样能带 keyboard。
+  - `router` 富消息改成**三级降级**：① Markdown + 按钮 → ② 纯文本 + 按钮（按钮保住，能点能翻页）→ ③ 纯文本兜底。只有按钮整体发不出去才用到第 ③ 级。
+  - 新增 `/按钮自检`（别名 `/keyboardtest`、`/键测`）：实际发一条带 3 个指令按钮（签到 / 积分榜 / 南瓜币）的消息，把成功级别回给群里；Markdown 没权限会说明按钮仍可用，按钮也发不出去才提示去 q.qq.com → 高阶能力申请 Markdown / 消息按钮模板（每月 15-20 号审核）。
+  - 验证：`npm run build` 通过，全量 **272/272**（新增 `tests/rankview.test.ts` 三级降级 1 条、`tests/keyboardSelfTest.test.ts` 3 条：markdown 可用 / markdown 没权限保按钮 / 全失败给指引）。
+
+## 2.32.0 (2026-12-09)
+
+- **排行榜全面 markdown 化 + 网页式按钮**：积分榜、南瓜币、在线榜、阵亡榜、击杀榜、玩家列表、公会排行、公会战战报 / 赛季排行统一用 markdown 排版（`#` 标题、`>` 统计引用、加粗名字、等宽数值、`---` 分割线），正文下方挂官方 keyboard 按钮——操作跟网页一样。
+  - 新增 `src/features/rankview.ts`：`rankMarkdown` / `rankLine` / `rankButtons` / `buildRankResult` 统一渲染，按钮走官方 **actionType=2 指令按钮**（`enter:true` 自动发送），点击即发 `/命令 页码`，无需注册 interaction 回调。
+  - 翻页行按当前页动态生成：首页只给「1/N · 下一页 › · 末页 »」，中间页四键齐全「« 首页 / ‹ 上一页 / N/M / 下一页 › / 末页 »」，末页只给首页 / 上一页 / 页码；单页榜单不显示翻页行。
+  - 第二、三行是**跨榜跳转**：🎃南瓜币 / ⏱在线榜 / 💀阵亡榜 / ⚔️击杀榜 / 👥玩家列表 / 🏆积分榜 / 🏰公会榜 / 🔥公会战，一行 4 个，点一下直接发对应命令。
+  - `router` 新增 `RichCommandResult`（`markdown` + `plain` + `buttons`）：有 `replyWithButtons` 就发 markdown + keyboard，失败降级纯文本；mock / 老环境没有该方法时直接发 `plain`，旧命令输出格式一个字不变。
+- 验证：`npm run build` 通过，全量 **268/268**（新增 `tests/rankview.test.ts` 4 条：三态翻页按钮、跨榜跳转数据、markdown/降级格式、router 发送与两级降级）。
+
 ## 2.31.3 (2026-12-09)
 
 - **找到「拉取全 0」的真凶：页跨度太大**。用户实测 qun.qq.com 网页自己发的是 `gc=群号&st=0&end=40&sort=0&bkn=…`，`st`/`end` 是**闭区间**，一页正好 **41 个**。之前默认按 100 一页发，接口直接回空列表（`count` 有数、`members` 空），「检查登录」（10 条）反而正常。

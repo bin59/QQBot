@@ -325,7 +325,7 @@ test('/玩家列表：在线标记、最近在线、翻页', async () => {
   assert.match(text, /🎮 本页 1 人在线/);
   assert.match(text, /01 · \.Player60748935（基岩） · 🟢 在线中 · 累计 14 天 10 小时/);
   assert.match(text, /02 · PumpkinVegetable · 3 小时前 · 累计 8 天 1 小时/);
-  assert.match(text, /第 1\/10 页 · \/玩家列表 2 看下一页 · 只列前 150 名/);
+  assert.match(text, /第 1\/19 页 · \/玩家列表 2 看下一页/);
 
   let captured = -1;
   const page2 = fakePlan({

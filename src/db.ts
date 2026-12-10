@@ -1712,14 +1712,22 @@ export class Database {
     return (rows[0] as unknown as CheckinRow) ?? null;
   }
 
-  async getCheckins(): Promise<CheckinRow[]> {
+  async getCheckins(limit = 100, offset = 0): Promise<CheckinRow[]> {
+    const size = Math.max(1, Math.min(100_000, Math.trunc(limit)));
+    const skip = Math.max(0, Math.trunc(offset));
     const rows = await this.q<RowDataPacket[]>(
       `SELECT \`key\`, \`name\`, DATE_FORMAT(\`last_date\`, '%Y-%m-%d') AS \`last\`, \`streak\`, \`total\`,
               \`points\`, COALESCE(\`spent_points\`, 0) AS \`spentPoints\`,
               COALESCE(\`fish_points\`, 0) AS \`fishPoints\`
-       FROM ${this.t('checkins')} ORDER BY \`points\` DESC, \`total\` DESC LIMIT 100`,
+       FROM ${this.t('checkins')} ORDER BY \`points\` DESC, \`total\` DESC LIMIT ${size} OFFSET ${skip}`,
     );
     return rows as unknown as CheckinRow[];
+  }
+
+  /** 签到总人数：积分榜按真实总数分页，不再截断。 */
+  async countCheckins(): Promise<number> {
+    const rows = await this.q<RowDataPacket[]>(`SELECT COUNT(*) AS \`count\` FROM ${this.t('checkins')}`);
+    return Number(rows[0]?.count ?? 0);
   }
 
   /**
@@ -3850,6 +3858,14 @@ export class Database {
     );
   }
 
+  /** 更新定时任务内容（早安配图等，不用删了重建）。 */
+  async updateScheduleContent(id: number, content: string): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('schedules')} SET \`content\` = ? WHERE \`id\` = ?`, [content, id],
+    );
+    return result.affectedRows;
+  }
+
   async setScheduleEnabled(id: number, enabled: boolean): Promise<number> {
     const result = await this.q<ResultSetHeader>(
       `UPDATE ${this.t('schedules')} SET \`enabled\` = ? WHERE \`id\` = ?`, [enabled ? 1 : 0, id],
@@ -4742,6 +4758,14 @@ export class Database {
     });
   }
 
+  /** 这场战事一共多少条战报：战报按真实条数分页。 */
+  async countGuildWarEvents(warId: number): Promise<number> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`count\` FROM ${this.t('guild_war_events')} WHERE \`war_id\` = ?`, [warId],
+    );
+    return Number(rows[0]?.count ?? 0);
+  }
+
   async listGuildWarEvents(warId: number, limit = 20, offset = 0): Promise<GuildWarEventRow[]> {
     const rows = await this.q<RowDataPacket[]>(
       `SELECT e.\`id\`, e.\`war_id\` AS \`warId\`, e.\`guild_id\` AS \`guildId\`,
@@ -4832,7 +4856,7 @@ export class Database {
        JOIN ${this.t('guilds')} g ON g.\`id\` = s.\`guild_id\`
        WHERE s.\`season_id\` = ?
        ORDER BY s.\`points\` DESC, s.\`wins\` DESC, s.\`score_for\` DESC
-       LIMIT ${Math.max(1, Math.min(100, Math.trunc(limit)))}`,
+       LIMIT ${Math.max(1, Math.min(5000, Math.trunc(limit)))}`,
       [seasonId],
     );
     return rows.map((row) => ({
@@ -5583,6 +5607,7 @@ export class NullDatabase {
   async init(): Promise<number> { return 0; }
   async getCheckin(): Promise<CheckinRow | null> { return null; }
   async getCheckins(): Promise<CheckinRow[]> { return []; }
+  async countCheckins(): Promise<number> { return 0; }
   async spendCheckinPoints(): Promise<boolean> { return false; }
   async addCheckinPoints(): Promise<number> { return 0; }
   async checkin(): Promise<string> { return '数据库未启用'; }
@@ -5729,6 +5754,7 @@ export class NullDatabase {
     return { ...input, id: 0, lastRun: '', createdAt: '' };
   }
   async updateScheduleRun(): Promise<void> {}
+  async updateScheduleContent(): Promise<number> { return 0; }
   async setScheduleEnabled(): Promise<number> { return 0; }
   async deleteSchedule(): Promise<number> { return 0; }
   async getGameData(): Promise<GameStatsRow | null> { return null; }
@@ -5801,6 +5827,7 @@ export class NullDatabase {
   async listGuildWarPlayers(): Promise<GuildWarPlayerRow[]> { return []; }
   async getGuildWarLaneScores(): Promise<Array<{ guildId: number; lane: GuildWarLane; score: number }>> { return []; }
   async getGuildWarFlags(): Promise<GuildWarFlagRow[]> { return []; }
+  async countGuildWarEvents(): Promise<number> { return 0; }
   async listGuildWarEvents(): Promise<GuildWarEventRow[]> { return []; }
   async listGuildWarHistory(): Promise<GuildWarRow[]> { return []; }
   async getGuildWarStats(guildId = 0, seasonId = 0): Promise<GuildWarStatsRow> {

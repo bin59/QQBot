@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileTypeOf, mediaKindOf, prepareLocalMedia } from '../src/image';
-import { keyboardRow, tuwenCard, withKeyboard, withQuote } from '../src/messages';
+import { fitButtonLabel, keyboardRow, labelWidth, tuwenCard, withKeyboard, withQuote } from '../src/messages';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -70,4 +70,17 @@ test('引用回复附加 message_reference', () => {
   const message = withQuote({ msg_type: 0, content: '收到' }, 'REFIDX_x');
   assert.deepEqual(message.message_reference, { message_id: 'REFIDX_x' });
   assert.throws(() => withQuote({ msg_type: 0 }, ''), /不能为空/);
+});
+
+test('按钮标签按显示宽度收口，emoji 和中文各算两格', () => {
+  assert.equal(labelWidth('🎃南瓜'), 6);
+  assert.equal(labelWidth('下一页'), 6);
+  assert.equal(labelWidth('1/3'), 3);
+  assert.equal(fitButtonLabel('👥玩家列表'), '👥玩家列');
+  assert.equal(fitButtonLabel('📝 签到'), '📝签到');
+  assert.equal(fitButtonLabel('下一页 ›'), '下一页›');
+  const row = keyboardRow([
+    { id: 'a', label: '🎃南瓜币排行榜', actionType: 2, data: '/南瓜币' },
+  ]);
+  assert.equal(row.buttons[0]!.render_data.label, '🎃南瓜币');
 });

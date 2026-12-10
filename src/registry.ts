@@ -11,6 +11,7 @@ import { registerAiCommands } from './features/ai';
 import { registerModerationCommands } from './features/moderation';
 import { registerMuteCommands } from './features/mute';
 import { registerSchedulerCommands } from './features/scheduler';
+import { registerMorningCommands } from './features/morning';
 import { registerToolCommands } from './features/tools';
 import { registerGameCommands } from './features/games';
 import { registerCardCommands } from './features/cards';
@@ -32,6 +33,7 @@ export function registerAllCommands(bot: QQBot, config: Config, db: BotDatabase,
   registerModerationCommands(bot.router, db);
   registerMuteCommands(bot.router, db);
   registerSchedulerCommands(bot.router, db);
+  registerMorningCommands(bot.router, db);
   registerToolCommands(bot.router, config, db);
   registerGameCommands(bot.router, db);
   registerCardCommands(bot.router);

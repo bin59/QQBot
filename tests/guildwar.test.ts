@@ -221,6 +221,10 @@ class WarMemoryDb {
       .map(([key, value]) => ({ warId, lane: value.lane, guildId: value.guildId, capturedAt: '' }));
   }
 
+  async countGuildWarEvents(warId: number) {
+    return this.events.filter((row) => row.warId === warId).length;
+  }
+
   async listGuildWarEvents(warId: number, limit = 20, offset = 0) {
     return this.events
       .filter((row) => row.warId === warId)

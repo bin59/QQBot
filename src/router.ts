@@ -2,6 +2,7 @@ import type { Config } from './config';
 import type { Logger } from './logger';
 import type { MessageContext, OutgoingMessage, SendResult } from './types';
 import type { QQBot } from './bot';
+import type { ButtonSpec } from './messages';
 
 export interface CommandContext {
   ctx: MessageContext;
@@ -11,7 +12,14 @@ export interface CommandContext {
   reply: (text: string) => Promise<SendResult>;
 }
 
-export type CommandResult = string | OutgoingMessage | void;
+/** 富文本命令结果：markdown 正文 + 网页式按钮。markdown 或按钮发不出去就降级纯文本。 */
+export interface RichCommandResult {
+  markdown: string;
+  plain?: string;
+  buttons: ButtonSpec[][];
+}
+
+export type CommandResult = string | OutgoingMessage | RichCommandResult | void;
 
 export interface Command {
   name: string;
@@ -167,8 +175,41 @@ export class Router {
         } else {
           await bot.reply(ctx, result);
         }
+      } else if (result && typeof result === 'object' && 'buttons' in result && Array.isArray(result.buttons)) {
+        // 富文本榜单三级降级，尽量把按钮留住：
+        //   1) markdown + 按钮（最好看）
+        //   2) 纯文本 + 按钮（Markdown 权限没开时，指令按钮照样能发、能翻页）
+        //   3) 纯文本兜底（连按钮都发不出去）
+        // 内嵌指令按钮不需要后台申请「消息按钮模板」，所以第 2 级通常就够了。
+        const rich = result as RichCommandResult;
+        const text = rich.plain ?? rich.markdown;
+        const replyWithButtons = (bot as unknown as {
+          replyWithButtons?: (ctx: MessageContext, content: string, rows: ButtonSpec[][], options?: { markdown?: boolean }) => Promise<SendResult>;
+        }).replyWithButtons;
+        if (typeof replyWithButtons === 'function') {
+          try {
+            await replyWithButtons.call(bot, ctx, rich.markdown, rich.buttons, { markdown: true });
+          } catch (markdownError) {
+            this.logger.warn('Markdown 榜单发送失败，改用纯文本 + 按钮', {
+              command: command.name,
+              error: String(markdownError),
+            });
+            try {
+              // msg_type=0 的文本消息也能带内嵌 keyboard，按钮不依赖 Markdown 权限
+              await replyWithButtons.call(bot, ctx, text, rich.buttons, { markdown: false });
+            } catch (buttonError) {
+              this.logger.warn('带按钮消息也失败，最终降级为纯文本', {
+                command: command.name,
+                error: String(buttonError),
+              });
+              await bot.reply(ctx, text);
+            }
+          }
+        } else {
+          await bot.reply(ctx, text);
+        }
       } else if (result && typeof result === 'object') {
-        await bot.sendTo(ctx.scene, ctx.targetOpenid, result);
+        await bot.sendTo(ctx.scene, ctx.targetOpenid, result as OutgoingMessage);
       }
     } catch (error) {
       this.logger.error('命令执行失败', { command: command.name, error: String(error) });

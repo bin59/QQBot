@@ -8,6 +8,7 @@ import type { Logger } from '../logger';
 import { normalizeText } from '../text';
 import { resolveMemberTarget } from '../target';
 import { laneLabel } from '../guildwar';
+import { buildRankResult, rankLine } from './rankview';
 
 /**
  * 公会系统：全部数据落在机器人自己的 MySQL（Plan 是只读库，写不了）。
@@ -238,7 +239,7 @@ export function registerGuildCommands(router: Router, db: BotDatabase): void {
         case '列表':
         case '排行':
         case 'list': {
-          const page = Math.max(1, Math.min(5, Number(args[1]) || 1));
+          const page = Math.max(1, Number(args[1]) || 1);
           const total = await db.countGuilds();
           if (total === 0) return '还没有公会，第一个吃螃蟹的可以 /公会 创建 <名字>';
           const rows = await db.listGuilds(GUILD_PAGE, (page - 1) * GUILD_PAGE);
@@ -248,9 +249,18 @@ export function registerGuildCommands(router: Router, db: BotDatabase): void {
             return `${rank}. ${guild.name} · ${guild.memberCount} 人 · 贡献 ${money(guild.contribution)}`;
           });
 
-          const pages = Math.min(5, Math.ceil(total / GUILD_PAGE));
+          const pages = Math.max(1, Math.ceil(total / GUILD_PAGE));
           const foot = pages > 1 ? `第 ${page}/${pages} 页${page < pages ? ` · /公会 列表 ${page + 1}` : ''}` : '';
-          return [`🏰 公会排行 · 共 ${total} 个`, RULE, ...lines, ...(foot ? [RULE, foot] : [])].join('\n');
+          return buildRankResult({
+            title: '🏰 公会排行',
+            meta: `共 ${total} 个 · 第 ${page}/${pages} 页`,
+            lines: rows.map((guild, i) => {
+              const rank = (page - 1) * GUILD_PAGE + i + 1;
+              return rankLine(`${rank}.`, guild.name, `${guild.memberCount} 人 · 贡献 ${money(guild.contribution)}`);
+            }),
+            plain: [`🏰 公会排行 · 共 ${total} 个`, RULE, ...lines, ...(foot ? [RULE, foot] : [])].join('\n'),
+            nav: { command: '公会 列表', page, pages },
+          });
         }
 
         case '成员':

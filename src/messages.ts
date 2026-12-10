@@ -1,5 +1,37 @@
 import type { KeyboardButton, OutgoingMessage } from './types';
 
+/**
+ * 按钮标签的显示宽度：QQ 客户端里一个 emoji 或中文约占两格，ASCII 占一格。
+ * 实测「图标 + 3 个中文字」就可能被省略号截断，所以统一按宽度收口。
+ */
+function charWidth(char: string): number {
+  const cp = char.codePointAt(0) ?? 0;
+  if (cp === 0xFE0F || cp === 0x200D) return 0; // 变体选择符 / ZWJ 不单独占宽
+  if (cp >= 0x1F000 || (cp >= 0x2600 && cp <= 0x27BF)) return 2; // emoji
+  if ((cp >= 0x2E80 && cp <= 0x9FFF) || (cp >= 0xFF00 && cp <= 0xFFEF)) return 2; // CJK / 全角
+  return 1;
+}
+
+export function labelWidth(text: string): number {
+  let width = 0;
+  for (const char of text) width += charWidth(char);
+  return width;
+}
+
+/** 把标签压到 maxWidth 格以内（默认 8 格 ≈ 图标 + 两个中文字还富裕）。 */
+export function fitButtonLabel(text: string, maxWidth = 8): string {
+  const cleaned = String(text ?? '').replace(/\s+/g, '');
+  let width = 0;
+  let out = '';
+  for (const char of cleaned) {
+    const next = width + charWidth(char);
+    if (next > maxWidth) break;
+    out += char;
+    width = next;
+  }
+  return out;
+}
+
 export interface ButtonSpec {
   id: string;
   label: string;
@@ -35,8 +67,8 @@ export function keyboardRow(buttons: ButtonSpec[]): { buttons: KeyboardButton[] 
       return {
         id: button.id,
         render_data: {
-          label: button.label.slice(0, 10),
-          ...(button.visitedLabel ? { visited_label: button.visitedLabel.slice(0, 10) } : {}),
+          label: fitButtonLabel(button.label),
+          ...(button.visitedLabel ? { visited_label: fitButtonLabel(button.visitedLabel) } : {}),
           style: button.style ?? 1,
         },
         action,

@@ -26,6 +26,7 @@ const { registerAiCommands } = require(path.join(dist, 'features/ai'));
 const { registerModerationCommands } = require(path.join(dist, 'features/moderation'));
 const { registerMuteCommands } = require(path.join(dist, 'features/mute'));
 const { registerSchedulerCommands } = require(path.join(dist, 'features/scheduler'));
+const { registerMorningCommands } = require(path.join(dist, 'features/morning'));
 const { registerToolCommands } = require(path.join(dist, 'features/tools'));
 const { registerGameCommands } = require(path.join(dist, 'features/games'));
 const { registerCardCommands } = require(path.join(dist, 'features/cards'));
@@ -47,6 +48,7 @@ registerAiCommands(bot.router, config, bot.db, logger);
 registerModerationCommands(bot.router, bot.db);
 registerMuteCommands(bot.router, bot.db);
 registerSchedulerCommands(bot.router, bot.db);
+registerMorningCommands(bot.router, bot.db);
 registerToolCommands(bot.router, config, bot.db);
 registerGameCommands(bot.router, bot.db);
 registerCardCommands(bot.router);
@@ -61,7 +63,7 @@ const pages = [
     title: '基础 · 消息',
     groups: [
       { name: '基础 · 查询', items: ['help', 'menu', 'ping', 'echo', 'fix', 'id', 'search', '搜索', 'status', 'config'] },
-      { name: '消息 · 富媒体', items: ['say', '发图', '发视频', '发媒体', '发语音', '发文件', '引用', '撤回', '撤回列表', '按钮', '卡片', '解析', 'md', 'md模板'] },
+      { name: '消息 · 富媒体', items: ['say', '发图', '发视频', '发媒体', '发语音', '发文件', '引用', '撤回', '撤回列表', '按钮', '按钮自检', '卡片', '解析', 'md', 'md模板'] },
     ],
   },
   {
@@ -78,7 +80,7 @@ const pages = [
     title: '群管 · 工具',
     groups: [
       { name: '群管 · 审核', items: ['防刷', '黑名单', '违规记录', '禁言', '解禁', '禁言列表', '禁言记录', '群信息', '入群申请', '审批', '群成员'] },
-      { name: '定时 · 订阅', items: ['提醒', '每天', '每分', '任务列表', '任务删', '订阅', '订阅列表', '订阅删'] },
+      { name: '定时 · 订阅', items: ['提醒', '每天', '每分', '早安', '早安开', '早安关', '早安图', '任务列表', '任务删', '订阅', '订阅列表', '订阅删'] },
       { name: '工具 · 词库', items: ['天气', '翻译', '群报', '词云', '词条加', '词条群加', '词条删', '词条列表'] },
       { name: 'AI · 对话', items: ['ai', 'ai清空'] },
     ],

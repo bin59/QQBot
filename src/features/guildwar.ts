@@ -8,6 +8,7 @@ import {
   CHALLENGE_SIGNUP_HOURS, GUILD_TIERS, LANE_TARGET, LANES, LIVE_HOURS, SIGNUP_HOURS, WAR_STARTERS,
   humanLeft, laneIcon, laneLabel, laneOf, tierOf, warStatusLabel, type GuildWarLane,
 } from '../guildwar';
+import { buildRankResult, rankLine } from './rankview';
 
 /**
  * 群里的公会战入口：报名、看三路、换路、军令、战报、结算。
@@ -17,7 +18,9 @@ import {
  */
 
 const RULE = '──────────────────';
-const MAX_PAGE = 5;
+/** 战报一页 8 条，页数按真实事件数算，不再截断。 */
+const EVENT_PAGE = 8;
+const STAT_PAGE = 10;
 
 const HELP = [
   '⚔️ 公会战 · 全部用法',
@@ -368,16 +371,27 @@ export function registerGuildWarCommands(router: Router, db: BotDatabase): void 
           await db.tickGuildWars().catch(() => undefined);
           const war = await db.getActiveGuildWar(guild.id) ?? (await db.listGuildWarHistory(guild.id, 1))[0] ?? null;
           if (!war) return '还没有战报，先 /公会战 开战';
-          const page = Math.max(1, Math.min(MAX_PAGE, Number(rest) || 1));
-          const events = await db.listGuildWarEvents(war.id, 8, (page - 1) * 8);
+          const page = Math.max(1, Number(rest) || 1);
+          const [events, eventCount] = await Promise.all([
+            db.listGuildWarEvents(war.id, EVENT_PAGE, (page - 1) * EVENT_PAGE),
+            db.countGuildWarEvents(war.id),
+          ]);
           if (events.length === 0) return `「${guild.name}」这场战事还没有战报`;
           const enemy = opponentOf(war, guild.id);
-          return [
+          const pages = Math.max(1, Math.ceil(eventCount / EVENT_PAGE));
+          const plain = [
             `📖 战报 · ${guild.name} vs ${enemy.name} · ${warStatusLabel(war.status)}`,
             RULE,
             ...events.map((row) => `${row.createdAt.slice(5)} ${eventText(row.kind, row.name, row.note, row.points)}`),
-            ...(page < MAX_PAGE ? [RULE, `/公会战 战报 ${page + 1} 看更早`] : []),
+            ...(page < pages ? [RULE, `/公会战 战报 ${page + 1} 看更早`] : []),
           ].join('\n');
+          return buildRankResult({
+            title: '📖 战报',
+            meta: `${guild.name} vs ${enemy.name} · ${warStatusLabel(war.status)} · 第 ${page}/${pages} 页 · 共 ${eventCount} 条`,
+            lines: events.map((row) => `\`${row.createdAt.slice(5)}\` ${eventText(row.kind, row.name, row.note, row.points)}`),
+            plain,
+            nav: { command: '公会战 战报', page, pages },
+          });
         }
 
         case '结算':
@@ -402,22 +416,34 @@ export function registerGuildWarCommands(router: Router, db: BotDatabase): void 
         case '榜单':
         case 'rank': {
           const season = await db.ensureGuildSeason();
-          const board = await db.listGuildWarStats(season.id, 50);
+          const board = await db.listGuildWarStats(season.id, 1000);
           if (board.length === 0) return '本赛季还没有结算过战事';
-          const page = Math.max(1, Math.min(MAX_PAGE, Number(rest) || 1));
-          const rows = board.slice((page - 1) * 10, page * 10);
+          const statPages = Math.max(1, Math.ceil(board.length / STAT_PAGE));
+          const page = Math.min(statPages, Math.max(1, Number(rest) || 1));
+          const rows = board.slice((page - 1) * STAT_PAGE, page * STAT_PAGE);
           const lines = rows.map((row, i) => {
-            const rank = (page - 1) * 10 + i + 1;
+            const rank = (page - 1) * STAT_PAGE + i + 1;
             const tier = tierOf(row.points).tier;
             const mark = row.guildId === guild.id ? ' ←本会' : '';
             return `${rank}. ${tier.icon} ${row.guildName} · ${row.points} 分 · ${row.wins}胜${row.losses}负${mark}`;
           });
-          return [
-            `🏆 ${season.name} · 公会战排行`,
-            RULE,
-            ...lines,
-            ...(board.length > 10 ? [RULE, `/公会战 排行 ${page + 1} 看下一页`] : []),
-          ].join('\n');
+          return buildRankResult({
+            title: `🏆 ${season.name} · 公会战排行`,
+            meta: `共 ${board.length} 个公会 · 第 ${page}/${statPages} 页`,
+            lines: rows.map((row, i) => {
+              const rank = (page - 1) * STAT_PAGE + i + 1;
+              const tier = tierOf(row.points).tier;
+              const mark = row.guildId === guild.id ? ' ←本会' : '';
+              return `${rankLine(`${rank}.`, `${tier.icon} ${row.guildName}`, `${row.points} 分 · ${row.wins}胜${row.losses}负`)}${mark}`;
+            }),
+            plain: [
+              `🏆 ${season.name} · 公会战排行`,
+              RULE,
+              ...lines,
+              ...(page < statPages ? [RULE, `/公会战 排行 ${page + 1} 看下一页`] : []),
+            ].join('\n'),
+            nav: { command: '公会战 排行', page, pages: statPages },
+          });
         }
 
         case '赛季':

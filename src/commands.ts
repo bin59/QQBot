@@ -4,6 +4,8 @@ import type { Router, CommandContext } from './router';
 import { suggestCommand } from './router';
 import { detectImageSource } from './image';
 import { findTemplate, templateCatalog } from './features/markdown';
+import { rankButtons } from './features/rankview';
+import type { ButtonSpec } from './messages';
 import { looksLikeOpenid, parseSceneToken, resolveSceneTarget } from './target';
 
 /** 菜单图位置：优先 cwd/public，回退到编译产物同级 public。第 1 页为 menu.png，其余为 menu-N.png。 */
@@ -501,6 +503,38 @@ export function registerBuiltinCommands(router: Router): void {
         };
       });
       await bot.replyWithButtons(ctx, text, [row]);
+    },
+  });
+
+  router.register({
+    name: '按钮自检',
+    aliases: ['keyboardtest', '键测'],
+    description: '诊断按钮：逐一测试简单按钮/榜单按钮 × Markdown/纯文本，把每种结果的官方错误码回显',
+    cooldownMs: 3000,
+    handler: async ({ ctx, bot }) => {
+      const simple = [[
+        { id: 'selftest_sign', label: '📝签到', actionType: 2 as const, data: '/签到', style: 1 as const, enter: true, reply: true },
+        { id: 'selftest_rank', label: '🏆积分', actionType: 2 as const, data: '/积分榜', style: 1 as const, enter: true, reply: true },
+      ]];
+      const likeRank = rankButtons({ command: '南瓜币', page: 2, pages: 3 });
+      const results: string[] = [];
+      const attempt = async (name: string, content: string, buttons: ButtonSpec[][], markdown: boolean) => {
+        try {
+          const sent = await bot.replyWithButtons(ctx, content, buttons, { markdown });
+          results.push(`✅ ${name}：成功（消息 ${String((sent as { id?: string })?.id ?? '?')}）`);
+        } catch (error) {
+          const code = (error as { code?: number })?.code;
+          results.push(`❌ ${name}：${code !== undefined ? `code=${code} ` : ''}${String(error).slice(0, 90)}`);
+        }
+      };
+      await attempt('简单按钮 + Markdown', '# 🔧 诊断 1/4\n\n简单按钮 + Markdown', simple, true);
+      await attempt('简单按钮 + 纯文本', '🔧 诊断 2/4：简单按钮 + 纯文本', simple, false);
+      await attempt('榜单按钮 + Markdown', '# 🔧 诊断 3/4\n\n榜单同款按钮 + Markdown', likeRank, true);
+      await attempt('榜单按钮 + 纯文本', '🔧 诊断 4/4：榜单同款按钮 + 纯文本', likeRank, false);
+      await bot.reply(ctx,
+        '🔧 按钮诊断结果（把这段发给开发者）：\n' + results.join('\n') +
+        '\n\n说明：榜单实际走的是「榜单按钮 + Markdown」，失败则退「榜单按钮 + 纯文本」。' +
+        '对照上面哪几行 ✅ / ❌ 就知道卡在哪。');
     },
   });
 

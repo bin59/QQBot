@@ -3,6 +3,7 @@ import type { BotDatabase, ScheduleRow } from '../db';
 import type { Logger } from '../logger';
 import type { QQBot } from '../bot';
 import { parseSceneToken, resolveSceneTarget } from '../target';
+import { MORNING_PREFIX, sendMorning } from './morning';
 
 const TZ_OFFSET = 8 * 3600 * 1000;
 
@@ -97,7 +98,11 @@ export class Scheduler {
       const due = await this.db.getDueSchedules();
       for (const row of due) {
         try {
-          await this.bot.sendTo(row.scene, row.openid, { msg_type: 0, content: row.content });
+          if (row.content.startsWith(MORNING_PREFIX)) {
+            await sendMorning(this.bot, row.scene, row.openid, row.content);
+          } else {
+            await this.bot.sendTo(row.scene, row.openid, { msg_type: 0, content: row.content });
+          }
           const next = scheduleNext(row);
           await this.db.updateScheduleRun(row.id, next?.nextRun ?? null, next?.enabled ?? false);
           this.log.info('定时任务已执行', { id: row.id, scene: row.scene });
