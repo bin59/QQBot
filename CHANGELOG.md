@@ -1,5 +1,88 @@
 # 变更记录
 
+## 2.39.0 (2026-12-10)
+
+- **移除「固定回复」（关键词自动回复）整条功能**：后台导航与页面、`/api/keywords` 五个接口、`/词条加` / `/词条群加` / `/词条删` / `/词条列表` 四条命令、消息匹配插件与 10 秒缓存、`src/db.ts` 里全部词条方法与建表语句一并删除；群菜单第 3 页同步去掉这四条命令（114 → 110 条）。
+- **数据库只停代码入口，不动数据**：已有 `bot_keywords` 表与里面的词条原样保留，随时可手工导出或 `DROP TABLE`；全新部署的 `deploy/schema.sql` 不再建这张表，数据同步/导出脚本也不再带上它。
+- 没有替代功能：现在群里发任意消息都不会再被词条抢答；需要按命令回固定内容请继续用「自定义命令」页（`/名字` 触发，不抢已有命令）。
+- 验证：build 通过，测试 **356 → 353/353**（移除 `tests/keywords.test.ts` 与 `community.test.ts` 里 3 条词条用例，其余全过）；菜单脚本重新生成 4 页共 110 条，命令注册表校验通过。
+
+## 2.38.0 (2026-12-10)
+
+- **定时页两组分类页签**：顶部「类型分类 / 活动分类」。类型分类按**任务类型**（全部 / 一次性 / 每天 / 每隔）和**内容类型**（📅 活动 / ☀️ 早安 / 🌙 晚安 / 💬 普通）分开筛，每个后面带条数；活动分类列出活动名 + 该活动的提醒条数，点一下只看这一场活动的提醒。已删除的活动若还有残留提醒，会以「活动 #id（已删除）」列出来，照常能筛。
+- **筛选真下推到 SQL**：`ScheduleFilter` 新增 `contentType`（按 `content` 前缀 `activity:` / `morning:` / `night:` 走 LIKE）和 `activityId`（`activity:<id>:%`），`listSchedules` / `countSchedules` 共用同一套 `WHERE`，所以翻页、总数和筛选完全一致，不是前端只筛当前页。新增 `GET /api/schedule/categories` 一次返回类型 / 内容 / 每个活动的计数。
+- **OpenID 下拉改读已保存的群聊**：原来是「📋 从最近会话选」拉 `/api/send/targets`（发消息页的目标），现在直接读 `/api/groups`，显示**群目录里的群名 + 人数**，选中自动填群场景和群 OpenID。顺手修了一个老毛病：进定时页时下拉从来没被填充过，只有点「刷新」才出现。私聊 OpenID 仍可手填。
+- **修一个排序坑**：分类计数里「已删除活动」是后补进列表的，原来在补之前就排了序，结果有提醒的孤儿活动会被 `slice(0, 60)` 截掉看不到；改成补完再排序。
+- 验证：352 → **356/356**（新增 4 条：`contentType` 四类筛选、`activityId` 与非法值、分类计数、已删除活动）；真实 MySQL 建 3 条临时任务逐一验筛后删除归零；无头 Edge 截图确认两组页签、计数、群聊下拉都正常。
+
+## 2.37.0 (2026-12-10)
+
+- **配图瘦身：超过 500KB 自动压**。新增 `src/imagecompress.ts`，上传 / 导入 / 外链转存三条路都先过一遍：静态图转 **webp**（保留 alpha，PNG 透明背景不会变黑），一档一档往下试 `1600/q82 → 1280/q78 → 1080/q72 → 900/q66 → 720/q60 → 600/q55`，够小就停；动图不换格式只缩宽度（gif 640→280、动画 webp 640→300），免得掉帧。零 npm 依赖，走本机 ffmpeg（`libwebp` / `libwebp_anim` / `gif`），找不到就原样保存并在后台提示一句，绝不因为压不了而不让传。
+- **实测效果**：1.53MB JPEG → **118KB**，1.31MB PNG → **81KB**，1.41MB GIF → **439KB**；图库目录 4.4MB → 764KB，肉眼几乎看不出区别。
+- **文件名仍是压缩后内容的 sha1**：同一张原图重复上传只留一份，不会因为「压过再传」多出副本。
+- **老图补刀：`POST /api/greeting/compress`**。后台图库工具条新增「🗜 压缩大图」，一次把库里超线的大图全压掉：换文件名、改宽高与字节数、删旧文件；压完和库里某张撞车就自动合并，用途 / 用量 / 启用状态全保留。已对现有 5 张图跑过一遍：压 3 张、跳过 2 张、省 3.63MB。
+- **外链也管**：`/api/greeting/add` 现在先把图**下载下来转存 + 压缩**（上限 8MB），拉不动（防盗链 / 超时）才退回只存链接；返回里 `stored` 标明是 `local` 还是 `link`。
+- **后台可见**：图库新增「占用空间」统计卡、每张卡的**文件大小**（超线的标橙色「⚠ xxKB 偏大」）、工具条提示（ffmpeg 没装会明确告警），上传完提示「其中 N 张压过，省了 xxKB」。
+- **DB 新增**：`getGreetingImageByPath(path)`、`updateGreetingImageFile(id, patch)`（只动 path / 宽高 / 字节数），`NullDatabase` 同步。
+- 测试 346 → **352/352**（新增 `tests/imagecompress.test.ts` 6 条：字节格式化、认不出格式不丢图、未超阈值不折腾、没 ffmpeg 原样返回、压不动保留原图、探测不抛异常）。
+
+## 2.36.0 (2026-12-10)
+
+- **网页后台新增「定时」页**（`?tab=schedule`）：之前定时任务只能在群里用 `/任务列表` 看，后台完全没有入口。现在统计卡（总数 / 启用停用 / 24 小时内待执行 / 下次排期）+ 按场景、类型、状态筛选 + 关键词搜索，列表带分页。
+- **列表可读性**：`describeContent()` 把内部指令串翻译成人话——`morning:daily` → 「☀️ 早安（走图库）」、`activity:8:before:30` → 「📅 活动 #8 · 开始前 30 分钟」，并附一句说明；不再把 `morning:daily` 这种串直接甩给用户。`before:30` 自带冒号，用 `slice(2).join(':')` 拼回来才认得出阶段。
+- **新增 7 个接口**（`src/features/scheduleapi.ts`，`/api/schedule*` 由 `http.ts` 分流）：`list` / `overview` / `create` / `update` / `toggle` / `run` / `delete`。
+- **立即发一条**：`/api/schedule/run` 真发一次，验证文案和配图；发完记 `last_run` 并按类型重排下次。活动提醒是终态，跑完直接停用。
+- **一键套内置**：表单里「填早安」= 每天 08:00 + `morning:daily`，「填晚安」= 每天 23:30 + `night:daily`；「📋 从最近会话选」从 `/api/send/targets` 拉常用目标，选完自动填场景和 OpenID，不用手抄 32 位。
+- **调度器重构**：把「发一条」的分发逻辑抽成 `dispatchSchedule()`，`Scheduler.tick()` 和后台「立即执行」共用，避免两边行为漂移。
+- **修一个真实 bug**：`db.addSchedule()` 的 SQL 把 `enabled` 写死成 `1`，后台建「先存着别发」的停用草稿会静默变成启用。改成走参数后，停用草稿真的停用（真实 MySQL 复验：`enabled=0` 落库正确）。
+- **DB 新增**：`listSchedules(filter, limit, offset)`、`countSchedules(filter)`、`getSchedule(id)`、`updateSchedule(id, patch)`、`scheduleOverview()`，筛选值全部参数化；`NullDatabase` 同步。
+- **重新启用会重算**：停用任务恢复时，若 `next_run` 已过点，按当前时间往后推一次，不会一开就立刻炸一条。
+- 测试 332 → **346/346**（新增 `tests/scheduleapi.test.ts` 14 条：内容识别、时间校验、列表筛选分页、概况、新建/修改/开关/立即执行/删除、失败路径）。
+
+## 2.35.0 (2026-12-10)
+
+- **每日晚安**：`src/features/night.ts`，48 条文案分六类（温柔 / 搞怪 / 生存服梗 / 星空 / 治愈 / 简短），默认 **23:30**；4 条命令 `/晚安`、`/晚安开 [HH:MM]`、`/晚安关`、`/图库`。定时任务前缀 `night:daily`，复用 `bot_schedules`，`Scheduler.tick()` 认前缀分发。
+- **图库（早安 / 晚安共用）**：新表 `bot_greeting_images`（`kind` = morning/night/both，存真实宽高、启用、使用次数、最近使用时间），图片文件落 `public/greetings/`，文件名取内容 sha1（重复导入只留一份）。
+  - 轮转：`pickGreetingImage` 按「未用过优先 → `last_used_at` 最早」，取完立刻记账，重启/多实例都不会反复发同一张；后台可「用量清零」。
+  - `/早安`、`/晚安` 手动预览走 `peekGreeting`（只看不取），不会打乱定时顺序。
+- **尺寸适配**：新增 `src/imageSize.ts`，只读文件头解析 PNG（IHDR）/ JPEG（SOFn）/ GIF（逻辑屏幕）/ WebP（VP8、VP8L、VP8X）真实宽高，零依赖。按 **600×800** 框等比缩放（小图不放大，认不出按 600×340 兜底），生成 `![alt #宽 #高](url)` —— 竖图 1080×2340 算成 `#369px #800px`，不会再被压扁。
+- **媒体基址**：本地上传的图存相对路径，发送时拼 `bot_settings.media_base`（后台「图库」页可改，也支持「用当前地址」一键填入）。没配基址时本地上传的图自动跳过、退回纯文字，不发裂图；后台每张卡会标警告。静态出口 `/greetings/<白名单文件名>` 免鉴权（QQ 服务器要来下载），只放行 `[a-f0-9]{8,40}.(png|jpg|jpeg|gif|webp)`。
+- **后台图库面板**（`?tab=gallery`）：新模块 `src/features/greetingapi.ts`（list / upload / add / enable / kind / delete / reset / base 八个接口），`http.ts` 见到 `/api/greeting*` 分流。支持多选拖传（jpg/png/webp/gif 混着传，按文件头识别真格式不信后缀）、加外链（后端探尺寸）、改用途、停用、删除（本地文件一并删）、用量清零、网格预览。
+- **批量导入**：`node scripts/import-greetings.mjs <文件或目录…> --kind=both [--deep]`，自动拷文件 + 读尺寸 + 入库 + 去重。
+- **数据迁移**：`deploy/migrations/012-activities.sql`（活动三表，补 2.33/2.34 遗漏的手动脚本）、`013-greeting-images.sql`。
+- **初始化数据**：导入 5 张示例图（1080×2340 webp / 719×1280 jpg / 3826×4783 jpeg / 2560×1600 png / 720×720 gif 动图），全部 `kind=both`，开箱即有图可发。
+- 测试新增 16 条（`tests/greeting.test.ts`）：四种格式尺寸解析、等比缩放边界、URL 拼接、基址校验、取图/不取图、晚安文案与命令、`/图库` 提示、Scheduler 分发、markdown 失败降级。全量 **332/332**。
+
+## 2.34.0 (2026-12-10)
+
+- **活动模板一键复用**：模板只存「标题 / 说明 / 时长 / 名额 / 提前提醒 / @全体」，具体时间复用时再给。
+  - 新表 `bot_activity_templates`（幂等建表，`UNIQUE(group_openid, name)`，同群同名覆盖），新增 `saveActivityTemplate` / `listActivityTemplates` / `getActivityTemplate`（名字或编号都能取）/ `deleteActivityTemplate` / `bumpActivityTemplateUse`。
+  - 内置 6 个模板不落库：⚔️副本团、🏆周末比赛、🎬观影会、🎙语音开黑、🏗建筑活动、📢群务会（各自带时长 / 名额 / 提醒档位）。
+  - 4 条命令：`/活动模板`（列表 + 按钮一键开）、`/活动模板用 <名字|编号> [时间]`（默认今天 20:00，过了或不足 30 分钟就明天 20:00）、`/活动模板存 <名字> [活动编号]`、`/活动模板删 <名字|编号>`（内置删不掉）。
+- **@全体成员**：`bot_activities` 新增 `mention_all`（新库建表自带，老库 `ensureColumn` 幂等补列）。`/活动发起` / `/活动通知` 任意位置写 `@全体` / `@全体成员` 即识别，`extractMentionAll` 会把字从正文里抠掉，不污染标题与说明。
+  - markdown 首行插 `<qqbot-at-everyone />`；**只有发起通知和「开始」那一条提醒**会 at，提前 N 分的提醒不 at，避免半夜炸群；`/活动通知` 里临时写 `@全体` 只对这一次生效。
+  - 纯文本降级时 at 不生效（平台限制），活动文案的状态行会标「📣 通知会 @全体」让人知道配置生效了。
+- **网页后台活动面板**（`?tab=activity`）：新模块 `src/features/activityapi.ts`，`http.ts` 见到 `/api/activit*` 直接分流，不动主文件。
+  - 接口：`GET /api/activities`（跨群列表 + 统计 + 概览 + 群列表）、`GET /api/activity/detail`、`POST /api/activity/create`（可立即群发）、`update`、`notify`、`signup/{add,status,remove}`、`finish`、`cancel`（默认群发）、`delete`、`GET /api/activity/templates`、`template/{save,delete,use}`。
+  - 页面：统计卡（报名中 / 进行中 / 已结束 / 报名与到场）+ 按群与状态筛选 + 搜索；左侧活动列表，右侧详情（时间 / 名额 / 报名候补到场 / @全体 标记 / 群发通知 / 修改 / 存为模板 / 结束 / 取消 / 删除）；名单表格可代签到、转正、记缺席、移除、补录；底部列未来提醒计划；「🧩 模板」页展示内置与本群自存模板，一键开。
+  - `db.ts` 新增 `listAllActivities` / `countAllActivities` / `activityOverview`（后台跨群查询与统计），`NullDatabase` 全部同步。`counts()` 增加 `activity_templates`。
+- **菜单**：`scripts/gen-menu.cjs` 新增「活动 · 模板」分组，4 页共 **110 条**（`menu-4.png` 已重新生成）。
+- 验证：`npm run build` 通过，全量 **316/316**（`tests/activity.test.ts` 22 → 30 条：@全体 提取与文案、模板默认时间、内置查找、列表按钮、模板用/存/删；新增 `tests/activityapi.test.ts` 6 条：列表 / 详情 404 / 新建校验与群发 / 名单操作 / 模板列表与一键开 / 非活动路径不接管）；真实 MySQL 跑通模板建表、同名覆盖、按名与按 id 取、使用计数、跨群列表与概览、`mention_all` 补列，最后清理干净；无头 Edge 截图核对活动列表 / 模板 / 发起表单三屏。
+
+## 2.33.0 (2026-12-10)
+
+- **群活动插件**（`src/features/activity.ts`，12 条命令）：发起 → 群发通知 → 定时 / 提前提醒 → 报名（含候补）→ 现场签到 → 出勤统计，一条链路跑完。
+  - `/活动发起 标题 | 时间 | 名额 | 说明`（管理员）：`|` 或换行分隔，不写竖线也能从正文里认出时间；名额 `0` / `不限` 表示不限制；支持 `提醒:60,10` 自定义提前提醒。发起后立刻发带按钮的通知，并自动排提醒。
+  - `/活动`（列表，带报名 / 名单 / 发起按钮）、`/活动详情` 由列表代替、`/报名 [编号] [备注]`、`/退报名 [编号]`、`/名单 [编号] [页码]`、`/活动签到 [编号] [@人]`、`/活动统计 [编号]`。
+  - 管理：`/活动通知`（再群发）、`/活动提醒`（改提前分钟，重建提醒）、`/活动改`（标题 / 时间 / 名额 / 说明 / 截止）、`/活动结束`（提前结算 + 出统计）、`/活动取消`（尽量私聊通知报名者）。
+  - 报名一人一条（`UNIQUE(activity_id, openid)`），重复报名不重复计数；名额满进候补并告知排位，有人退出按 `signed_at` 先来后到自动补位。
+  - 签到把报名改成 `present`，候补签到直接转正；统计给出报名 / 到场 / 未到 / 出勤率 + 三份名单，不带编号看最近 10 场总览。
+- **数据表**（`db.ts`）：新增 `bot_activities`、`bot_activity_signups`（幂等 `CREATE TABLE IF NOT EXISTS`，无需手工迁移）；新增 `createActivity` / `getActivity` / `getGroupActivity` / `listActivities` / `getLatestActivity` / `updateActivity` / `deleteActivity` / `tickActivities` / `signupActivity` / `cancelActivitySignup` / `setActivitySignupStatus` / `countActivitySignups` / `activityStats` / `listActivityStats`，`NullDatabase` 同步补齐。
+- **提醒调度**（`scheduler.ts`）：`tick()` 每 30 秒先 `tickActivities()` 推进状态（报名截止 → 进行中 → 已结束），再扫 `activity:` 前缀的定时任务交给 `sendActivityReminder`；活动已结束 / 取消直接跳过，提醒迟到超过 5 分钟（服务刚重启）也不再补发，避免半夜刷屏。默认五档提醒：报名截止前 1 小时、开始前 30 / 5 分、开始、结束。
+- **时间工具拆出** `src/timeutil.ts`：`toMysqlDate` / `parseLocal` / `formatLocal` / `humanTime` / `relativeTime` / `parseRemindMinutes`，`scheduler.ts` 继续 re-export `toMysqlDate` 兼容旧调用；`parseLocal` 不再用 `new Date('2026-12-12 20:00')`（V8 会按本地时区猜，服务器换时区就错）。
+- **菜单**：`scripts/gen-menu.cjs` 注册活动命令，新增第 4 页「活动 · 运营」，菜单变成 4 页 106 条，`menu-4.png` 已生成。
+- 验证：`npm run build` 通过，全量 **302/302**（新增 `tests/activity.test.ts` 22 条：时间解析 / 跨年 / 跨天 / 草稿解析 / 提醒排期 / 文案 / 按钮宽度 / 命令联调）；真实库跑通建表、3 人报名（第 3 人进候补）、退报名候补转正、签到统计、`tickActivities` 与清理。
+
 ## 2.32.4 (2026-12-10)
 
 - **榜单不再截断名次：有多少人列多少页**。原来南瓜币 / 在线 / 阵亡 / 击杀都卡在 `MAX_PAGE = 5`（5×10=50 名），玩家列表卡在 10 页（150 名），公会排行卡 5 页，公会战战报 / 排行卡 5 页，积分榜只取前 10。

@@ -176,20 +176,6 @@ CREATE TABLE IF NOT EXISTS `bot_events` (
   KEY `idx_events_received` (`received_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS `bot_keywords` (
-  `id` BIGINT NOT NULL AUTO_INCREMENT,
-  `scope` VARCHAR(10) NOT NULL DEFAULT 'all',
-  `group_openid` VARCHAR(255) NOT NULL DEFAULT '',
-  `match_type` VARCHAR(16) NOT NULL DEFAULT 'contains',
-  `keyword` VARCHAR(255) NOT NULL,
-  `reply` TEXT NOT NULL,
-  `enabled` TINYINT(1) NOT NULL DEFAULT 1,
-  `hit_count` INT NOT NULL DEFAULT 0,
-  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (`id`),
-  KEY `idx_kw_scope` (`scope`, `group_openid`, `enabled`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 -- 自定义命令：群里发 /名字 回网页配好的内容；名字全局唯一，不抢已有命令
 CREATE TABLE IF NOT EXISTS `bot_custom_commands` (
   `id` BIGINT NOT NULL AUTO_INCREMENT,

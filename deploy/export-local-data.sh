@@ -57,7 +57,7 @@ DB_PASS=$(read_env QQBOT_DB_PASSWORD)
 DB_NAME=$(read_env QQBOT_DB_NAME); DB_NAME=${DB_NAME:-qqbot}
 
 TABLES=(bot_checkins bot_countdowns bot_members bot_member_names bot_member_groups bot_groups bot_mc_bindings bot_mc_quota bot_group_config bot_send_targets)
-TABLES+=(bot_keywords bot_mod_settings bot_schedules bot_game_stats bot_feeds bot_ai_sessions bot_member_profiles bot_gacha_logs)
+TABLES+=(bot_mod_settings bot_schedules bot_game_stats bot_feeds bot_ai_sessions bot_member_profiles bot_gacha_logs)
 if [ "${EXPORT_ALL}" = "1" ]; then
   TABLES+=(bot_logs bot_messages bot_command_usage bot_events bot_mod_violations)
 fi

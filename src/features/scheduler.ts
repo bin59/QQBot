@@ -3,14 +3,12 @@ import type { BotDatabase, ScheduleRow } from '../db';
 import type { Logger } from '../logger';
 import type { QQBot } from '../bot';
 import { parseSceneToken, resolveSceneTarget } from '../target';
+import { TZ_OFFSET, toMysqlDate } from '../timeutil';
 import { MORNING_PREFIX, sendMorning } from './morning';
+import { NIGHT_PREFIX, sendNight } from './night';
+import { isActivitySchedule, sendActivityReminder } from './activity';
 
-const TZ_OFFSET = 8 * 3600 * 1000;
-
-/** 转成 MySQL DATETIME 字符串（东八区墙上时间）。 */
-export function toMysqlDate(ms: number): string {
-  return new Date(ms + TZ_OFFSET).toISOString().slice(0, 19).replace('T', ' ');
-}
+export { toMysqlDate };
 
 export function parseAt(spec: string): number | null {
   const text = spec.trim().replace(' ', 'T');
@@ -66,6 +64,32 @@ export function parseFeed(xml: string): Array<{ guid: string; title: string; lin
   }).filter((item) => item.title);
 }
 
+/**
+ * 执行一条定时任务的内容分发：活动提醒 / 早安 / 晚安 / 纯文本。
+ * 调度器和后台「立即执行」都走这里，保证两边行为一致。
+ * 返回 true 表示这条任务应当就地停用（活动提醒是终态）。
+ */
+export async function dispatchSchedule(
+  bot: QQBot,
+  db: BotDatabase,
+  row: ScheduleRow,
+): Promise<{ terminal: boolean; kind: string }> {
+  if (isActivitySchedule(row.content)) {
+    const sent = await sendActivityReminder(bot, db, row);
+    return { terminal: true, kind: sent ? 'activity' : 'activity-skip' };
+  }
+  if (row.content.startsWith(MORNING_PREFIX)) {
+    await sendMorning(bot, db, row.scene, row.openid, row.content);
+    return { terminal: false, kind: 'morning' };
+  }
+  if (row.content.startsWith(NIGHT_PREFIX)) {
+    await sendNight(bot, db, row.scene, row.openid, row.content);
+    return { terminal: false, kind: 'night' };
+  }
+  await bot.sendTo(row.scene, row.openid, { msg_type: 0, content: row.content });
+  return { terminal: false, kind: 'text' };
+}
+
 export class Scheduler {
   private timer?: NodeJS.Timeout;
   private feedTimer?: NodeJS.Timeout;
@@ -95,17 +119,26 @@ export class Scheduler {
 
   async tick(): Promise<void> {
     try {
+      // 活动状态推进：到点自动「报名截止 → 进行中 → 已结束」，不依赖有人发命令。
+      try {
+        await this.db.tickActivities();
+      } catch (error) {
+        this.log.warn('活动状态推进失败', { error: String(error) });
+      }
+
       const due = await this.db.getDueSchedules();
       for (const row of due) {
         try {
-          if (row.content.startsWith(MORNING_PREFIX)) {
-            await sendMorning(this.bot, row.scene, row.openid, row.content);
-          } else {
-            await this.bot.sendTo(row.scene, row.openid, { msg_type: 0, content: row.content });
+          const result = await dispatchSchedule(this.bot, this.db, row);
+          if (result.terminal) {
+            // 活动已结束/取消，或提醒过期太久：停掉这条，不再反复触发。
+            await this.db.updateScheduleRun(row.id, null, false);
+            this.log.info('活动提醒已处理', { id: row.id, scene: row.scene, kind: result.kind });
+            continue;
           }
           const next = scheduleNext(row);
           await this.db.updateScheduleRun(row.id, next?.nextRun ?? null, next?.enabled ?? false);
-          this.log.info('定时任务已执行', { id: row.id, scene: row.scene });
+          this.log.info('定时任务已执行', { id: row.id, scene: row.scene, kind: result.kind });
         } catch (error) {
           this.log.warn('定时任务执行失败', { id: row.id, error: String(error) });
         }

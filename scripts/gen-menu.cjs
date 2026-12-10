@@ -21,12 +21,14 @@ const { registerBuiltinCommands } = require(path.join(dist, 'commands'));
 const { registerPopularFeatures } = require(path.join(dist, 'features/popular'));
 const { registerMcBindCommands } = require(path.join(dist, 'features/mcbind'));
 const { registerMarkdownFeatures } = require(path.join(dist, 'features/markdown'));
-const { registerKeywordCommands } = require(path.join(dist, 'features/keywords'));
 const { registerAiCommands } = require(path.join(dist, 'features/ai'));
 const { registerModerationCommands } = require(path.join(dist, 'features/moderation'));
 const { registerMuteCommands } = require(path.join(dist, 'features/mute'));
 const { registerSchedulerCommands } = require(path.join(dist, 'features/scheduler'));
 const { registerMorningCommands } = require(path.join(dist, 'features/morning'));
+const { registerActivityCommands } = require(path.join(dist, 'features/activity'));
+const { registerNightCommands } = require(path.join(dist, 'features/night'));
+const { registerGreetingCommands } = require(path.join(dist, 'features/greeting'));
 const { registerToolCommands } = require(path.join(dist, 'features/tools'));
 const { registerGameCommands } = require(path.join(dist, 'features/games'));
 const { registerCardCommands } = require(path.join(dist, 'features/cards'));
@@ -43,12 +45,14 @@ registerBuiltinCommands(bot.router);
 registerPopularFeatures(bot.router, bot.db);
 registerMcBindCommands(bot.router, bot.db);
 registerMarkdownFeatures(bot.router, bot.db);
-registerKeywordCommands(bot.router, bot.db);
 registerAiCommands(bot.router, config, bot.db, logger);
 registerModerationCommands(bot.router, bot.db);
 registerMuteCommands(bot.router, bot.db);
 registerSchedulerCommands(bot.router, bot.db);
 registerMorningCommands(bot.router, bot.db);
+registerActivityCommands(bot.router, bot.db);
+registerNightCommands(bot.router, bot.db);
+registerGreetingCommands(bot.router, bot.db);
 registerToolCommands(bot.router, config, bot.db);
 registerGameCommands(bot.router, bot.db);
 registerCardCommands(bot.router);
@@ -80,9 +84,20 @@ const pages = [
     title: '群管 · 工具',
     groups: [
       { name: '群管 · 审核', items: ['防刷', '黑名单', '违规记录', '禁言', '解禁', '禁言列表', '禁言记录', '群信息', '入群申请', '审批', '群成员'] },
-      { name: '定时 · 订阅', items: ['提醒', '每天', '每分', '早安', '早安开', '早安关', '早安图', '任务列表', '任务删', '订阅', '订阅列表', '订阅删'] },
-      { name: '工具 · 词库', items: ['天气', '翻译', '群报', '词云', '词条加', '词条群加', '词条删', '词条列表'] },
+      { name: '定时 · 早安', items: ['早安', '早安开', '早安关', '早安图'] },
+      { name: '定时 · 晚安', items: ['晚安', '晚安开', '晚安关', '图库'] },
+      { name: '定时 · 其他', items: ['提醒', '每天', '每分', '任务列表', '任务删', '订阅', '订阅列表', '订阅删'] },
+      { name: '工具 · 词库', items: ['天气', '翻译', '群报', '词云'] },
       { name: 'AI · 对话', items: ['ai', 'ai清空'] },
+    ],
+  },
+  {
+    title: '活动 · 运营',
+    groups: [
+      { name: '活动 · 报名', items: ['活动', '活动发起', '报名', '退报名', '名单'] },
+      { name: '活动 · 现场', items: ['活动签到', '活动统计', '活动通知', '活动提醒'] },
+      { name: '活动 · 模板', items: ['活动模板', '活动模板用', '活动模板存', '活动模板删'] },
+      { name: '活动 · 管理', items: ['活动改', '活动结束', '活动取消'] },
     ],
   },
 ];

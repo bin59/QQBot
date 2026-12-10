@@ -618,6 +618,127 @@ export interface ScheduleRow {
   createdAt: string;
 }
 
+/** 后台筛定时任务的条件，全部可选。 */
+export interface ScheduleFilter {
+  scene?: Scene | '';
+  kind?: 'at' | 'daily' | 'every' | '';
+  /** true 只看启用，false 只看停用，null / undefined 全看 */
+  enabled?: boolean | null;
+  /** 按内容分类：morning / night / activity / text */
+  contentType?: 'morning' | 'night' | 'activity' | 'text' | '';
+  /** 只看某个活动的提醒（content = activity:<id>:<stage>） */
+  activityId?: number;
+  /** 匹配内容或 openid */
+  keyword?: string;
+}
+
+/** 定时任务概况（后台统计卡用）。 */
+export interface ScheduleOverview {
+  total: number;
+  enabled: number;
+  disabled: number;
+  atCount: number;
+  dailyCount: number;
+  everyCount: number;
+  /** 24 小时内待执行 */
+  soon: number;
+  /** 最近一次将执行的时间 */
+  nextAt: string;
+}
+
+/** 活动状态：报名中 → 报名截止 → 进行中 → 已结束；取消是终态。 */
+export type ActivityStatus = 'open' | 'closed' | 'ongoing' | 'finished' | 'canceled';
+
+/** 报名状态：正常报名 / 候补 / 已到场 / 缺席 / 已取消。 */
+export type ActivitySignupStatus = 'signed' | 'waitlist' | 'present' | 'absent' | 'canceled';
+
+/** 群活动：一次副本团、比赛、观影会之类，带报名和提醒。 */
+export interface ActivityRow {
+  id: number;
+  groupOpenid: string;
+  title: string;
+  description: string;
+  /** 开始时间（本地时间字符串 YYYY-MM-DD HH:mm:ss） */
+  startAt: string;
+  /** 结束时间，空表示按开始后 2 小时估算 */
+  endAt: string;
+  /** 报名截止时间，空表示到开始为止 */
+  signupUntil: string;
+  /** 名额上限，0 = 不限 */
+  capacity: number;
+  status: ActivityStatus;
+  /** 提前提醒分钟数，逗号分隔，如 "30,5" */
+  remindBefore: string;
+  /** 1 = 通知与开始提醒带 @全体成员（需要 Markdown 能力） */
+  mentionAll: number;
+  createdBy: string;
+  /** 已群发通知次数 */
+  notifyCount: number;
+  createdAt: string;
+}
+
+/** 活动模板：只存相对信息（时长 / 名额 / 提醒），一键复用时再配具体时间。 */
+export interface ActivityTemplateRow {
+  id: number;
+  groupOpenid: string;
+  name: string;
+  title: string;
+  description: string;
+  /** 活动时长（分钟） */
+  durationMin: number;
+  capacity: number;
+  remindBefore: string;
+  mentionAll: number;
+  createdBy: string;
+  useCount: number;
+  createdAt: string;
+}
+
+/**
+ * 图库：早安 / 晚安配图池。
+ * `path` 要么是完整 https 外链，要么是本站相对路径（/greetings/xxx.webp），
+ * 后者发送时拼上「媒体基址」，所以换域名只改一处设置。
+ */
+export interface GreetingImageRow {
+  id: number;
+  /** morning / night / both（both = 早晚都能用） */
+  kind: GreetingKind;
+  path: string;
+  width: number;
+  height: number;
+  bytes: number;
+  enabled: number;
+  useCount: number;
+  lastUsedAt: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export type GreetingKind = 'morning' | 'night' | 'both';
+
+export interface ActivitySignupRow {
+  id: number;
+  activityId: number;
+  openid: string;
+  name: string;
+  note: string;
+  status: ActivitySignupStatus;
+  signedAt: string;
+}
+
+/** 单个活动的出勤统计。 */
+export interface ActivityStats {
+  activity: ActivityRow;
+  /** 有效报名（含到场、缺席） */
+  signed: number;
+  waitlist: number;
+  present: number;
+  absent: number;
+  canceled: number;
+  /** 出勤率 0~1，按「到场 / 有效报名」算 */
+  rate: number;
+}
+
 export interface GameStatsRow {
   userOpenid: string;
   dataJson: string;
@@ -660,21 +781,6 @@ export interface FeedRow {
   keyword: string;
   lastGuid: string;
   enabled: boolean;
-  createdAt: string;
-}
-
-export type KeywordMatch = 'exact' | 'contains' | 'prefix' | 'regex';
-
-/** 关键词自动回复词条。scope=all 全局生效，group 只对指定群生效。 */
-export interface KeywordRow {
-  id: number;
-  scope: 'all' | 'group';
-  groupOpenid: string;
-  matchType: KeywordMatch;
-  keyword: string;
-  reply: string;
-  enabled: boolean;
-  hitCount: number;
   createdAt: string;
 }
 
@@ -1055,20 +1161,6 @@ export class Database {
           KEY \`idx_events_received\` (\`received_at\`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
-        `CREATE TABLE IF NOT EXISTS ${this.t('keywords')} (
-          \`id\` BIGINT NOT NULL AUTO_INCREMENT,
-          \`scope\` VARCHAR(10) NOT NULL DEFAULT 'all',
-          \`group_openid\` VARCHAR(255) NOT NULL DEFAULT '',
-          \`match_type\` VARCHAR(16) NOT NULL DEFAULT 'contains',
-          \`keyword\` VARCHAR(255) NOT NULL,
-          \`reply\` TEXT NOT NULL,
-          \`enabled\` TINYINT(1) NOT NULL DEFAULT 1,
-          \`hit_count\` INT NOT NULL DEFAULT 0,
-          \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-          PRIMARY KEY (\`id\`),
-          KEY \`idx_kw_scope\` (\`scope\`, \`group_openid\`, \`enabled\`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
-
         `CREATE TABLE IF NOT EXISTS ${this.t('custom_commands')} (
           \`id\` BIGINT NOT NULL AUTO_INCREMENT,
           \`name\` VARCHAR(64) NOT NULL,
@@ -1167,6 +1259,81 @@ export class Database {
           \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
           PRIMARY KEY (\`id\`),
           KEY \`idx_schedule_due\` (\`enabled\`, \`next_run\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        // 活动主表：一个群可以有多场，状态由 tickActivities 按时间推进。
+        `CREATE TABLE IF NOT EXISTS ${this.t('activities')} (
+          \`id\` BIGINT NOT NULL AUTO_INCREMENT,
+          \`group_openid\` VARCHAR(255) NOT NULL,
+          \`title\` VARCHAR(120) NOT NULL,
+          \`description\` VARCHAR(1000) NOT NULL DEFAULT '',
+          \`start_at\` DATETIME(3) NOT NULL,
+          \`end_at\` DATETIME(3) DEFAULT NULL,
+          \`signup_until\` DATETIME(3) DEFAULT NULL,
+          \`capacity\` INT NOT NULL DEFAULT 0,
+          \`status\` VARCHAR(16) NOT NULL DEFAULT 'open',
+          \`remind_before\` VARCHAR(64) NOT NULL DEFAULT '30,5',
+          \`mention_all\` TINYINT NOT NULL DEFAULT 0,
+          \`created_by\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`notify_count\` INT NOT NULL DEFAULT 0,
+          \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`id\`),
+          KEY \`idx_activity_group\` (\`group_openid\`, \`status\`, \`start_at\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        // 活动模板：一键复用，同名覆盖（一个群一套名字）。
+        `CREATE TABLE IF NOT EXISTS ${this.t('activity_templates')} (
+          \`id\` BIGINT NOT NULL AUTO_INCREMENT,
+          \`group_openid\` VARCHAR(255) NOT NULL,
+          \`name\` VARCHAR(60) NOT NULL,
+          \`title\` VARCHAR(120) NOT NULL,
+          \`description\` VARCHAR(1000) NOT NULL DEFAULT '',
+          \`duration_min\` INT NOT NULL DEFAULT 120,
+          \`capacity\` INT NOT NULL DEFAULT 0,
+          \`remind_before\` VARCHAR(64) NOT NULL DEFAULT '30,5',
+          \`mention_all\` TINYINT NOT NULL DEFAULT 0,
+          \`created_by\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`use_count\` INT NOT NULL DEFAULT 0,
+          \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`id\`),
+          UNIQUE KEY \`uk_activity_template\` (\`group_openid\`, \`name\`),
+          KEY \`idx_activity_template_group\` (\`group_openid\`, \`use_count\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        // 图库：早安 / 晚安配图池。path 存相对路径，发送时拼媒体基址（换域名只改一处）。
+        `CREATE TABLE IF NOT EXISTS ${this.t('greeting_images')} (
+          \`id\` BIGINT NOT NULL AUTO_INCREMENT,
+          \`kind\` VARCHAR(16) NOT NULL DEFAULT 'both',
+          \`path\` VARCHAR(500) NOT NULL,
+          \`width\` INT NOT NULL DEFAULT 0,
+          \`height\` INT NOT NULL DEFAULT 0,
+          \`bytes\` INT NOT NULL DEFAULT 0,
+          \`enabled\` TINYINT NOT NULL DEFAULT 1,
+          \`use_count\` INT NOT NULL DEFAULT 0,
+          \`last_used_at\` DATETIME(3) NULL DEFAULT NULL,
+          \`created_by\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`id\`),
+          KEY \`idx_greeting_pick\` (\`enabled\`, \`kind\`, \`last_used_at\`),
+          KEY \`idx_greeting_path\` (\`path\`(191))
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        // 报名表：一个活动一个人只留一条，取消是改状态而不是删行，方便统计。
+        `CREATE TABLE IF NOT EXISTS ${this.t('activity_signups')} (
+          \`id\` BIGINT NOT NULL AUTO_INCREMENT,
+          \`activity_id\` BIGINT NOT NULL,
+          \`openid\` VARCHAR(255) NOT NULL,
+          \`name\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`note\` VARCHAR(500) NOT NULL DEFAULT '',
+          \`status\` VARCHAR(16) NOT NULL DEFAULT 'signed',
+          \`signed_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`id\`),
+          UNIQUE KEY \`uk_activity_user\` (\`activity_id\`, \`openid\`),
+          KEY \`idx_activity_signup_status\` (\`activity_id\`, \`status\`, \`signed_at\`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
         `CREATE TABLE IF NOT EXISTS ${this.t('game_stats')} (
@@ -1396,6 +1563,8 @@ export class Database {
       await this.ensureColumn(conn, 'groups', 'group_code', "`group_code` VARCHAR(20) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'custom_commands', 'aliases', "`aliases` VARCHAR(1000) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'guilds', 'description', "`description` VARCHAR(1000) NOT NULL DEFAULT ''");
+      // 活动 @全体成员：老库补列，新库建表时已带
+      await this.ensureColumn(conn, 'activities', 'mention_all', '`mention_all` TINYINT NOT NULL DEFAULT 0');
       await this.migrateLogTimezone(conn);
     } finally {
       conn.release();
@@ -1612,7 +1781,7 @@ export class Database {
    */
   private async ensureColumn(
     conn: PoolConnection,
-    table: 'checkins' | 'group_config' | 'members' | 'member_groups' | 'custom_commands' | 'guilds' | 'groups',
+    table: 'checkins' | 'group_config' | 'members' | 'member_groups' | 'custom_commands' | 'guilds' | 'groups' | 'activities',
     column: string,
     ddl: string,
   ): Promise<void> {
@@ -3343,86 +3512,6 @@ export class Database {
     return (await this.queryEvents({ eventType, limit })).rows;
   }
 
-  // ---------- 关键词词库 ----------
-
-  /** 取某场景可见的启用词条：全局 + 该群。 */
-  async getKeywords(groupOpenid?: string): Promise<KeywordRow[]> {
-    const rows = await this.q<RowDataPacket[]>(
-      `SELECT \`id\`, \`scope\`, \`group_openid\` AS \`groupOpenid\`, \`match_type\` AS \`matchType\`,
-              \`keyword\`, \`reply\`, \`enabled\`, \`hit_count\` AS \`hitCount\`,
-              DATE_FORMAT(\`created_at\`, '%Y-%m-%d %H:%i:%s') AS \`createdAt\`
-       FROM ${this.t('keywords')} WHERE \`enabled\` = 1 AND (\`scope\` = 'all' OR \`group_openid\` = ?)
-       ORDER BY \`id\``,
-      [groupOpenid ?? ''],
-    );
-    return rows as unknown as KeywordRow[];
-  }
-
-  async getKeywordList(limit = 200): Promise<KeywordRow[]> {
-    const rows = await this.q<RowDataPacket[]>(
-      `SELECT \`id\`, \`scope\`, \`group_openid\` AS \`groupOpenid\`, \`match_type\` AS \`matchType\`,
-              \`keyword\`, \`reply\`, \`enabled\`, \`hit_count\` AS \`hitCount\`,
-              DATE_FORMAT(\`created_at\`, '%Y-%m-%d %H:%i:%s') AS \`createdAt\`
-       FROM ${this.t('keywords')} ORDER BY \`id\` DESC LIMIT ${Math.max(1, Math.min(500, Math.floor(limit)))}`,
-    );
-    return rows as unknown as KeywordRow[];
-  }
-
-  async addKeyword(
-    scope: 'all' | 'group',
-    groupOpenid: string,
-    matchType: KeywordMatch,
-    keyword: string,
-    reply: string,
-  ): Promise<KeywordRow> {
-    const result = await this.q<ResultSetHeader>(
-      `INSERT INTO ${this.t('keywords')} (\`scope\`, \`group_openid\`, \`match_type\`, \`keyword\`, \`reply\`)
-       VALUES (?, ?, ?, ?, ?)`,
-      [scope, scope === 'group' ? groupOpenid : '', matchType, keyword, reply],
-    );
-    return {
-      id: Number(result.insertId), scope, groupOpenid: scope === 'group' ? groupOpenid : '',
-      matchType, keyword, reply, enabled: true, hitCount: 0, createdAt: '',
-    };
-  }
-
-  async hitKeyword(id: number): Promise<void> {
-    await this.q(`UPDATE ${this.t('keywords')} SET \`hit_count\` = \`hit_count\` + 1 WHERE \`id\` = ?`, [id]);
-  }
-
-  async setKeywordEnabled(id: number, enabled: boolean): Promise<number> {
-    const result = await this.q<ResultSetHeader>(
-      `UPDATE ${this.t('keywords')} SET \`enabled\` = ? WHERE \`id\` = ?`, [enabled ? 1 : 0, id],
-    );
-    return result.affectedRows;
-  }
-
-  /** 网页后台改词条：只更新传进来的字段，返回受影响行数。 */
-  async updateKeyword(
-    id: number,
-    patch: Partial<Pick<KeywordRow, 'scope' | 'groupOpenid' | 'matchType' | 'keyword' | 'reply' | 'enabled'>>,
-  ): Promise<number> {
-    const fields: string[] = [];
-    const values: (string | number | boolean | null)[] = [];
-    if (patch.scope !== undefined) { fields.push('`scope` = ?'); values.push(patch.scope); }
-    if (patch.groupOpenid !== undefined) { fields.push('`group_openid` = ?'); values.push(patch.groupOpenid); }
-    if (patch.matchType !== undefined) { fields.push('`match_type` = ?'); values.push(patch.matchType); }
-    if (patch.keyword !== undefined) { fields.push('`keyword` = ?'); values.push(patch.keyword); }
-    if (patch.reply !== undefined) { fields.push('`reply` = ?'); values.push(patch.reply); }
-    if (patch.enabled !== undefined) { fields.push('`enabled` = ?'); values.push(patch.enabled ? 1 : 0); }
-    if (fields.length === 0) return 0;
-    values.push(id);
-    const result = await this.q<ResultSetHeader>(
-      `UPDATE ${this.t('keywords')} SET ${fields.join(', ')} WHERE \`id\` = ?`, values,
-    );
-    return result.affectedRows;
-  }
-
-  async deleteKeyword(id: number): Promise<number> {
-    const result = await this.q<ResultSetHeader>(`DELETE FROM ${this.t('keywords')} WHERE \`id\` = ?`, [id]);
-    return result.affectedRows;
-  }
-
   // ---------- 自定义命令（网页配置，群里打 /名字 触发） ----------
 
   private customCommandSelect(): string {
@@ -3842,13 +3931,15 @@ export class Database {
   }
 
   async addSchedule(input: Omit<ScheduleRow, 'id' | 'lastRun' | 'createdAt'>): Promise<ScheduleRow> {
+    // enabled 必须走参数：后台能建「先存着别发」的停用草稿，写死 1 会静默变成启用。
+    const enabled = input.enabled === false ? 0 : 1;
     const result = await this.q<ResultSetHeader>(
       `INSERT INTO ${this.t('schedules')}
        (\`scene\`, \`openid\`, \`kind\`, \`spec\`, \`content\`, \`enabled\`, \`next_run\`, \`created_by\`)
-       VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
-      [input.scene, input.openid, input.kind, input.spec, input.content, input.nextRun || null, input.createdBy],
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [input.scene, input.openid, input.kind, input.spec, input.content, enabled, input.nextRun || null, input.createdBy],
     );
-    return { ...input, id: Number(result.insertId), lastRun: '', createdAt: '' };
+    return { ...input, enabled: enabled === 1, id: Number(result.insertId), lastRun: '', createdAt: '' };
   }
 
   async updateScheduleRun(id: number, nextRun: string | null, enabled = true): Promise<void> {
@@ -3876,6 +3967,625 @@ export class Database {
   async deleteSchedule(id: number): Promise<number> {
     const result = await this.q<ResultSetHeader>(`DELETE FROM ${this.t('schedules')} WHERE \`id\` = ?`, [id]);
     return result.affectedRows;
+  }
+
+  /** 后台筛选用：拼 WHERE，值全部参数化。 */
+  private scheduleWhere(filter: ScheduleFilter = {}): { sql: string; params: Array<string | number> } {
+    const clauses: string[] = [];
+    const params: Array<string | number> = [];
+    if (filter.scene) { clauses.push('`scene` = ?'); params.push(filter.scene); }
+    if (filter.kind) { clauses.push('`kind` = ?'); params.push(filter.kind); }
+    if (filter.enabled === true) clauses.push('`enabled` = 1');
+    else if (filter.enabled === false) clauses.push('`enabled` = 0');
+    // 内容分类走 content 前缀：内置指令串都固定开头，用 LIKE 'xxx%' 走得到索引
+    const contentType = String(filter.contentType ?? '');
+    if (contentType === 'activity') clauses.push("`content` LIKE 'activity:%'");
+    else if (contentType === 'morning') clauses.push("`content` LIKE 'morning:%'");
+    else if (contentType === 'night') clauses.push("`content` LIKE 'night:%'");
+    else if (contentType === 'text') {
+      clauses.push("`content` NOT LIKE 'activity:%' AND `content` NOT LIKE 'morning:%' AND `content` NOT LIKE 'night:%'");
+    }
+    if (filter.activityId && Number.isFinite(Number(filter.activityId))) {
+      clauses.push('`content` LIKE ?');
+      params.push(`activity:${Math.trunc(Number(filter.activityId))}:%`);
+    }
+    const keyword = String(filter.keyword ?? '').trim();
+    if (keyword) {
+      clauses.push('(`content` LIKE ? OR `openid` LIKE ? OR `spec` LIKE ?)');
+      const like = `%${keyword}%`;
+      params.push(like, like, like);
+    }
+    return { sql: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
+  }
+
+  private scheduleCols(): string {
+    return `\`id\`, \`scene\`, \`openid\`, \`kind\`, \`spec\`, \`content\`, \`enabled\`,
+            COALESCE(DATE_FORMAT(\`next_run\`, '%Y-%m-%d %H:%i:%s'), '') AS \`nextRun\`,
+            COALESCE(DATE_FORMAT(\`last_run\`, '%Y-%m-%d %H:%i:%s'), '') AS \`lastRun\`,
+            \`created_by\` AS \`createdBy\`,
+            COALESCE(DATE_FORMAT(\`created_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`createdAt\``;
+  }
+
+  /** 后台列表：启用的排前面，再看谁先到点。 */
+  async listSchedules(filter: ScheduleFilter = {}, limit = 50, offset = 0): Promise<ScheduleRow[]> {
+    const where = this.scheduleWhere(filter);
+    const size = Math.max(1, Math.min(500, Math.floor(limit)));
+    const start = Math.max(0, Math.floor(offset));
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.scheduleCols()} FROM ${this.t('schedules')} ${where.sql}
+       ORDER BY (\`enabled\` = 0) ASC, (\`next_run\` IS NULL) ASC, \`next_run\` ASC, \`id\` DESC
+       LIMIT ${size} OFFSET ${start}`,
+      where.params,
+    );
+    return rows.map((row) => this.mapSchedule(row));
+  }
+
+  async countSchedules(filter: ScheduleFilter = {}): Promise<number> {
+    const where = this.scheduleWhere(filter);
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`total\` FROM ${this.t('schedules')} ${where.sql}`, where.params,
+    );
+    return Number(rows[0]?.total ?? 0);
+  }
+
+  async getSchedule(id: number): Promise<ScheduleRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.scheduleCols()} FROM ${this.t('schedules')} WHERE \`id\` = ? LIMIT 1`, [Math.trunc(id)],
+    );
+    return rows[0] ? this.mapSchedule(rows[0]) : null;
+  }
+
+  /** 后台改任务：只动传进来的字段。 */
+  async updateSchedule(id: number, patch: {
+    kind?: 'at' | 'daily' | 'every';
+    spec?: string;
+    content?: string;
+    enabled?: boolean;
+    nextRun?: string | null;
+  }): Promise<number> {
+    const sets: string[] = [];
+    const params: Array<string | number | null> = [];
+    if (patch.kind !== undefined) { sets.push('`kind` = ?'); params.push(patch.kind); }
+    if (patch.spec !== undefined) { sets.push('`spec` = ?'); params.push(patch.spec); }
+    if (patch.content !== undefined) { sets.push('`content` = ?'); params.push(patch.content); }
+    if (patch.enabled !== undefined) { sets.push('`enabled` = ?'); params.push(patch.enabled ? 1 : 0); }
+    if (patch.nextRun !== undefined) { sets.push('`next_run` = ?'); params.push(patch.nextRun || null); }
+    if (sets.length === 0) return 0;
+    params.push(Math.trunc(id));
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('schedules')} SET ${sets.join(', ')} WHERE \`id\` = ?`, params,
+    );
+    return result.affectedRows;
+  }
+
+  async scheduleOverview(): Promise<ScheduleOverview> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`total\`,
+              SUM(\`enabled\` = 1) AS \`enabled\`,
+              SUM(\`kind\` = 'at') AS \`atCount\`,
+              SUM(\`kind\` = 'daily') AS \`dailyCount\`,
+              SUM(\`kind\` = 'every') AS \`everyCount\`,
+              SUM(\`enabled\` = 1 AND \`next_run\` IS NOT NULL
+                  AND \`next_run\` BETWEEN NOW() AND DATE_ADD(NOW(), INTERVAL 1 DAY)) AS \`soon\`,
+              DATE_FORMAT(MIN(CASE WHEN \`enabled\` = 1 AND \`next_run\` > NOW() THEN \`next_run\` END),
+                          '%Y-%m-%d %H:%i:%s') AS \`nextAt\`
+       FROM ${this.t('schedules')}`,
+    );
+    const row = rows[0] ?? {};
+    const total = Number(row.total ?? 0);
+    const enabled = Number(row.enabled ?? 0);
+    return {
+      total,
+      enabled,
+      disabled: total - enabled,
+      atCount: Number(row.atCount ?? 0),
+      dailyCount: Number(row.dailyCount ?? 0),
+      everyCount: Number(row.everyCount ?? 0),
+      soon: Number(row.soon ?? 0),
+      nextAt: String(row.nextAt ?? ''),
+    };
+  }
+
+  // ---------- 群活动 ----------
+
+  private activityCols(): string {
+    return `\`id\`, \`group_openid\` AS \`groupOpenid\`, \`title\`, \`description\`,
+            DATE_FORMAT(\`start_at\`, '%Y-%m-%d %H:%i:%s') AS \`startAt\`,
+            COALESCE(DATE_FORMAT(\`end_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`endAt\`,
+            COALESCE(DATE_FORMAT(\`signup_until\`, '%Y-%m-%d %H:%i:%s'), '') AS \`signupUntil\`,
+            \`capacity\`, \`status\`, \`remind_before\` AS \`remindBefore\`,
+            \`mention_all\` AS \`mentionAll\`,
+            \`created_by\` AS \`createdBy\`, \`notify_count\` AS \`notifyCount\`,
+            DATE_FORMAT(\`created_at\`, '%Y-%m-%d %H:%i:%s') AS \`createdAt\``;
+  }
+
+  async createActivity(input: {
+    groupOpenid: string;
+    title: string;
+    description: string;
+    startAt: string;
+    endAt?: string;
+    signupUntil?: string;
+    capacity: number;
+    remindBefore: string;
+    mentionAll?: number;
+    createdBy: string;
+  }): Promise<ActivityRow> {
+    const result = await this.q<ResultSetHeader>(
+      `INSERT INTO ${this.t('activities')}
+       (\`group_openid\`, \`title\`, \`description\`, \`start_at\`, \`end_at\`, \`signup_until\`,
+        \`capacity\`, \`status\`, \`remind_before\`, \`mention_all\`, \`created_by\`)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
+      [
+        input.groupOpenid, input.title.slice(0, 120), input.description.slice(0, 1000),
+        input.startAt, input.endAt || null, input.signupUntil || null,
+        Math.max(0, Math.trunc(input.capacity)), input.remindBefore,
+        input.mentionAll ? 1 : 0, input.createdBy,
+      ],
+    );
+    const row = await this.getActivity(Number(result.insertId));
+    if (!row) throw new Error('活动创建后读取失败');
+    return row;
+  }
+
+  async getActivity(id: number): Promise<ActivityRow | null> {
+    if (!Number.isFinite(id) || id <= 0) return null;
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.activityCols()} FROM ${this.t('activities')} WHERE \`id\` = ? LIMIT 1`,
+      [Math.trunc(id)],
+    );
+    return rows[0] ? (rows[0] as unknown as ActivityRow) : null;
+  }
+
+  /** 取群里的活动；带 groupOpenid 时顺便校验归属，防止跨群操作。 */
+  async getGroupActivity(id: number, groupOpenid: string): Promise<ActivityRow | null> {
+    const row = await this.getActivity(id);
+    if (!row) return null;
+    return groupOpenid && row.groupOpenid !== groupOpenid ? null : row;
+  }
+
+  async listActivities(groupOpenid: string, statuses: ActivityStatus[] = [], limit = 10): Promise<ActivityRow[]> {
+    const params: Array<string | number> = [groupOpenid];
+    let where = '`group_openid` = ?';
+    if (statuses.length > 0) {
+      where += ` AND \`status\` IN (${statuses.map(() => '?').join(', ')})`;
+      params.push(...statuses);
+    }
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.activityCols()} FROM ${this.t('activities')} WHERE ${where}
+       ORDER BY CASE \`status\`
+         WHEN 'ongoing' THEN 0 WHEN 'open' THEN 1 WHEN 'closed' THEN 2 WHEN 'finished' THEN 3 ELSE 4 END,
+         \`start_at\` ASC
+       LIMIT ${Math.max(1, Math.min(100, Math.floor(limit)))}`,
+      params,
+    );
+    return rows as unknown as ActivityRow[];
+  }
+
+  /** 不带编号时用哪个活动：进行中优先，其次报名中/待开始里最接近的。 */
+  async getLatestActivity(groupOpenid: string): Promise<ActivityRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.activityCols()} FROM ${this.t('activities')}
+       WHERE \`group_openid\` = ? AND \`status\` IN ('ongoing', 'open', 'closed')
+       ORDER BY CASE \`status\` WHEN 'ongoing' THEN 0 WHEN 'open' THEN 1 ELSE 2 END, \`start_at\` ASC
+       LIMIT 1`,
+      [groupOpenid],
+    );
+    return rows[0] ? (rows[0] as unknown as ActivityRow) : null;
+  }
+
+  async updateActivity(id: number, patch: {
+    title?: string;
+    description?: string;
+    startAt?: string;
+    endAt?: string | null;
+    signupUntil?: string | null;
+    capacity?: number;
+    remindBefore?: string;
+    mentionAll?: number;
+    status?: ActivityStatus;
+  }): Promise<number> {
+    const sets: string[] = [];
+    const params: Array<string | number | null> = [];
+    const put = (column: string, value: string | number | null): void => {
+      sets.push(`\`${column}\` = ?`);
+      params.push(value);
+    };
+    if (patch.title !== undefined) put('title', patch.title.slice(0, 120));
+    if (patch.description !== undefined) put('description', patch.description.slice(0, 1000));
+    if (patch.startAt !== undefined) put('start_at', patch.startAt);
+    if (patch.endAt !== undefined) put('end_at', patch.endAt || null);
+    if (patch.signupUntil !== undefined) put('signup_until', patch.signupUntil || null);
+    if (patch.capacity !== undefined) put('capacity', Math.max(0, Math.trunc(patch.capacity)));
+    if (patch.remindBefore !== undefined) put('remind_before', patch.remindBefore.slice(0, 64));
+    if (patch.mentionAll !== undefined) put('mention_all', patch.mentionAll ? 1 : 0);
+    if (patch.status !== undefined) put('status', patch.status);
+    if (sets.length === 0) return 0;
+    params.push(Math.trunc(id));
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('activities')} SET ${sets.join(', ')} WHERE \`id\` = ?`,
+      params,
+    );
+    return result.affectedRows;
+  }
+
+  async bumpActivityNotify(id: number): Promise<void> {
+    await this.q(
+      `UPDATE ${this.t('activities')} SET \`notify_count\` = \`notify_count\` + 1 WHERE \`id\` = ?`,
+      [Math.trunc(id)],
+    );
+  }
+
+  /** 删活动连带报名；返回删掉的报名条数。 */
+  async deleteActivity(id: number): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      `DELETE FROM ${this.t('activity_signups')} WHERE \`activity_id\` = ?`, [Math.trunc(id)],
+    );
+    await this.q(`DELETE FROM ${this.t('activities')} WHERE \`id\` = ?`, [Math.trunc(id)]);
+    return result.affectedRows;
+  }
+
+  /** 后台用：跨群列活动（不传 groupOpenid 就是全库），按状态排序 + 分页。 */
+  async listAllActivities(
+    statuses: ActivityStatus[] = [],
+    limit = 100,
+    offset = 0,
+    groupOpenid = '',
+  ): Promise<ActivityRow[]> {
+    const params: Array<string | number> = [];
+    const where: string[] = [];
+    if (groupOpenid) { where.push('`group_openid` = ?'); params.push(groupOpenid); }
+    if (statuses.length > 0) {
+      where.push(`\`status\` IN (${statuses.map(() => '?').join(', ')})`);
+      params.push(...statuses);
+    }
+    const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.activityCols()} FROM ${this.t('activities')} ${clause}
+       ORDER BY CASE \`status\`
+         WHEN 'ongoing' THEN 0 WHEN 'open' THEN 1 WHEN 'closed' THEN 2 WHEN 'finished' THEN 3 ELSE 4 END,
+         \`start_at\` DESC
+       LIMIT ${Math.max(1, Math.min(200, Math.floor(limit)))} OFFSET ${Math.max(0, Math.floor(offset))}`,
+      params,
+    );
+    return rows as unknown as ActivityRow[];
+  }
+
+  async countAllActivities(statuses: ActivityStatus[] = [], groupOpenid = ''): Promise<number> {
+    const params: Array<string | number> = [];
+    const where: string[] = [];
+    if (groupOpenid) { where.push('`group_openid` = ?'); params.push(groupOpenid); }
+    if (statuses.length > 0) {
+      where.push(`\`status\` IN (${statuses.map(() => '?').join(', ')})`);
+      params.push(...statuses);
+    }
+    const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`n\` FROM ${this.t('activities')} ${clause}`, params,
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  /** 后台概览：各状态场次 + 报名 / 到场总数（可按群过滤）。 */
+  async activityOverview(groupOpenid = ''): Promise<{
+    open: number; closed: number; ongoing: number; finished: number; canceled: number;
+    signups: number; present: number; rate: number;
+  }> {
+    const params: Array<string | number> = [];
+    const where = groupOpenid ? 'WHERE `group_openid` = ?' : '';
+    if (groupOpenid) params.push(groupOpenid);
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`status\`, COUNT(*) AS \`n\` FROM ${this.t('activities')} ${where} GROUP BY \`status\``,
+      params,
+    );
+    const out = { open: 0, closed: 0, ongoing: 0, finished: 0, canceled: 0, signups: 0, present: 0, rate: 0 };
+    for (const row of rows) {
+      const status = String(row.status) as ActivityStatus;
+      if (status in out) (out as Record<string, number>)[status] = Number(row.n);
+    }
+    const signupWhere = groupOpenid
+      ? 'WHERE `status` IN (\'signed\', \'present\', \'absent\') AND `activity_id` IN '
+        + `(SELECT \`id\` FROM ${this.t('activities')} WHERE \`group_openid\` = ?)`
+      : 'WHERE `status` IN (\'signed\', \'present\', \'absent\')';
+    const signupRows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`signed\`, SUM(\`status\` = 'present') AS \`present\`
+       FROM ${this.t('activity_signups')} ${signupWhere}`,
+      groupOpenid ? [groupOpenid] : [],
+    );
+    out.signups = Number(signupRows[0]?.signed ?? 0);
+    out.present = Number(signupRows[0]?.present ?? 0);
+    out.rate = out.signups > 0 ? out.present / out.signups : 0;
+    return out;
+  }
+
+  // ---------- 活动模板 ----------
+
+  private templateCols(): string {
+    return `\`id\`, \`group_openid\` AS \`groupOpenid\`, \`name\`, \`title\`, \`description\`,
+            \`duration_min\` AS \`durationMin\`, \`capacity\`, \`remind_before\` AS \`remindBefore\`,
+            \`mention_all\` AS \`mentionAll\`, \`created_by\` AS \`createdBy\`, \`use_count\` AS \`useCount\`,
+            DATE_FORMAT(\`created_at\`, '%Y-%m-%d %H:%i:%s') AS \`createdAt\``;
+  }
+
+  /** 存模板：同群同名直接覆盖（用来改配置），不新增重复条目。 */
+  async saveActivityTemplate(input: {
+    groupOpenid: string;
+    name: string;
+    title: string;
+    description: string;
+    durationMin: number;
+    capacity: number;
+    remindBefore: string;
+    mentionAll: number;
+    createdBy: string;
+  }): Promise<ActivityTemplateRow> {
+    await this.q(
+      `INSERT INTO ${this.t('activity_templates')}
+       (\`group_openid\`, \`name\`, \`title\`, \`description\`, \`duration_min\`, \`capacity\`,
+        \`remind_before\`, \`mention_all\`, \`created_by\`)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         \`title\` = VALUES(\`title\`), \`description\` = VALUES(\`description\`),
+         \`duration_min\` = VALUES(\`duration_min\`), \`capacity\` = VALUES(\`capacity\`),
+         \`remind_before\` = VALUES(\`remind_before\`), \`mention_all\` = VALUES(\`mention_all\`)`,
+      [
+        input.groupOpenid, input.name.slice(0, 60), input.title.slice(0, 120),
+        input.description.slice(0, 1000), Math.max(1, Math.trunc(input.durationMin)),
+        Math.max(0, Math.trunc(input.capacity)), input.remindBefore,
+        input.mentionAll ? 1 : 0, input.createdBy,
+      ],
+    );
+    const row = await this.getActivityTemplate(input.groupOpenid, input.name);
+    if (!row) throw new Error('模板保存后读取失败');
+    return row;
+  }
+
+  async listActivityTemplates(groupOpenid: string, limit = 50): Promise<ActivityTemplateRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.templateCols()} FROM ${this.t('activity_templates')}
+       WHERE \`group_openid\` = ?
+       ORDER BY \`use_count\` DESC, \`id\` ASC
+       LIMIT ${Math.max(1, Math.min(100, Math.floor(limit)))}`,
+      [groupOpenid],
+    );
+    return rows as unknown as ActivityTemplateRow[];
+  }
+
+  /** 取模板：key 是数字按 id，否则按名字（大小写不敏感）。 */
+  async getActivityTemplate(groupOpenid: string, key: number | string): Promise<ActivityTemplateRow | null> {
+    const id = Number(key);
+    const rows = Number.isInteger(id) && id > 0
+      ? await this.q<RowDataPacket[]>(
+        `SELECT ${this.templateCols()} FROM ${this.t('activity_templates')}
+         WHERE \`group_openid\` = ? AND \`id\` = ? LIMIT 1`, [groupOpenid, id],
+      )
+      : await this.q<RowDataPacket[]>(
+        `SELECT ${this.templateCols()} FROM ${this.t('activity_templates')}
+         WHERE \`group_openid\` = ? AND LOWER(\`name\`) = LOWER(?) LIMIT 1`, [groupOpenid, String(key).slice(0, 60)],
+      );
+    return rows[0] ? (rows[0] as unknown as ActivityTemplateRow) : null;
+  }
+
+  async deleteActivityTemplate(id: number, groupOpenid: string): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      `DELETE FROM ${this.t('activity_templates')} WHERE \`id\` = ? AND \`group_openid\` = ?`,
+      [Math.trunc(id), groupOpenid],
+    );
+    return result.affectedRows;
+  }
+
+  async bumpActivityTemplateUse(id: number): Promise<void> {
+    await this.q(
+      `UPDATE ${this.t('activity_templates')} SET \`use_count\` = \`use_count\` + 1 WHERE \`id\` = ?`,
+      [Math.trunc(id)],
+    );
+  }
+
+  /** 每 30 秒推一次状态：报名截止 → 进行中 → 已结束。手动改的状态不会被覆盖。 */
+  async tickActivities(): Promise<{ closed: number; started: number; finished: number }> {
+    const closed = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('activities')} SET \`status\` = 'closed'
+       WHERE \`status\` = 'open' AND \`signup_until\` IS NOT NULL AND \`signup_until\` <= NOW()`,
+    );
+    const started = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('activities')} SET \`status\` = 'ongoing'
+       WHERE \`status\` IN ('open', 'closed') AND \`start_at\` <= NOW()`,
+    );
+    const finished = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('activities')} SET \`status\` = 'finished'
+       WHERE \`status\` = 'ongoing'
+         AND COALESCE(\`end_at\`, DATE_ADD(\`start_at\`, INTERVAL 2 HOUR)) <= NOW()`,
+    );
+    return {
+      closed: closed.affectedRows,
+      started: started.affectedRows,
+      finished: finished.affectedRows,
+    };
+  }
+
+  async getActivitySignup(activityId: number, openid: string): Promise<ActivitySignupRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`id\`, \`activity_id\` AS \`activityId\`, \`openid\`, \`name\`, \`note\`, \`status\`,
+              DATE_FORMAT(\`signed_at\`, '%Y-%m-%d %H:%i:%s') AS \`signedAt\`
+       FROM ${this.t('activity_signups')} WHERE \`activity_id\` = ? AND \`openid\` = ? LIMIT 1`,
+      [Math.trunc(activityId), openid],
+    );
+    return rows[0] ? (rows[0] as unknown as ActivitySignupRow) : null;
+  }
+
+  async listActivitySignups(
+    activityId: number,
+    statuses: ActivitySignupStatus[] = [],
+    limit = 200,
+  ): Promise<ActivitySignupRow[]> {
+    const params: Array<string | number> = [Math.trunc(activityId)];
+    let where = '`activity_id` = ?';
+    if (statuses.length > 0) {
+      where += ` AND \`status\` IN (${statuses.map(() => '?').join(', ')})`;
+      params.push(...statuses);
+    }
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`id\`, \`activity_id\` AS \`activityId\`, \`openid\`, \`name\`, \`note\`, \`status\`,
+              DATE_FORMAT(\`signed_at\`, '%Y-%m-%d %H:%i:%s') AS \`signedAt\`
+       FROM ${this.t('activity_signups')} WHERE ${where}
+       ORDER BY FIELD(\`status\`, 'present', 'signed', 'waitlist', 'absent', 'canceled'), \`signed_at\` ASC
+       LIMIT ${Math.max(1, Math.min(1000, Math.floor(limit)))}`,
+      params,
+    );
+    return rows as unknown as ActivitySignupRow[];
+  }
+
+  async countActivitySignups(activityId: number): Promise<Record<ActivitySignupStatus, number>> {
+    const counts: Record<ActivitySignupStatus, number> = {
+      signed: 0, waitlist: 0, present: 0, absent: 0, canceled: 0,
+    };
+    if (!Number.isFinite(activityId) || activityId <= 0) return counts;
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`status\`, COUNT(*) AS \`n\` FROM ${this.t('activity_signups')}
+       WHERE \`activity_id\` = ? GROUP BY \`status\``,
+      [Math.trunc(activityId)],
+    );
+    for (const row of rows) {
+      const status = String(row.status) as ActivitySignupStatus;
+      if (status in counts) counts[status] = Number(row.n ?? 0);
+    }
+    return counts;
+  }
+
+  /**
+   * 报名：一个人一条，重复报名直接覆盖备注。
+   * 名额满了进候补，退报名时按先来后到自动补位。
+   */
+  async signupActivity(input: {
+    activityId: number;
+    groupOpenid: string;
+    openid: string;
+    name: string;
+    note: string;
+  }): Promise<{
+    ok: boolean;
+    message: string;
+    status?: ActivitySignupStatus;
+    waitlist?: boolean;
+    position?: number;
+  }> {
+    const activity = await this.getGroupActivity(input.activityId, input.groupOpenid);
+    if (!activity) return { ok: false, message: '没找到这个活动' };
+    if (activity.status === 'canceled') return { ok: false, message: '活动已经取消了' };
+    if (activity.status === 'finished') return { ok: false, message: '活动已经结束了，下次早点来' };
+
+    const existing = await this.getActivitySignup(activity.id, input.openid);
+    if (existing && existing.status !== 'canceled') {
+      const label = existing.status === 'waitlist'
+        ? '你已经在候补名单里了'
+        : existing.status === 'present'
+          ? '你已经签到到场了'
+          : '你已经报名过了';
+      return { ok: true, message: `${label}（${activity.title}）`, status: existing.status, waitlist: existing.status === 'waitlist' };
+    }
+    if (activity.status === 'open' && activity.signupUntil) {
+      const until = new Date(activity.signupUntil.replace(' ', 'T')).getTime();
+      if (Number.isFinite(until) && until <= Date.now()) return { ok: false, message: '报名已经截止了' };
+    }
+
+    const counts = await this.countActivitySignups(activity.id);
+    const active = counts.signed + counts.present + counts.absent;
+    const full = activity.capacity > 0 && active >= activity.capacity;
+    const status: ActivitySignupStatus = full ? 'waitlist' : 'signed';
+    const position = full ? counts.waitlist + 1 : active + 1;
+
+    await this.q(
+      `INSERT INTO ${this.t('activity_signups')} (\`activity_id\`, \`openid\`, \`name\`, \`note\`, \`status\`)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         \`name\` = VALUES(\`name\`), \`note\` = VALUES(\`note\`),
+         \`status\` = VALUES(\`status\`), \`signed_at\` = CURRENT_TIMESTAMP(3)`,
+      [
+        activity.id, input.openid, input.name.slice(0, 255), input.note.slice(0, 500), status,
+      ],
+    );
+
+    if (full) {
+      return {
+        ok: true,
+        message: `名额已满（${activity.capacity} 人），你排候补第 ${position} 位，有人退出会自动补上`,
+        status,
+        waitlist: true,
+        position,
+      };
+    }
+    return {
+      ok: true,
+      message: `报名成功，第 ${position} 位${activity.capacity > 0 ? ` / 共 ${activity.capacity} 个名额` : ''}`,
+      status,
+      position,
+    };
+  }
+
+  /** 退报名；如果有候补，按先来后到补一个进正选。 */
+  async cancelActivitySignup(
+    activityId: number,
+    openid: string,
+  ): Promise<{ ok: boolean; promoted?: { openid: string; name: string } }> {
+    const existing = await this.getActivitySignup(activityId, openid);
+    if (!existing || existing.status === 'canceled') return { ok: false };
+    await this.q(
+      `UPDATE ${this.t('activity_signups')} SET \`status\` = 'canceled'
+       WHERE \`activity_id\` = ? AND \`openid\` = ?`,
+      [Math.trunc(activityId), openid],
+    );
+    if (existing.status !== 'signed' && existing.status !== 'present') return { ok: true };
+    const bench = await this.q<RowDataPacket[]>(
+      `SELECT \`id\`, \`openid\`, \`name\` FROM ${this.t('activity_signups')}
+       WHERE \`activity_id\` = ? AND \`status\` = 'waitlist'
+       ORDER BY \`signed_at\` ASC, \`id\` ASC LIMIT 1`,
+      [Math.trunc(activityId)],
+    );
+    const next = bench[0];
+    if (!next) return { ok: true };
+    await this.q(
+      `UPDATE ${this.t('activity_signups')} SET \`status\` = 'signed' WHERE \`id\` = ?`,
+      [Number(next.id)],
+    );
+    return { ok: true, promoted: { openid: String(next.openid), name: String(next.name ?? '') } };
+  }
+
+  /** 改报名状态：签到 present / 标记缺席 absent / 恢复 signed。 */
+  async setActivitySignupStatus(
+    activityId: number,
+    openid: string,
+    status: ActivitySignupStatus,
+  ): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('activity_signups')} SET \`status\` = ?
+       WHERE \`activity_id\` = ? AND \`openid\` = ?`,
+      [status, Math.trunc(activityId), openid],
+    );
+    return result.affectedRows;
+  }
+
+  /** 活动详情 + 出勤统计，一次算齐。 */
+  async activityStats(activity: ActivityRow): Promise<ActivityStats> {
+    const counts = await this.countActivitySignups(activity.id);
+    const signed = counts.signed + counts.present + counts.absent;
+    const present = counts.present;
+    return {
+      activity,
+      signed,
+      waitlist: counts.waitlist,
+      present,
+      absent: counts.absent,
+      canceled: counts.canceled,
+      rate: signed > 0 ? present / signed : 0,
+    };
+  }
+
+  /** 历史概览：最近 N 场活动连同报名/到场数。 */
+  async listActivityStats(groupOpenid: string, limit = 10): Promise<ActivityStats[]> {
+    const rows = await this.listActivities(groupOpenid, [], limit);
+    const out: ActivityStats[] = [];
+    for (const row of rows) out.push(await this.activityStats(row));
+    return out;
   }
 
   async getGameData(userOpenid: string): Promise<GameStatsRow | null> {
@@ -4026,6 +4736,184 @@ export class Database {
       [key, value, value],
     );
     return (await this.getSetting(key))?.updatedAt ?? '';
+  }
+
+  // ---- 图库（早安 / 晚安配图） ----
+
+  private greetingColumns(): string {
+    return [
+      '`id`, `kind`, `path`, `width`, `height`, `bytes`, `enabled`,',
+      '`use_count` AS `useCount`,',
+      "IFNULL(DATE_FORMAT(`last_used_at`, '%Y-%m-%d %H:%i:%s'), '') AS `lastUsedAt`,",
+      '`created_by` AS `createdBy`,',
+      "DATE_FORMAT(`created_at`, '%Y-%m-%d %H:%i:%s') AS `createdAt`",
+    ].join(' ');
+  }
+
+  /** 加一张图；同一个 path 不重复入库（返回已有那行）。 */
+  async addGreetingImage(input: {
+    kind: GreetingKind;
+    path: string;
+    width?: number;
+    height?: number;
+    bytes?: number;
+    createdBy?: string;
+  }): Promise<GreetingImageRow> {
+    const path = input.path.slice(0, 500);
+    const exists = await this.q<RowDataPacket[]>(
+      `SELECT ${this.greetingColumns()} FROM ${this.t('greeting_images')} WHERE \`path\` = ? LIMIT 1`,
+      [path],
+    );
+    if (exists[0]) return exists[0] as unknown as GreetingImageRow;
+
+    await this.q<ResultSetHeader>(
+      `INSERT INTO ${this.t('greeting_images')}
+       (\`kind\`, \`path\`, \`width\`, \`height\`, \`bytes\`, \`enabled\`, \`created_by\`)
+       VALUES (?, ?, ?, ?, ?, 1, ?)`,
+      [
+        input.kind, path,
+        Math.max(0, Math.trunc(input.width ?? 0)),
+        Math.max(0, Math.trunc(input.height ?? 0)),
+        Math.max(0, Math.trunc(input.bytes ?? 0)),
+        (input.createdBy ?? '').slice(0, 255),
+      ],
+    );
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.greetingColumns()} FROM ${this.t('greeting_images')} WHERE \`path\` = ? LIMIT 1`,
+      [path],
+    );
+    return rows[0] as unknown as GreetingImageRow;
+  }
+
+  /** 按 path 找一行：压缩后文件名变了，得先看新名字有没有撞车。 */
+  async getGreetingImageByPath(path: string): Promise<GreetingImageRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.greetingColumns()} FROM ${this.t('greeting_images')} WHERE \`path\` = ? LIMIT 1`,
+      [String(path ?? '').slice(0, 500)],
+    );
+    return (rows[0] as unknown as GreetingImageRow) ?? null;
+  }
+
+  /** 压完图换个文件：只动 path / 宽高 / 字节数，用途、用量、启用状态都保留。 */
+  async updateGreetingImageFile(id: number, patch: {
+    path?: string;
+    width?: number;
+    height?: number;
+    bytes?: number;
+  }): Promise<number> {
+    const sets: string[] = [];
+    const params: Array<string | number | null> = [];
+    if (patch.path !== undefined) {
+      sets.push('`path` = ?');
+      params.push(String(patch.path).slice(0, 500));
+    }
+    if (patch.width !== undefined) {
+      sets.push('`width` = ?');
+      params.push(Math.max(0, Math.trunc(patch.width)));
+    }
+    if (patch.height !== undefined) {
+      sets.push('`height` = ?');
+      params.push(Math.max(0, Math.trunc(patch.height)));
+    }
+    if (patch.bytes !== undefined) {
+      sets.push('`bytes` = ?');
+      params.push(Math.max(0, Math.trunc(patch.bytes)));
+    }
+    if (!sets.length) return 0;
+    params.push(Math.trunc(id));
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('greeting_images')} SET ${sets.join(', ')} WHERE \`id\` = ?`,
+      params,
+    );
+    return result.affectedRows;
+  }
+
+  async listGreetingImages(kind: GreetingKind | '' = '', limit = 500): Promise<GreetingImageRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.greetingColumns()} FROM ${this.t('greeting_images')}
+       ${kind ? 'WHERE `kind` IN (?, \'both\')' : ''}
+       ORDER BY \`kind\`, \`id\` DESC LIMIT ?`,
+      kind ? [kind, Math.max(1, Math.min(2000, Math.trunc(limit)))] : [Math.max(1, Math.min(2000, Math.trunc(limit)))],
+    );
+    return rows as unknown as GreetingImageRow[];
+  }
+
+  async deleteGreetingImage(id: number): Promise<GreetingImageRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.greetingColumns()} FROM ${this.t('greeting_images')} WHERE \`id\` = ? LIMIT 1`,
+      [Math.trunc(id)],
+    );
+    const row = rows[0] as unknown as GreetingImageRow | undefined;
+    if (!row) return null;
+    await this.q(`DELETE FROM ${this.t('greeting_images')} WHERE \`id\` = ?`, [Math.trunc(id)]);
+    return row;
+  }
+
+  async setGreetingImageEnabled(id: number, enabled: boolean): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('greeting_images')} SET \`enabled\` = ? WHERE \`id\` = ?`,
+      [enabled ? 1 : 0, Math.trunc(id)],
+    );
+    return result.affectedRows;
+  }
+
+  async setGreetingImageKind(id: number, kind: GreetingKind): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('greeting_images')} SET \`kind\` = ? WHERE \`id\` = ?`,
+      [kind, Math.trunc(id)],
+    );
+    return result.affectedRows;
+  }
+
+  /** 用量清零 → 明天从第一张开始轮。 */
+  async resetGreetingUsage(): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('greeting_images')} SET \`use_count\` = 0, \`last_used_at\` = NULL`,
+    );
+    return result.affectedRows;
+  }
+
+  /**
+   * 取下一张图：最少用过的先上，没用过的优先，同分按 id。
+   * 取完立刻记账，所以是「真循环」，重启也不会反复发同一张。
+   */
+  async pickGreetingImage(kind: Exclude<GreetingKind, 'both'>): Promise<GreetingImageRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.greetingColumns()} FROM ${this.t('greeting_images')}
+       WHERE \`enabled\` = 1 AND \`kind\` IN (?, 'both')
+       ORDER BY (\`last_used_at\` IS NULL) DESC, \`last_used_at\` ASC, \`id\` ASC
+       LIMIT 1`,
+      [kind],
+    );
+    const row = rows[0] as unknown as GreetingImageRow | undefined;
+    if (!row) return null;
+    await this.q(
+      `UPDATE ${this.t('greeting_images')}
+       SET \`use_count\` = \`use_count\` + 1, \`last_used_at\` = NOW(3) WHERE \`id\` = ?`,
+      [row.id],
+    );
+    return { ...row, useCount: row.useCount + 1 };
+  }
+
+  async greetingImageStats(): Promise<{
+    total: number; enabled: number; morning: number; night: number; both: number; used: number;
+  }> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT
+         COUNT(*) AS \`total\`,
+         SUM(\`enabled\` = 1) AS \`enabled\`,
+         SUM(\`kind\` = 'morning') AS \`morning\`,
+         SUM(\`kind\` = 'night') AS \`night\`,
+         SUM(\`kind\` = 'both') AS \`both\`,
+         SUM(\`use_count\` > 0) AS \`used\`
+       FROM ${this.t('greeting_images')}`,
+    );
+    const row = (rows[0] ?? {}) as Record<string, unknown>;
+    const num = (value: unknown): number => Number(value ?? 0) || 0;
+    return {
+      total: num(row.total), enabled: num(row.enabled),
+      morning: num(row.morning), night: num(row.night), both: num(row.both), used: num(row.used),
+    };
   }
 
   // ---- 公会 ----
@@ -5587,7 +6475,7 @@ export class Database {
   }
 
   async counts(): Promise<Record<string, number>> {
-    const names = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'member_groups', 'groups', 'command_usage', 'mc_bindings', 'mc_quota', 'group_config', 'send_targets', 'events', 'keywords', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'guild_wars', 'settings', 'meta'];
+    const names = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'member_groups', 'groups', 'command_usage', 'mc_bindings', 'mc_quota', 'group_config', 'send_targets', 'events', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'activities', 'activity_signups', 'activity_templates', 'greeting_images', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'guild_wars', 'settings', 'meta'];
     const output: Record<string, number> = {};
     for (const name of names) {
       const rows = await this.q<RowDataPacket[]>(`SELECT COUNT(*) AS \`n\` FROM ${this.t(name)}`);
@@ -5699,21 +6587,6 @@ export class NullDatabase {
   async insertEvent(): Promise<void> {}
   async getEvents(): Promise<EventRow[]> { return []; }
   async queryEvents(): Promise<Paged<EventRow>> { return { rows: [], total: 0 }; }
-  async getKeywords(): Promise<KeywordRow[]> { return []; }
-  async getKeywordList(): Promise<KeywordRow[]> { return []; }
-  async addKeyword(
-    scope: 'all' | 'group',
-    groupOpenid: string,
-    matchType: KeywordMatch,
-    keyword: string,
-    reply: string,
-  ): Promise<KeywordRow> {
-    return { id: 0, scope, groupOpenid, matchType, keyword, reply, enabled: true, hitCount: 0, createdAt: '' };
-  }
-  async hitKeyword(): Promise<void> {}
-  async setKeywordEnabled(): Promise<number> { return 0; }
-  async updateKeyword(): Promise<number> { return 0; }
-  async deleteKeyword(): Promise<number> { return 0; }
   async getCustomCommands(): Promise<CustomCommandRow[]> { return []; }
   async getCustomCommandList(): Promise<CustomCommandRow[]> { return []; }
   async addCustomCommand(
@@ -5757,6 +6630,59 @@ export class NullDatabase {
   async updateScheduleContent(): Promise<number> { return 0; }
   async setScheduleEnabled(): Promise<number> { return 0; }
   async deleteSchedule(): Promise<number> { return 0; }
+  async listSchedules(): Promise<ScheduleRow[]> { return []; }
+  async countSchedules(): Promise<number> { return 0; }
+  async getSchedule(): Promise<ScheduleRow | null> { return null; }
+  async updateSchedule(): Promise<number> { return 0; }
+  async scheduleOverview(): Promise<ScheduleOverview> {
+    return {
+      total: 0, enabled: 0, disabled: 0, atCount: 0, dailyCount: 0, everyCount: 0, soon: 0, nextAt: '',
+    };
+  }
+  async createActivity(): Promise<ActivityRow> {
+    throw new Error('数据库没启用，活动功能用不了');
+  }
+  async getActivity(): Promise<ActivityRow | null> { return null; }
+  async getGroupActivity(): Promise<ActivityRow | null> { return null; }
+  async listActivities(): Promise<ActivityRow[]> { return []; }
+  async getLatestActivity(): Promise<ActivityRow | null> { return null; }
+  async updateActivity(): Promise<number> { return 0; }
+  async bumpActivityNotify(): Promise<void> {}
+  async deleteActivity(): Promise<number> { return 0; }
+  async tickActivities(): Promise<{ closed: number; started: number; finished: number }> {
+    return { closed: 0, started: 0, finished: 0 };
+  }
+  async getActivitySignup(): Promise<ActivitySignupRow | null> { return null; }
+  async listActivitySignups(): Promise<ActivitySignupRow[]> { return []; }
+  async countActivitySignups(): Promise<Record<ActivitySignupStatus, number>> {
+    return { signed: 0, waitlist: 0, present: 0, absent: 0, canceled: 0 };
+  }
+  async signupActivity(): Promise<{ ok: boolean; message: string }> {
+    return { ok: false, message: '数据库没启用，活动功能用不了' };
+  }
+  async cancelActivitySignup(): Promise<{ ok: boolean; promoted?: { openid: string; name: string } }> {
+    return { ok: false };
+  }
+  async setActivitySignupStatus(): Promise<number> { return 0; }
+  async activityStats(activity: ActivityRow): Promise<ActivityStats> {
+    return { activity, signed: 0, waitlist: 0, present: 0, absent: 0, canceled: 0, rate: 0 };
+  }
+  async listActivityStats(): Promise<ActivityStats[]> { return []; }
+  async listAllActivities(): Promise<ActivityRow[]> { return []; }
+  async countAllActivities(): Promise<number> { return 0; }
+  async activityOverview(): Promise<{
+    open: number; closed: number; ongoing: number; finished: number; canceled: number;
+    signups: number; present: number; rate: number;
+  }> {
+    return { open: 0, closed: 0, ongoing: 0, finished: 0, canceled: 0, signups: 0, present: 0, rate: 0 };
+  }
+  async saveActivityTemplate(): Promise<ActivityTemplateRow> {
+    throw new Error('数据库没启用，活动模板用不了');
+  }
+  async listActivityTemplates(): Promise<ActivityTemplateRow[]> { return []; }
+  async getActivityTemplate(): Promise<ActivityTemplateRow | null> { return null; }
+  async deleteActivityTemplate(): Promise<number> { return 0; }
+  async bumpActivityTemplateUse(): Promise<void> {}
   async getGameData(): Promise<GameStatsRow | null> { return null; }
   async setGameData(): Promise<void> {}
   async insertGachaLog(): Promise<void> {}
@@ -5868,6 +6794,26 @@ export class NullDatabase {
     return { ok: false, message: '数据库没启用', reward: 0 };
   }
   async saveSetting(): Promise<string> { return ''; }
+
+  async addGreetingImage(): Promise<GreetingImageRow> {
+    return {
+      id: 0, kind: 'both', path: '', width: 0, height: 0, bytes: 0,
+      enabled: 1, useCount: 0, lastUsedAt: '', createdBy: '', createdAt: '',
+    };
+  }
+  async getGreetingImageByPath(): Promise<GreetingImageRow | null> { return null; }
+  async updateGreetingImageFile(): Promise<number> { return 0; }
+  async listGreetingImages(): Promise<GreetingImageRow[]> { return []; }
+  async deleteGreetingImage(): Promise<GreetingImageRow | null> { return null; }
+  async setGreetingImageEnabled(): Promise<number> { return 0; }
+  async setGreetingImageKind(): Promise<number> { return 0; }
+  async resetGreetingUsage(): Promise<number> { return 0; }
+  async pickGreetingImage(): Promise<GreetingImageRow | null> { return null; }
+  async greetingImageStats(): Promise<{
+    total: number; enabled: number; morning: number; night: number; both: number; used: number;
+  }> {
+    return { total: 0, enabled: 0, morning: 0, night: 0, both: 0, used: 0 };
+  }
   async counts(): Promise<Record<string, number>> { return {}; }
   async close(): Promise<void> {}
 }

@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createKeywordPlugin, invalidateKeywords } from '../src/features/keywords';
 import { createModerationPlugin, invalidateModCache } from '../src/features/moderation';
 import { askWithHistory } from '../src/features/ai';
-import { NullDatabase, type BotDatabase, type KeywordRow, type ModSettingRow } from '../src/db';
+import { NullDatabase, type BotDatabase, type ModSettingRow } from '../src/db';
 import { loadConfig } from '../src/config';
 import { Logger } from '../src/logger';
 import type { MessageContext } from '../src/types';
@@ -27,52 +26,6 @@ function fakeBot(replies: string[]): QQBot {
     api: { setGroupMemberMute: async () => ({}) },
   } as unknown as QQBot;
 }
-
-test('关键词：精确/包含/正则命中并消费消息，命令不拦截', async () => {
-  const rows: KeywordRow[] = [
-    { id: 1, scope: 'all', groupOpenid: '', matchType: 'exact', keyword: '你好', reply: '嗨', enabled: true, hitCount: 0, createdAt: '' },
-    { id: 2, scope: 'group', groupOpenid: 'G1', matchType: 'regex', keyword: '^抽.*', reply: '抽卡', enabled: true, hitCount: 0, createdAt: '' },
-    // 故意放一个「包含 签到」的词条：@机器人 /签到 若没被拦住，这条会抢着回
-    { id: 3, scope: 'all', groupOpenid: '', matchType: 'contains', keyword: '签到', reply: '词条命中签到', enabled: true, hitCount: 0, createdAt: '' },
-  ];
-  const db = {
-    ...new NullDatabase(),
-    getKeywords: async () => rows,
-    hitKeyword: async () => {},
-  } as unknown as BotDatabase;
-  invalidateKeywords();
-  const plugin = createKeywordPlugin(db, logger);
-  const replies: string[] = [];
-  const bot = fakeBot(replies);
-
-  assert.equal(await plugin.onMessage!(ctx('你好'), bot), true);
-  assert.equal(replies[0], '嗨');
-  assert.equal(await plugin.onMessage!(ctx('抽卡吗'), bot), true);
-  assert.equal(replies[1], '抽卡');
-  assert.equal(await plugin.onMessage!(ctx('/签到'), bot), false);
-  // 群里常见写法：@机器人 /签到 —— 剥掉 @ 之后仍是命令，词条不能抢一条
-  const before = replies.length;
-  assert.equal(await plugin.onMessage!(ctx('<@A9CD3F0B12B54836D213AECAF34CBAD1> /签到'), bot), false);
-  assert.equal(replies.length, before);
-  // 但正文里只是提到「签到」两个字，属于正常聊天，词条该回
-  assert.equal(await plugin.onMessage!(ctx('今天签到了吗'), bot), true);
-  assert.equal(replies.at(-1), '词条命中签到');
-  assert.equal(await plugin.onMessage!(ctx('Random'), bot), false);
-});
-
-test('关键词：全局与群词条按场景合并', async () => {
-  let requested = '';
-  const db = {
-    ...new NullDatabase(),
-    getKeywords: async (group?: string) => { requested = group ?? ''; return []; },
-  } as unknown as BotDatabase;
-  invalidateKeywords();
-  const plugin = createKeywordPlugin(db, logger);
-  await plugin.onMessage!(ctx('hi', { scene: 'c2c', targetOpenid: 'U9' }), fakeBot([]));
-  assert.equal(requested, '');
-  await plugin.onMessage!(ctx('hi'), fakeBot([]));
-  assert.equal(requested, 'G1');
-});
 
 test('防刷屏：超频率时告警并记录违规', async () => {
   const setting: ModSettingRow = {

@@ -304,6 +304,118 @@
   .guild-ann-meta { font-size: 11px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .guild-ann-text { margin-top: 5px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .guild-empty { color: var(--muted); font-size: 12px; padding: 16px; text-align: center; }
+
+  /* ---- 定时任务 ---- */
+  .sch-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .sch-form .sch-wide { grid-column: 1 / -1; }
+  @media (max-width: 900px) { .sch-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .sch-form label { margin-bottom: 0; }
+  .sch-form textarea { resize: vertical; min-height: 58px; font-family: inherit; }
+  .sch-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .sch-actions .grow { flex: 1; }
+  .sch-list { max-height: 720px; overflow-y: auto; }
+  .sch-row {
+    display: flex; gap: 12px; align-items: flex-start; padding: 11px 2px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sch-row:last-child { border-bottom: 0; }
+  .sch-row-main { flex: 1; min-width: 0; }
+  .sch-row-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .sch-id { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .sch-badge {
+    font-size: 11px; padding: 2px 7px; border-radius: 3px; border: 1px solid var(--border);
+    background: var(--surface-2); white-space: nowrap;
+  }
+  .sch-badge.activity { border-color: var(--accent); color: var(--accent); }
+  .sch-badge.morning { border-color: #d8a12a; color: #d8a12a; }
+  .sch-badge.night { border-color: #6b7fd0; color: #6b7fd0; }
+  .sch-state { font-size: 11px; padding: 2px 7px; border-radius: 3px; border: 1px solid var(--border); color: var(--muted); }
+  .sch-state.on { color: var(--accent); border-color: var(--accent); }
+  .sch-state.warn { color: #d9534f; border-color: #d9534f; }
+  .sch-meta { font-size: 12px; color: var(--muted); margin-top: 5px; line-height: 1.6; word-break: break-all; }
+  .sch-oid { font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+  .sch-preview {
+    font-size: 12px; margin-top: 5px; padding: 6px 9px; border-radius: 3px;
+    background: var(--surface-2); border-left: 2px solid var(--border);
+    white-space: pre-wrap; word-break: break-word; max-height: 84px; overflow: hidden;
+  }
+  .sch-ops { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; flex: 0 0 auto; max-width: 260px; }
+  .sch-pager { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 12px; }
+  .sch-pager .hint { margin-top: 0; }
+  .sch-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .sch-chips[hidden] { display: none; }
+  .sch-chip {
+    border: 1px solid var(--border); background: transparent; color: var(--muted);
+    padding: 5px 9px; border-radius: 3px; cursor: pointer; font-size: 11px;
+  }
+  .sch-chip:hover { color: var(--text); border-color: var(--accent); }
+  .sch-chip.active { color: var(--accent); border-color: var(--accent); background: var(--surface-2); }
+  .sch-chip .n { opacity: .7; margin-left: 4px; font-variant-numeric: tabular-nums; }
+
+  /* ---------- 活动面板 ---------- */
+  .act-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .act-toolbar > select, .act-toolbar > input { width: auto; min-width: 130px; }
+  .act-toolbar .grow { flex: 1; }
+  .act-item {
+    display: block; width: 100%; text-align: left; background: transparent; border: 0;
+    border-bottom: 1px solid var(--border); padding: 9px 11px; color: var(--text);
+    cursor: pointer; font: inherit; line-height: 1.5;
+  }
+  .act-item:hover { background: var(--surface-2); }
+  .act-item.active { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+  .act-item-title { font-size: 13px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
+  .act-item-title .id { color: var(--muted); font-size: 11px; font-weight: 400; }
+  .act-item-note { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .act-form .field { margin-bottom: 10px; }
+  .act-form .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .act-form .field input, .act-form .field select, .act-form .field textarea { width: 100%; }
+  .act-form .field textarea { min-height: 66px; font-family: inherit; }
+  .act-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 720px) { .act-form-row { grid-template-columns: 1fr; } }
+  .act-form .check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-right: 14px; }
+  .act-form .check input { width: auto; }
+  .act-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 12px 0; }
+  .act-meta div { background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; padding: 7px 10px; }
+  .act-meta span { display: block; font-size: 11px; color: var(--muted); }
+  .act-meta b { font-size: 13px; font-weight: 600; }
+  .act-tpl {
+    display: flex; gap: 10px; align-items: flex-start; justify-content: space-between;
+    padding: 9px 0; border-bottom: 1px dashed var(--border);
+  }
+  .act-tpl:last-child { border-bottom: 0; }
+  .act-tpl-main { min-width: 0; }
+  .act-tpl-main input { width: 160px; display: inline-block; }
+
+  /* 图库 */
+  .gal-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .gal-line > select, .gal-line > input { width: auto; }
+  .gal-line #galBase, .gal-line #galUrl { flex: 1; min-width: 200px; }
+  .gal-line label.btn { cursor: pointer; }
+  .gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); gap: 12px; }
+  .gal-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .gal-card.off { opacity: .62; }
+  .gal-shot {
+    position: relative; height: 156px; display: flex; align-items: center; justify-content: center;
+    background: repeating-conic-gradient(rgba(127,127,127,.08) 0% 25%, transparent 0% 50%) 50% / 16px 16px;
+  }
+  .gal-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .gal-badge {
+    position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 999px;
+    font-size: 10px; background: rgba(0,0,0,.55); color: #fff; letter-spacing: .3px;
+  }
+  .gal-badge.gone { background: rgba(180,60,60,.85); }
+  .gal-meta { padding: 8px 10px 6px; font-size: 11px; color: var(--muted); line-height: 1.5; }
+  .gal-meta b { color: var(--text); font-weight: 600; }
+  .gal-acts { display: flex; gap: 5px; flex-wrap: wrap; padding: 0 10px 10px; margin-top: auto; }
+  .act-tpl-title { font-size: 13px; font-weight: 600; }
+  .act-tpl-note { font-size: 11px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+  .act-signup-name { font-weight: 600; }
+  .act-acts { display: flex; gap: 5px; flex-wrap: wrap; }
+  .act-acts button { padding: 3px 7px; font-size: 11px; }
+  .act-empty { color: var(--muted); font-size: 12px; padding: 14px 0; }
   /* 公会战 */
   .gwar-card { margin-top: 14px; }
   .gwar-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -513,12 +625,14 @@
       <button class="nav-item active" data-tab="overview"><span class="ico">▦</span>概览</button>
       <button class="nav-item" data-tab="send"><span class="ico">➤</span>发消息</button>
       <button class="nav-item" data-tab="commands"><span class="ico">⌘</span>命令列表</button>
-      <button class="nav-item" data-tab="keywords"><span class="ico">↩</span>固定回复</button>
       <button class="nav-item" data-tab="custom"><span class="ico">✦</span>自定义命令</button>
       <button class="nav-item" data-tab="rules"><span class="ico">❝</span>本地台词</button>
       <button class="nav-item" data-tab="data"><span class="ico">▤</span>数据管理</button>
       <button class="nav-item" data-tab="mcbind"><span class="ico">⬡</span>MC 绑定</button>
       <button class="nav-item" data-tab="guild"><span class="ico">🏰</span>公会</button>
+      <button class="nav-item" data-tab="activity"><span class="ico">📅</span>活动</button>
+      <button class="nav-item" data-tab="schedule"><span class="ico">⏰</span>定时</button>
+      <button class="nav-item" data-tab="gallery"><span class="ico">🖼</span>图库</button>
       <button class="nav-item" data-tab="messages"><span class="ico">✉</span>消息记录</button>
       <button class="nav-item" data-tab="ai"><span class="ico">✧</span>AI 对话</button>
       <button class="nav-item" data-tab="events"><span class="ico">⚡</span>事件记录</button>
@@ -672,63 +786,6 @@
             <tbody id="commandBody"><tr><td colspan="5">加载中…</td></tr></tbody>
           </table>
         </div>
-      </div>
-    </section>
-
-    <!-- 固定回复 -->
-    <section class="tab" id="tab-keywords">
-      <div class="section">
-        <h2 id="kwFormTitle">添加固定回复</h2>
-        <form id="kwForm">
-          <div class="field">
-            <label for="kwKeyword">触发词</label>
-            <input id="kwKeyword" maxlength="255" placeholder="例如：群规" required>
-            <div class="hint">机器人收到消息后按下面的匹配方式比对，命中就自动回复；命令消息永远优先，不会被词条抢走。</div>
-          </div>
-          <div class="field">
-            <label for="kwReply">回复内容</label>
-            <textarea id="kwReply" maxlength="4000" placeholder="例如：本群禁止广告，违规禁言 5 分钟～" required></textarea>
-            <div class="hint">支持多行；一行一条的话可以用换行分隔。</div>
-          </div>
-          <div class="field">
-            <div class="input-row">
-              <select id="kwMatch" style="max-width:190px">
-                <option value="contains">包含触发词</option>
-                <option value="exact">完全相同</option>
-                <option value="prefix">以触发词开头</option>
-                <option value="regex">正则匹配（不分大小写）</option>
-              </select>
-              <select id="kwScope" style="max-width:150px">
-                <option value="all">全局生效</option>
-                <option value="group">仅本群生效</option>
-              </select>
-              <input id="kwGroup" placeholder="群 OpenID（群里 @机器人 发 /id）" style="display:none;flex:1 1 260px">
-            </div>
-          </div>
-          <div class="btn-row">
-            <button class="btn primary" type="submit" id="kwSubmit">添加词条</button>
-            <button class="btn" type="button" id="kwCancel" style="display:none">取消编辑</button>
-          </div>
-        </form>
-      </div>
-      <div class="section">
-        <h2>词条列表 <span class="tag" id="kwCount">0 条</span></h2>
-        <div class="input-row" style="margin-bottom:10px">
-          <input id="kwFilter" placeholder="筛选触发词或回复内容…" style="flex:1 1 260px">
-          <select id="kwScopeFilter" style="max-width:140px">
-            <option value="">全部范围</option>
-            <option value="all">全局</option>
-            <option value="group">本群</option>
-          </select>
-          <button class="btn sm" id="kwRefresh">刷新</button>
-        </div>
-        <div class="card table-wrap">
-          <table>
-            <thead><tr><th>ID</th><th>触发词</th><th>回复内容</th><th>匹配</th><th>范围</th><th>命中</th><th>状态</th><th>操作</th></tr></thead>
-            <tbody id="kwBody"><tr><td colspan="8">加载中…</td></tr></tbody>
-          </table>
-        </div>
-        <div class="hint">网页改完立即生效（机器人侧 10 秒缓存会立刻清空），不用重启。脚本 /词条加 /词条群加 /词条删 /词条列表 照样能用。</div>
       </div>
     </section>
 
@@ -970,6 +1027,215 @@
           <div class="card guild-empty">选择左边的公会看详情</div>
         </div>
       </div>
+    </section>
+
+    <!-- 活动 -->
+    <section class="tab" id="tab-activity">
+      <div class="guild-hero">
+        <div class="crest">📅</div>
+        <div class="grow">
+          <h2>活动面板</h2>
+          <p class="hint">发起、群发通知、报名名单、现场签到、出勤统计和模板都在这一页；数据与群里 <b>/活动</b> 系列命令共用，改完群里立刻生效。</p>
+        </div>
+        <button class="btn sm" id="actReloadBtn">↻ 刷新</button>
+      </div>
+      <div class="grid" style="margin-bottom:14px">
+        <div class="card"><h3>报名中</h3><div class="stat" id="actStatOpen">—</div><div class="hint" id="actStatOpenHint">open + 已截止</div></div>
+        <div class="card"><h3>进行中</h3><div class="stat" id="actStatOngoing">—</div><div class="hint">正在跑的活动</div></div>
+        <div class="card"><h3>已结束</h3><div class="stat" id="actStatFinished">—</div><div class="hint" id="actStatCanceledHint">历史场次</div></div>
+        <div class="card"><h3>报名 / 到场</h3><div class="stat" id="actStatSignups">—</div><div class="hint" id="actStatRate">平均出勤率 —</div></div>
+      </div>
+      <div class="act-toolbar">
+        <select id="actGroup" title="只看某个群"><option value="">全部群</option></select>
+        <select id="actStatus" title="按状态筛选">
+          <option value="">全部状态</option>
+          <option value="open,closed">报名中 / 已截止</option>
+          <option value="ongoing">进行中</option>
+          <option value="finished">已结束</option>
+          <option value="canceled">已取消</option>
+        </select>
+        <input id="actFilter" type="search" placeholder="搜索标题 / 编号" style="min-width:150px">
+        <span class="grow"></span>
+        <button class="btn sm" id="actTplBtn">🧩 模板</button>
+        <button class="btn sm primary" id="actNewBtn">➕ 发起活动</button>
+      </div>
+      <div class="guild-layout">
+        <div class="card guild-list">
+          <div id="actListBody"><div class="guild-empty">加载中…</div></div>
+        </div>
+        <div class="guild-detail" id="actDetail">
+          <div class="card guild-empty">选择左边的活动看详情</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 图库 -->
+    <section class="tab" id="tab-schedule">
+      <div class="guild-hero">
+        <div class="crest">⏰</div>
+        <div class="grow">
+          <h2>定时任务</h2>
+          <p class="hint">群里 <b>/提醒</b>、<b>/每天</b>、<b>/每分</b>、<b>/早安开</b>、<b>/晚安开</b> 排下的任务都在这里，后台也能直接新建；可按<b>类型</b>或<b>活动</b>分类查看，OpenID 直接从已保存的群聊里选。调度器<b>每 30 秒扫一次</b>，改完立刻生效，不用重启。</p>
+        </div>
+        <button class="btn sm" id="schReloadBtn">↻ 刷新</button>
+      </div>
+
+      <div class="grid" style="margin-bottom:14px">
+        <div class="card">
+          <h3>任务总数</h3>
+          <div class="stat" id="schStatTotal">—</div>
+          <div class="hint" id="schStatSplit">一次性 — · 每天 — · 每隔 —</div>
+        </div>
+        <div class="card">
+          <h3>启用 / 停用</h3>
+          <div class="stat" id="schStatEnabled">—</div>
+          <div class="hint" id="schStatDisabled">停用 —</div>
+        </div>
+        <div class="card">
+          <h3>24 小时内待执行</h3>
+          <div class="stat" id="schStatSoon">—</div>
+          <div class="hint" id="schStatNext">下次 —</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <h3 id="schFormTitle">新建任务</h3>
+        <div class="sch-form">
+          <label>场景
+            <select id="schScene">
+              <option value="group">群聊</option>
+              <option value="c2c">私聊</option>
+            </select>
+          </label>
+          <label>OpenID
+            <input id="schOpenid" placeholder="群的 openid / 用户 openid">
+          </label>
+          <label>类型
+            <select id="schKind">
+              <option value="daily">每天（HH:MM）</option>
+              <option value="at">一次性（时间点）</option>
+              <option value="every">每隔（分钟）</option>
+            </select>
+          </label>
+          <label>时间
+            <input id="schSpec" placeholder="08:00">
+          </label>
+          <label class="sch-wide">内容
+            <textarea id="schContent" rows="2" placeholder="要发的话；早安 / 晚安可以直接点下面的快捷按钮"></textarea>
+          </label>
+        </div>
+        <div class="sch-actions">
+          <button class="btn sm primary" id="schSaveBtn">保存</button>
+          <button class="btn sm" id="schCancelBtn" hidden>取消编辑</button>
+          <select id="schTargetPick" title="从已经保存的群聊里选，自动填群 OpenID（群名来自「群目录」）" style="width:auto;min-width:190px">
+            <option value="">📋 从已保存的群聊选…</option>
+          </select>
+          <button class="btn sm" id="schFillMorning">填早安</button>
+          <button class="btn sm" id="schFillNight">填晚安</button>
+          <span class="hint grow" id="schFormHint"></span>
+        </div>
+      </div>
+
+      <!-- 分类：两组页签（按任务类型 / 按活动），筛选直接落到后端，分页不会漏 -->
+      <div class="card" style="margin-bottom:14px">
+        <div class="gwar-tabs" id="schGroupTabs" style="margin-top:0">
+          <button class="gwar-tab active" data-sch-group="type">类型分类</button>
+          <button class="gwar-tab" data-sch-group="activity">活动分类</button>
+          <span class="hint grow" id="schChipHint">按任务类型和内容类型分</span>
+        </div>
+        <div id="schTypeChips" class="sch-chips">
+          <button class="sch-chip active" data-sch-kind="" data-sch-content="">全部<span class="n">—</span></button>
+        </div>
+        <div id="schActivityChips" class="sch-chips" hidden></div>
+      </div>
+
+      <div class="act-toolbar">
+        <select id="schFilterScene" title="按场景筛选">
+          <option value="">全部场景</option>
+          <option value="group">群聊</option>
+          <option value="c2c">私聊</option>
+        </select>
+        <select id="schFilterKind" title="按类型筛选">
+          <option value="">全部类型</option>
+          <option value="at">一次性</option>
+          <option value="daily">每天</option>
+          <option value="every">每隔</option>
+        </select>
+        <select id="schFilterEnabled" title="按状态筛选">
+          <option value="">全部状态</option>
+          <option value="1">启用</option>
+          <option value="0">停用</option>
+        </select>
+        <input id="schFilterKeyword" placeholder="搜内容 / OpenID" style="min-width:180px">
+        <span class="hint grow" id="schListHint"></span>
+      </div>
+
+      <div class="card">
+        <div id="schList" class="sch-list"><div class="guild-empty">加载中…</div></div>
+        <div class="sch-pager">
+          <button class="btn sm" id="schPrev">‹ 上一页</button>
+          <span class="hint" id="schPageInfo">—</span>
+          <button class="btn sm" id="schNext">下一页 ›</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-gallery">
+      <div class="guild-hero">
+        <div class="crest">🖼</div>
+        <div class="grow">
+          <h2>图库</h2>
+          <p class="hint">早安 / 晚安配图池：<b>每发一次换一张</b>，按「最少使用优先」轮，不会连着重样。支持 jpg / png / webp / gif，上传后按真实宽高等比缩放（宽 ≤ 600、高 ≤ 800），不会把图压扁。<b>超过 500KB 的图自动压</b>（转 webp，动图缩宽度），群里出图更快、也省流量。</p>
+        </div>
+        <button class="btn sm" id="galReloadBtn">↻ 刷新</button>
+      </div>
+
+      <div class="grid" style="margin-bottom:14px">
+        <div class="card"><h3>图片总数</h3><div class="stat" id="galStatTotal">—</div><div class="hint" id="galStatEnabled">启用 —</div></div>
+        <div class="card"><h3>通用 / 早安 / 晚安</h3><div class="stat" id="galStatKind">—</div><div class="hint">通用 = 早晚都能用</div></div>
+        <div class="card"><h3>已用过</h3><div class="stat" id="galStatUsed">—</div><div class="hint" id="galStatRound">轮转中</div></div>
+        <div class="card"><h3>占用空间</h3><div class="stat" id="galStatBytes">—</div><div class="hint" id="galStatOver">—</div></div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <h3>媒体基址</h3>
+        <div class="gal-line">
+          <input id="galBase" placeholder="https://bot.example.com">
+          <button class="btn sm" id="galBaseFill" title="把当前浏览器地址的 origin 填进去">用当前地址</button>
+          <button class="btn sm primary" id="galBaseSave">保存</button>
+        </div>
+        <p class="hint" id="galBaseHint">本地上传的图存相对路径，发消息时拼上这个基址；QQ 平台会自己去下载，所以必须是外网能打开的 https 地址。</p>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <div class="gal-line">
+          <select id="galKind" title="这张图给谁用">
+            <option value="both">通用（早晚都用）</option>
+            <option value="morning">只早安</option>
+            <option value="night">只晚安</option>
+          </select>
+          <label class="btn sm primary" id="galPickLabel">⬆ 上传本地图片
+            <input type="file" id="galFile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+          </label>
+          <input id="galUrl" placeholder="或填外链 https://…png" style="min-width:220px">
+          <button class="btn sm" id="galUrlAdd">加外链</button>
+          <span class="hint" id="galUploadHint"></span>
+        </div>
+      </div>
+
+      <div class="act-toolbar">
+        <select id="galFilter" title="按用途筛选">
+          <option value="">全部用途</option>
+          <option value="both">通用</option>
+          <option value="morning">早安</option>
+          <option value="night">晚安</option>
+        </select>
+        <span class="hint grow" id="galToolHint"></span>
+        <button class="btn sm" id="galCompress" title="把超过 500KB 的图压到 500KB 以内（转 webp，动图缩宽度）">🗜 压缩大图</button>
+        <button class="btn sm" id="galReset" title="把所有图的用量归零，下次从第一张重新轮">用量清零</button>
+      </div>
+
+      <div id="galGrid" class="gal-grid"><div class="guild-empty">加载中…</div></div>
     </section>
 
     <!-- 消息记录 -->
@@ -1554,12 +1820,14 @@
     overview: ['概览', '机器人运行状态一览'],
     send: ['发消息', '以机器人身份向群聊或私聊发送消息'],
     commands: ['命令列表', '当前已注册的全部命令'],
-    keywords: ['固定回复', '收到指定内容自动回复，可配触发词、回复与匹配方式'],
     custom: ['自定义命令', '新增没用过的命令名，群里发 /命令名 就回你配好的内容'],
     rules: ['本地台词', '没配 AI 时的接话表：触发正则、候选回复、启停与优先级都能改'],
     data: ['数据管理', '签到积分与倒计时，保存在 MySQL'],
     mcbind: ['MC 绑定', 'QQ 与 Java / 基岩角色的绑定关系与名额'],
     guild: ['公会', '资料可改、成员与审批可管，一页看全'],
+    activity: ['活动', '发起 / 通知 / 报名 / 签到 / 统计，和群里命令同一套数据'],
+    schedule: ['定时任务', '提醒 / 每天 / 每隔 / 早安 / 晚安 / 活动提醒，全在这里管'],
+    gallery: ['图库', '早安 / 晚安配图池，每发一次换一张，自动等比缩放'],
     messages: ['消息记录', '全部消息永久入库，支持关键词与时间范围检索'],
     ai: ['AI 对话', '每次调用大模型的问题、回复、耗时与失败原因都留档'],
     events: ['事件记录', '成员进出、入群申请、按钮交互与审核事件，可按类型/关键词/时间检索'],
@@ -1581,13 +1849,15 @@
     $('pageTitle').textContent = TITLES[name][0];
     $('pageSub').textContent = TITLES[name][1];
     if (name === 'commands') { loadCommands(); loadCmdTargets(); }
-    if (name === 'keywords') loadKeywords();
     if (name === 'custom') loadCustomCommands();
     if (name === 'rules') loadChatRules();
     if (name === 'send') loadSendTargets();
     if (name === 'data') loadData();
     if (name === 'mcbind') loadMcBind();
     if (name === 'guild') loadGuilds();
+    if (name === 'activity') loadActivities();
+    if (name === 'schedule') { loadSchGroups(); loadSchedules(); }
+    if (name === 'gallery') loadGallery();
     if (name === 'messages') loadMessages(0);
     if (name === 'ai') loadAiLogs(0);
     if (name === 'events') { loadEventTypes(); loadEvents(0); }
@@ -1969,118 +2239,6 @@
     if (!confirm('恢复成代码内置的台词表？当前自定义规则会被覆盖。')) return;
     await saveChatRules(defaultChatRules.slice(), '已恢复内置台词');
   };
-
-  // ---------- 固定回复（关键词自动回复） ----------
-  var kwRows = {};
-  var kwEditingId = 0;
-
-  function kwResetForm() {
-    kwEditingId = 0;
-    $('kwForm').reset();
-    $('kwMatch').value = 'contains';
-    $('kwScope').value = 'all';
-    $('kwGroup').style.display = 'none';
-    $('kwFormTitle').textContent = '添加固定回复';
-    $('kwSubmit').textContent = '添加词条';
-    $('kwCancel').style.display = 'none';
-  }
-
-  $('kwScope').onchange = function () {
-    $('kwGroup').style.display = this.value === 'group' ? '' : 'none';
-  };
-  $('kwCancel').onclick = kwResetForm;
-  $('kwRefresh').onclick = function () { loadKeywords(); };
-  $('kwFilter').oninput = function () { loadKeywords(); };
-  $('kwScopeFilter').onchange = function () { loadKeywords(); };
-  $('kwForm').onsubmit = async function (event) {
-    event.preventDefault();
-    var payload = {
-      keyword: $('kwKeyword').value.trim(),
-      reply: $('kwReply').value,
-      matchType: $('kwMatch').value,
-      scope: $('kwScope').value,
-      groupOpenid: $('kwGroup').value.trim()
-    };
-    if (!payload.keyword || !payload.reply.trim()) { showAlert('触发词和回复内容都要填', 'err'); return; }
-    var path = kwEditingId ? '/api/keywords/update' : '/api/keywords';
-    if (kwEditingId) payload.id = kwEditingId;
-    try {
-      await api(path, { method: 'POST', body: JSON.stringify(payload) });
-      showAlert(kwEditingId ? '词条已更新' : '词条已添加');
-      kwResetForm();
-      loadKeywords();
-    } catch (error) { showAlert(error.message, 'err'); }
-  };
-
-  async function loadKeywords() {
-    try {
-      var params = [];
-      var q = $('kwFilter').value.trim();
-      var scope = $('kwScopeFilter').value;
-      if (q) params.push('keyword=' + encodeURIComponent(q));
-      if (scope) params.push('scope=' + encodeURIComponent(scope));
-      var data = await api('/api/keywords' + (params.length ? '?' + params.join('&') : ''));
-      var rows = data.keywords || [];
-      kwRows = {};
-      $('kwCount').textContent = rows.length + ' 条';
-      var matchLabel = { exact: '完全相同', contains: '包含', prefix: '开头', regex: '正则' };
-      $('kwBody').innerHTML = rows.map(function (row) {
-        kwRows[row.id] = row;
-        var reply = row.reply.length > 70 ? row.reply.slice(0, 70) + '…' : row.reply;
-        var scopeText = row.scope === 'group'
-          ? '本群 ' + esc((row.groupOpenid || '').slice(0, 8)) + '…'
-          : '全局';
-        return '<tr>'
-          + '<td class="mono">' + row.id + '</td>'
-          + '<td><b>' + esc(row.keyword) + '</b></td>'
-          + '<td class="kw-reply">' + esc(reply).replace(/\n/g, '<br>') + '</td>'
-          + '<td>' + (matchLabel[row.matchType] || esc(row.matchType)) + '</td>'
-          + '<td>' + scopeText + '</td>'
-          + '<td class="mono">' + row.hitCount + '</td>'
-          + '<td>' + (row.enabled ? '<span class="tag green">启用</span>' : '<span class="tag red">停用</span>') + '</td>'
-          + '<td class="kw-ops">'
-          + '<button class="btn sm" data-kw-edit="' + row.id + '">编辑</button> '
-          + '<button class="btn sm" data-kw-toggle="' + row.id + '" data-on="' + (row.enabled ? '1' : '0') + '">' + (row.enabled ? '停用' : '启用') + '</button> '
-          + '<button class="btn sm danger" data-kw-del="' + row.id + '">删除</button>'
-          + '</td></tr>';
-      }).join('') || '<tr><td colspan="8">还没有词条，用上面的表单添加一条</td></tr>';
-
-      document.querySelectorAll('[data-kw-edit]').forEach(function (btn) {
-        btn.onclick = function () {
-          var row = kwRows[btn.dataset.kwEdit];
-          if (!row) return;
-          kwEditingId = row.id;
-          $('kwKeyword').value = row.keyword;
-          $('kwReply').value = row.reply;
-          $('kwMatch').value = row.matchType;
-          $('kwScope').value = row.scope;
-          $('kwGroup').value = row.groupOpenid || '';
-          $('kwGroup').style.display = row.scope === 'group' ? '' : 'none';
-          $('kwFormTitle').textContent = '编辑词条 #' + row.id;
-          $('kwSubmit').textContent = '保存修改';
-          $('kwCancel').style.display = '';
-          $('kwKeyword').focus();
-        };
-      });
-      document.querySelectorAll('[data-kw-toggle]').forEach(function (btn) {
-        btn.onclick = function () {
-          api('/api/keywords/toggle', {
-            method: 'POST',
-            body: JSON.stringify({ id: Number(btn.dataset.kwToggle), enabled: btn.dataset.on !== '1' })
-          }).then(loadKeywords).catch(function (error) { showAlert(error.message, 'err'); });
-        };
-      });
-      document.querySelectorAll('[data-kw-del]').forEach(function (btn) {
-        btn.onclick = function () {
-          var id = btn.dataset.kwDel;
-          if (!confirm('确定删除词条 #' + id + ' 吗？')) return;
-          api('/api/keywords/delete', { method: 'POST', body: JSON.stringify({ id: Number(id) }) })
-            .then(function () { showAlert('已删除'); loadKeywords(); })
-            .catch(function (error) { showAlert(error.message, 'err'); });
-        };
-      });
-    } catch (error) { showAlert(error.message, 'err'); }
-  }
 
   // ---------- 自定义命令（/名字 回固定内容） ----------
   var ccRows = {};
@@ -3913,6 +4071,1051 @@
     }, 3000);
   }
   function stopLogTimer() { if (logTimer) { clearInterval(logTimer); logTimer = null; } }
+
+  // ---------- 活动面板 ----------
+  var actState = {
+    list: [], groups: [], overview: {}, selected: 0, detail: null,
+    mode: 'detail', tplGroup: '', editing: null
+  };
+
+  var ACT_STATUS_META = {
+    open: ['🟢', '报名中', 'green'],
+    closed: ['🟡', '已截止', 'orange'],
+    ongoing: ['🎬', '进行中', 'green'],
+    finished: ['🏁', '已结束', ''],
+    canceled: ['⚪', '已取消', 'ghost']
+  };
+
+  function actNum(value) {
+    return String(Math.max(0, Math.trunc(Number(value) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  function actTime(value) {
+    var text = String(value || '').replace('T', ' ');
+    return text ? text.slice(5, 16) : '—';
+  }
+
+  /** 'YYYY-MM-DD HH:mm:ss' → datetime-local 的 'YYYY-MM-DDTHH:mm'（不做时区换算） */
+  function actInputFromText(value) {
+    return String(value || '').replace('T', ' ').slice(0, 16).replace(' ', 'T');
+  }
+
+  function actInputFromMs(ms) {
+    var d = new Date(ms);
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+      + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  function actGroupLabel(openid) {
+    var group = actState.groups.find(function (item) { return item.groupOpenid === openid; });
+    if (!group) return openid ? String(openid).slice(0, 8) : '—';
+    return group.name || (group.groupCode ? '群 ' + group.groupCode : String(openid).slice(0, 8));
+  }
+
+  async function loadActivities() {
+    try {
+      var params = ['limit=100'];
+      var group = $('actGroup').value;
+      if (group) params.push('groupOpenid=' + encodeURIComponent(group));
+      var status = $('actStatus').value;
+      if (status) params.push('status=' + encodeURIComponent(status));
+      var data = await api('/api/activities?' + params.join('&'));
+      actState.list = data.activities || [];
+      actState.overview = data.overview || {};
+      actState.groups = data.groups || [];
+      fillActGroups(group);
+      renderActStats();
+      if (!actState.list.some(function (item) { return item.id === actState.selected; })) {
+        actState.selected = actState.list.length ? actState.list[0].id : 0;
+      }
+      renderActList();
+      if (actState.mode === 'templates') { await loadActTemplates(); return; }
+      if (actState.mode === 'create' || actState.mode === 'edit') { renderActForm(actState.mode === 'edit' ? actState.editing : null); return; }
+      if (actState.selected) await loadActDetail(actState.selected);
+      else {
+        actState.detail = null;
+        $('actDetail').innerHTML = '<div class="card guild-empty">当前筛选下没有活动。点右上「➕ 发起活动」开一场。</div>';
+      }
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  function fillActGroups(current) {
+    var select = $('actGroup');
+    var wanted = current === undefined ? select.value : current;
+    var html = '<option value="">全部群</option>';
+    actState.groups.forEach(function (item) {
+      var label = item.name || (item.groupCode ? '群 ' + item.groupCode : String(item.groupOpenid).slice(0, 8));
+      html += '<option value="' + esc(item.groupOpenid) + '">' + esc(label)
+        + (item.memberCount ? '（' + item.memberCount + ' 人）' : '') + '</option>';
+    });
+    select.innerHTML = html;
+    select.value = wanted || '';
+  }
+
+  function renderActStats() {
+    var o = actState.overview || {};
+    $('actStatOpen').textContent = actNum((o.open || 0) + (o.closed || 0));
+    $('actStatOpenHint').textContent = '报名中 ' + actNum(o.open) + ' · 已截止 ' + actNum(o.closed);
+    $('actStatOngoing').textContent = actNum(o.ongoing);
+    $('actStatFinished').textContent = actNum(o.finished);
+    $('actStatCanceledHint').textContent = '历史场次 · 取消 ' + actNum(o.canceled);
+    $('actStatSignups').textContent = actNum(o.present) + ' / ' + actNum(o.signups);
+    $('actStatRate').textContent = '平均出勤率 ' + ((o.rate || 0) * 100).toFixed(0) + '%';
+  }
+
+  function renderActList() {
+    var keyword = ($('actFilter').value || '').trim().toLowerCase();
+    var rows = actState.list.filter(function (item) {
+      if (!keyword) return true;
+      var hay = (item.title + ' #' + item.id + ' ' + actGroupLabel(item.groupOpenid)).toLowerCase();
+      return hay.indexOf(keyword) >= 0;
+    });
+    if (!rows.length) {
+      $('actListBody').innerHTML = '<div class="guild-empty">' + (actState.list.length ? '没有匹配的活动' : '还没有活动') + '</div>';
+      return;
+    }
+    $('actListBody').innerHTML = rows.map(function (item) {
+      var meta = ACT_STATUS_META[item.status] || ACT_STATUS_META.open;
+      var stats = item.stats || {};
+      var cap = item.capacity > 0 ? actNum(stats.signed) + '/' + item.capacity : actNum(stats.signed) + ' 人';
+      return '<button class="guild-item' + (item.id === actState.selected ? ' active' : '') + '" data-act-id="' + item.id + '">'
+        + '<div class="guild-item-title"><span class="rank">#' + item.id + '</span>' + meta[0] + ' ' + esc(item.title) + '</div>'
+        + '<div class="guild-item-note">' + esc(actTime(item.startAt)) + ' 开始 · 报名 <b>' + esc(cap) + '</b>'
+        + ((stats.waitlist || 0) > 0 ? ' · 候补 ' + actNum(stats.waitlist) : '')
+        + (item.mentionAll ? ' · 📣' : '') + '</div>'
+        + '<div class="guild-item-note">' + esc(actGroupLabel(item.groupOpenid))
+        + ' · <span class="tag ' + meta[2] + '">' + meta[1] + '</span></div>'
+        + '</button>';
+    }).join('');
+  }
+
+  async function loadActDetail(id) {
+    actState.selected = Number(id);
+    actState.mode = 'detail';
+    renderActList();
+    $('actDetail').innerHTML = '<div class="card guild-empty">加载详情…</div>';
+    try {
+      var data = await api('/api/activity/detail?id=' + encodeURIComponent(id));
+      actState.detail = data;
+      renderActDetail();
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  function renderActDetail() {
+    var data = actState.detail;
+    if (!data) return;
+    var a = data.activity, s = data.stats || {};
+    var meta = ACT_STATUS_META[a.status] || ACT_STATUS_META.open;
+    var info = '<div class="card">'
+      + '<div class="guild-section-title"><h3>' + meta[0] + ' ' + esc(a.title)
+      + ' <span class="tag ' + meta[2] + '">' + meta[1] + '</span>'
+      + (a.mentionAll ? ' <span class="tag orange">@全体</span>' : '') + '</h3>'
+      + '<span class="hint">活动 #' + a.id + ' · ' + esc(actGroupLabel(a.groupOpenid)) + '</span></div>'
+      + '<div class="act-meta">'
+      + '<div><span>开始</span><b>' + esc(actTime(a.startAt)) + '</b></div>'
+      + '<div><span>结束</span><b>' + esc(a.endAt ? actTime(a.endAt) : '未设置') + '</b></div>'
+      + '<div><span>报名截止</span><b>' + esc(a.signupUntil ? actTime(a.signupUntil) : '开始为止') + '</b></div>'
+      + '<div><span>名额</span><b>' + (a.capacity > 0 ? a.capacity + ' 人' : '不限') + '</b></div>'
+      + '<div><span>报名 / 候补</span><b>' + actNum(s.signed) + ' / ' + actNum(s.waitlist) + '</b></div>'
+      + '<div><span>到场 / 出勤率</span><b>' + actNum(s.present) + ' / ' + ((s.rate || 0) * 100).toFixed(0) + '%</b></div>'
+      + '</div>'
+      + (a.description ? '<div class="guild-intro">' + esc(a.description) + '</div>' : '')
+      + '<div class="hint">提前提醒：' + (String(a.remindBefore || '').trim() || '未设置') + ' 分钟 · 已群发 ' + actNum(a.notifyCount) + ' 次</div>'
+      + '<div class="btn-row" style="margin-top:12px">'
+      + '<button class="btn sm primary" data-act="notify" data-id="' + a.id + '">📣 群发通知</button>'
+      + '<button class="btn sm" data-act="edit" data-id="' + a.id + '">✎ 修改</button>'
+      + '<button class="btn sm" data-act="save-tpl" data-id="' + a.id + '">🧩 存为模板</button>'
+      + '<button class="btn sm" data-act="finish" data-id="' + a.id + '">🏁 结束</button>'
+      + '<button class="btn sm danger" data-act="cancel" data-id="' + a.id + '">🚫 取消</button>'
+      + '<button class="btn sm danger" data-act="delete" data-id="' + a.id + '">🗑 删除</button>'
+      + '</div></div>';
+
+    var rows = data.signups || [];
+    var active = rows.filter(function (row) { return row.status !== 'canceled'; });
+    var listCard = '<div class="card">'
+      + '<div class="guild-section-title"><h3>报名名单（有效 ' + active.length + ' · 共 ' + rows.length + '）</h3>'
+      + '<span class="hint">🎟 已报名 · ⏳ 候补 · ✅ 已签到 · ❌ 缺席 · ⚪ 已取消</span></div>'
+      + (rows.length
+        ? '<div class="table-wrap"><table><thead><tr><th>状态</th><th>群友</th><th>备注</th><th>报名时间</th><th>操作</th></tr></thead><tbody>'
+          + rows.map(function (row) {
+            var badge = row.status === 'present' ? '✅' : row.status === 'waitlist' ? '⏳' : row.status === 'absent' ? '❌' : row.status === 'canceled' ? '⚪' : '🎟';
+            var cell = function (label, status, cls) {
+              return '<button class="btn sm ' + (cls || '') + '" data-act="signup-status" data-id="' + a.id
+                + '" data-openid="' + esc(row.openid) + '" data-status="' + status + '">' + label + '</button>';
+            };
+            var acts = '<div class="act-acts">'
+              + (row.status === 'canceled' ? cell('恢复报名', 'signed') : '')
+              + (row.status !== 'canceled' && row.status !== 'present' ? cell('签到', 'present') : '')
+              + (row.status === 'waitlist' ? cell('转正', 'signed') : '')
+              + (row.status !== 'canceled' && row.status !== 'absent' ? cell('记缺席', 'absent') : '')
+              + (row.status !== 'canceled' ? '<button class="btn sm danger" data-act="signup-remove" data-id="' + a.id + '" data-openid="' + esc(row.openid) + '">移除</button>' : '')
+              + '</div>';
+            return '<tr><td>' + badge + ' ' + esc(row.statusLabel || row.status) + '</td>'
+              + '<td class="act-signup-name">' + esc(row.name || String(row.openid).slice(0, 8)) + '</td>'
+              + '<td>' + esc(row.note || '') + '</td>'
+              + '<td>' + esc(actTime(row.signedAt)) + '</td>'
+              + '<td>' + acts + '</td></tr>';
+          }).join('')
+          + '</tbody></table></div>'
+        : '<div class="act-empty">还没有人报名</div>')
+      + '<div class="act-tpl" style="border-bottom:0;margin-top:8px">'
+      + '<div class="act-tpl-main"><input id="actAddOpenid" placeholder="补录 openid" style="min-width:200px"> '
+      + '<input id="actAddName" placeholder="昵称（可选）" style="min-width:120px"></div>'
+      + '<button class="btn sm" data-act="add-signup" data-id="' + a.id + '">➕ 补录</button></div>'
+      + '</div>';
+
+    var plan = data.plan || [];
+    var planCard = '<div class="card"><h3>提醒计划</h3>'
+      + (plan.length
+        ? '<div class="hint">' + plan.map(function (item) {
+          return esc(item.label) + ' · ' + esc(actTime(item.at));
+        }).join('<br>') + '</div>'
+        : '<div class="act-empty">没有未来提醒（活动已结束或时间都过了）</div>')
+      + '</div>';
+
+    $('actDetail').innerHTML = info + listCard + planCard;
+  }
+
+  function renderActForm(activity) {
+    var editing = Boolean(activity);
+    actState.mode = editing ? 'edit' : 'create';
+    actState.editing = activity || null;
+    var startValue = editing ? actInputFromText(activity.startAt) : actInputFromMs(Date.now() + 3600_000);
+    var duration = 120;
+    if (editing && activity.endAt) {
+      var startMs = new Date(actInputFromText(activity.startAt)).getTime();
+      var endMs = new Date(actInputFromText(activity.endAt)).getTime();
+      if (isFinite(startMs) && isFinite(endMs) && endMs > startMs) {
+        duration = Math.max(15, Math.round((endMs - startMs) / 60000));
+      }
+    }
+    var groupOptions = '';
+    if (editing) {
+      groupOptions = '<input id="actFormGroup" value="' + esc(activity.groupOpenid) + '" disabled>';
+    } else {
+      var current = $('actGroup').value || (actState.groups[0] ? actState.groups[0].groupOpenid : '');
+      groupOptions = '<select id="actFormGroup">' + actState.groups.map(function (item) {
+        var label = item.name || (item.groupCode ? '群 ' + item.groupCode : String(item.groupOpenid).slice(0, 8));
+        return '<option value="' + esc(item.groupOpenid) + '"' + (item.groupOpenid === current ? ' selected' : '') + '>'
+          + esc(label) + '</option>';
+      }).join('') + '</select>';
+    }
+    $('actDetail').innerHTML = '<div class="card act-form">'
+      + '<div class="guild-section-title"><h3>' + (editing ? '✎ 修改活动 #' + activity.id : '➕ 发起活动') + '</h3>'
+      + '<span class="hint">' + (editing ? '改完提醒会自动重排' : '等价于群里 /活动发起') + '</span></div>'
+      + '<div class="field"><label>群</label>' + groupOptions + '</div>'
+      + '<div class="field"><label>标题</label><input id="actFormTitle" maxlength="30" value="' + esc(editing ? activity.title : '') + '" placeholder="周六副本团"></div>'
+      + '<div class="act-form-row">'
+      + '<div class="field"><label>开始时间</label><input type="datetime-local" id="actFormStart" value="' + esc(startValue) + '"></div>'
+      + '<div class="field"><label>时长（分钟）</label><input type="number" id="actFormDuration" min="15" max="1440" value="' + duration + '"></div>'
+      + '</div>'
+      + '<div class="act-form-row">'
+      + '<div class="field"><label>名额（0 = 不限）</label><input type="number" id="actFormCapacity" min="0" max="10000" value="' + (editing ? activity.capacity : 0) + '"></div>'
+      + '<div class="field"><label>提前提醒（分钟，逗号分隔）</label><input id="actFormRemind" value="' + esc(editing ? activity.remindBefore : '30,5') + '"></div>'
+      + '</div>'
+      + '<div class="field"><label>说明</label><textarea id="actFormDesc" maxlength="500" placeholder="带什么、在哪集合、注意事项…">' + esc(editing ? activity.description : '') + '</textarea></div>'
+      + '<div class="field">'
+      + '<label class="check"><input type="checkbox" id="actFormAt"' + (editing && activity.mentionAll ? ' checked' : '') + '> 通知里 @全体成员</label>'
+      + '<label class="check"><input type="checkbox" id="actFormNotify"' + (editing ? '' : ' checked') + '> ' + (editing ? '保存后群里再通知一次' : '创建后立刻群发') + '</label>'
+      + '</div>'
+      + '<div class="btn-row">'
+      + '<button class="btn sm primary" data-act="submit-form" data-id="' + (editing ? activity.id : 0) + '">' + (editing ? '保存' : '创建活动') + '</button>'
+      + '<button class="btn sm" data-act="close-form" data-id="' + (editing ? activity.id : 0) + '">取消</button>'
+      + '</div></div>';
+  }
+
+  async function submitActForm(id) {
+    var body = {
+      groupOpenid: $('actFormGroup').value,
+      title: ($('actFormTitle').value || '').trim(),
+      startAt: $('actFormStart').value,
+      durationMin: Number($('actFormDuration').value) || 120,
+      capacity: Number($('actFormCapacity').value) || 0,
+      remindBefore: ($('actFormRemind').value || '').trim(),
+      description: ($('actFormDesc').value || '').trim(),
+      mentionAll: $('actFormAt').checked,
+      notify: $('actFormNotify').checked,
+      createdBy: 'web'
+    };
+    if (!body.title) { showAlert('标题不能为空', 'err'); return; }
+    if (!body.startAt) { showAlert('选个开始时间', 'err'); return; }
+    try {
+      if (id) {
+        await api('/api/activity/update', { method: 'POST', body: JSON.stringify(Object.assign({ id: id }, body)) });
+        showAlert('已保存');
+        actState.mode = 'detail';
+        if (body.notify) await notifyAct(id, '');
+        await loadActivities();
+        await loadActDetail(id);
+      } else {
+        if (!body.groupOpenid) { showAlert('先选一个群', 'err'); return; }
+        var created = await api('/api/activity/create', { method: 'POST', body: JSON.stringify(body) });
+        showAlert(created.pushed && created.pushed !== 'skipped' ? '活动已发起，群里已通知' : '活动已发起（未群发）');
+        actState.mode = 'detail';
+        actState.selected = created.activity.id;
+        await loadActivities();
+        await loadActDetail(created.activity.id);
+      }
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function notifyAct(id, preset) {
+    var notice = preset === undefined ? prompt('群发公告内容（可留空，只把活动再发一次）。要 @全体 就在内容里写 @全体：', '') : preset;
+    if (notice === null) return;
+    var at = /[@＠]\s*全体/.test(notice);
+    var cleaned = notice.replace(/[@＠]\s*全体(?:成员)?/g, '').trim();
+    try {
+      var data = await api('/api/activity/notify', { method: 'POST', body: JSON.stringify({ id: id, notice: cleaned, mentionAll: at }) });
+      showAlert(data.pushed === 'markdown' ? '已群发（markdown + 按钮' + (at ? ' + @全体' : '') + '）' : '已群发（纯文本，@全体 不生效）');
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function saveActAsTemplate(id) {
+    var name = prompt('模板名字（10 字内，同群同名会覆盖）：', '');
+    if (!name) return;
+    try {
+      var data = await api('/api/activity/template/save', { method: 'POST', body: JSON.stringify({ id: id, name: name.trim(), createdBy: 'web' }) });
+      showAlert('已存为模板「' + data.template.name + '」，群里 /活动模板用 ' + data.template.name + ' 就能开');
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadActTemplates() {
+    actState.mode = 'templates';
+    var group = $('actGroup').value || (actState.groups[0] ? actState.groups[0].groupOpenid : '');
+    actState.tplGroup = group;
+    if (!group) {
+      $('actDetail').innerHTML = '<div class="card"><div class="guild-section-title"><h3>🧩 活动模板</h3>'
+        + '<button class="btn sm" data-act="close-form">返回</button></div>'
+        + '<div class="act-empty">还没有群数据。先在群里发一条消息让机器人记下群，再回来。</div></div>';
+      return;
+    }
+    $('actDetail').innerHTML = '<div class="card guild-empty">加载模板…</div>';
+    try {
+      var data = await api('/api/activity/templates?groupOpenid=' + encodeURIComponent(group));
+      var builtin = data.builtin || [], custom = data.custom || [];
+      var html = '<div class="card"><div class="guild-section-title"><h3>🧩 活动模板</h3>'
+        + '<button class="btn sm" data-act="close-form">返回</button></div>'
+        + '<div class="hint" style="margin-bottom:8px">群：' + esc(actGroupLabel(group)) + ' · 点「一键开」立刻发起并群发通知（默认下一个 20:00，可在群命令里指定时间）</div>'
+        + '<h3 style="margin-top:10px">内置模板</h3>';
+      html += builtin.map(function (item) {
+        return '<div class="act-tpl"><div class="act-tpl-main">'
+          + '<div class="act-tpl-title">' + item.icon + ' ' + esc(item.name) + '</div>'
+          + '<div class="act-tpl-note">' + esc(item.title) + ' · ' + esc(item.summary) + '</div>'
+          + '<div class="act-tpl-note">' + esc(item.description) + '</div></div>'
+          + '<button class="btn sm primary" data-act="use-tpl" data-key="' + esc(item.name) + '">⚡ 一键开</button></div>';
+      }).join('');
+      html += '<h3 style="margin-top:14px">本群自存（' + custom.length + '）</h3>';
+      html += custom.length ? custom.map(function (row) {
+        return '<div class="act-tpl"><div class="act-tpl-main">'
+          + '<div class="act-tpl-title">⭐ ' + esc(row.name) + '</div>'
+          + '<div class="act-tpl-note">' + esc(row.title) + ' · ' + esc(row.summary) + ' · 用过 ' + actNum(row.useCount) + ' 次</div>'
+          + '<div class="act-tpl-note">' + esc(row.description) + '</div></div>'
+          + '<div class="act-acts">'
+          + '<button class="btn sm primary" data-act="use-tpl" data-key="' + esc(row.name) + '">⚡ 一键开</button>'
+          + '<button class="btn sm danger" data-act="del-tpl" data-tpl-id="' + row.id + '" data-key="' + esc(row.name) + '">删除</button>'
+          + '</div></div>';
+      }).join('') : '<div class="act-empty">还没有自存模板。在群里 /活动模板存 名字，或在活动详情点「存为模板」。</div>';
+      html += '</div>';
+      $('actDetail').innerHTML = html;
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function useActTemplate(key) {
+    var group = actState.tplGroup || $('actGroup').value;
+    if (!group) { showAlert('先选一个群', 'err'); return; }
+    try {
+      var data = await api('/api/activity/template/use', {
+        method: 'POST',
+        body: JSON.stringify({ groupOpenid: group, key: key, notify: true, createdBy: 'web' })
+      });
+      showAlert('已用模板「' + key + '」发起 #' + data.activity.id + (data.pushed !== 'skipped' ? '，群里已通知' : ''));
+      actState.mode = 'detail';
+      actState.selected = data.activity.id;
+      await loadActivities();
+      await loadActDetail(data.activity.id);
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function actAction(path, body, message) {
+    try {
+      var data = await api(path, { method: 'POST', body: JSON.stringify(body) });
+      showAlert(message || '已处理');
+      var id = body.id;
+      if (actState.mode === 'templates') { await loadActTemplates(); return data; }
+      await loadActivities();
+      if (id) await loadActDetail(id);
+      return data;
+    } catch (error) { showAlert(error.message, 'err'); return null; }
+  }
+
+  $('actListBody').onclick = function (event) {
+    var item = event.target.closest('[data-act-id]');
+    if (item) loadActDetail(item.dataset.actId);
+  };
+  $('actDetail').onclick = function (event) {
+    var btn = event.target.closest('[data-act]');
+    if (!btn) return;
+    var action = btn.dataset.act;
+    var id = Number(btn.dataset.id || 0);
+    if (action === 'close-form') { loadActDetail(id || actState.selected); return; }
+    if (action === 'edit') {
+      var row = actState.list.find(function (item) { return item.id === id; });
+      var detail = actState.detail && actState.detail.activity && actState.detail.activity.id === id ? actState.detail.activity : row;
+      if (!detail || !detail.startAt) { showAlert('先点开这个活动再改', 'err'); return; }
+      renderActForm(detail);
+      return;
+    }
+    if (action === 'submit-form') { submitActForm(id); return; }
+    if (action === 'notify') { notifyAct(id).then(function () { loadActDetail(id); }); return; }
+    if (action === 'save-tpl') { saveActAsTemplate(id); return; }
+    if (action === 'use-tpl') { useActTemplate(btn.dataset.key); return; }
+    if (action === 'del-tpl') {
+      if (!confirm('删除模板「' + btn.dataset.key + '」？')) return;
+      actAction('/api/activity/template/delete', { id: Number(btn.dataset.tplId), groupOpenid: actState.tplGroup }, '模板已删除');
+      return;
+    }
+    if (action === 'add-signup') {
+      var openid = ($('actAddOpenid').value || '').trim();
+      if (!openid) { showAlert('填一个 openid', 'err'); return; }
+      actAction('/api/activity/signup/add', { id: id, openid: openid, name: ($('actAddName').value || '').trim() }, '已补录');
+      return;
+    }
+    if (action === 'signup-status') {
+      actAction('/api/activity/signup/status', { id: id, openid: btn.dataset.openid, status: btn.dataset.status }, '名单已更新');
+      return;
+    }
+    if (action === 'signup-remove') {
+      actAction('/api/activity/signup/remove', { id: id, openid: btn.dataset.openid }, '已移出名单');
+      return;
+    }
+    if (action === 'finish') {
+      if (!confirm('提前结束这场活动？')) return;
+      actAction('/api/activity/finish', { id: id }, '活动已结束');
+      return;
+    }
+    if (action === 'cancel') {
+      var reason = prompt('取消原因（可选，会发到群里）：', '');
+      if (reason === null) return;
+      actAction('/api/activity/cancel', { id: id, reason: reason.trim() }, '活动已取消');
+      return;
+    }
+    if (action === 'delete') {
+      if (!confirm('彻底删除活动 #' + id + ' 和全部报名记录？此操作不可撤销。')) return;
+      api('/api/activity/delete', { method: 'POST', body: JSON.stringify({ id: id }) })
+        .then(function () { showAlert('已删除'); actState.selected = 0; loadActivities(); })
+        .catch(function (error) { showAlert(error.message, 'err'); });
+      return;
+    }
+  };
+  $('actReloadBtn').onclick = function () { loadActivities(); };
+  $('actNewBtn').onclick = function () {
+    if (actState.groups.length) { renderActForm(null); return; }
+    loadActivities().then(function () { renderActForm(null); });
+  };
+  $('actTplBtn').onclick = function () { loadActTemplates(); };
+  $('actGroup').onchange = function () { loadActivities(); };
+  $('actStatus').onchange = function () { loadActivities(); };
+  $('actFilter').oninput = renderActList;
+
+  $('schReloadBtn').onclick = function () { loadSchGroups(); schState.categories = null; loadSchedules(); };
+  $('schSaveBtn').onclick = saveSchedule;
+  $('schCancelBtn').onclick = resetSchForm;
+  $('schKind').onchange = syncSchSpecPlaceholder;
+  $('schTargetPick').onchange = function () {
+    var openid = this.value;
+    if (!openid) return;
+    $('schScene').value = 'group';
+    $('schOpenid').value = openid;
+    var group = schGroups.filter(function (item) { return item.groupOpenid === openid; })[0];
+    var name = group && (group.displayName || group.name) ? (group.displayName || group.name) : openid.slice(-6);
+    $('schFormHint').textContent = '已填入群聊：' + name;
+  };
+  $('schGroupTabs').onclick = function (event) {
+    var btn = event.target.closest('[data-sch-group]');
+    if (!btn) return;
+    schState.group = btn.dataset.schGroup;
+    schState.contentType = '';
+    schState.activityId = 0;
+    $('schFilterKind').value = '';
+    schState.page = 1;
+    document.querySelectorAll('#schGroupTabs .gwar-tab').forEach(function (tab) {
+      tab.classList.toggle('active', tab === btn);
+    });
+    renderSchChips();
+    loadSchedules();
+  };
+  $('schTypeChips').onclick = $('schActivityChips').onclick = function (event) {
+    var btn = event.target.closest('[data-sch-kind],[data-sch-content],[data-sch-activity]');
+    if (!btn) return;
+    if (btn.dataset.schActivity !== undefined) {
+      schState.activityId = Number(btn.dataset.schActivity) || 0;
+      schState.contentType = '';
+      $('schFilterKind').value = '';
+    } else {
+      schState.activityId = 0;
+      schState.contentType = btn.dataset.schContent || '';
+      $('schFilterKind').value = btn.dataset.schKind || '';
+    }
+    schState.page = 1;
+    renderSchChips();
+    loadSchedules();
+  };
+  $('schFillMorning').onclick = function () {
+    $('schKind').value = 'daily';
+    $('schSpec').value = '08:00';
+    $('schContent').value = 'morning:daily';
+    syncSchSpecPlaceholder();
+    $('schFormHint').textContent = '早安走图库配图，内容填 morning:daily 就行';
+  };
+  $('schFillNight').onclick = function () {
+    $('schKind').value = 'daily';
+    $('schSpec').value = '23:30';
+    $('schContent').value = 'night:daily';
+    syncSchSpecPlaceholder();
+    $('schFormHint').textContent = '晚安走图库配图，内容填 night:daily 就行';
+  };
+  ['schFilterScene', 'schFilterKind', 'schFilterEnabled'].forEach(function (id) {
+    $(id).onchange = function () {
+      schState.page = 1;
+      if (id === 'schFilterKind') {
+        schState.contentType = '';
+        schState.activityId = 0;
+        renderSchChips();
+      }
+      loadSchedules();
+    };
+  });
+  $('schFilterKeyword').oninput = function () {
+    clearTimeout(window.__schTimer);
+    window.__schTimer = setTimeout(function () { schState.page = 1; loadSchedules(); }, 320);
+  };
+  $('schPrev').onclick = function () {
+    if (schState.page <= 1) return;
+    schState.page -= 1;
+    loadSchedules();
+  };
+  $('schNext').onclick = function () {
+    if (schState.page >= schState.pages) return;
+    schState.page += 1;
+    loadSchedules();
+  };
+  $('schList').onclick = function (event) {
+    var btn = event.target.closest('[data-act]');
+    if (!btn) return;
+    schAction(btn.dataset.act, Number(btn.dataset.id || 0), btn.dataset.enabled === '1');
+  };
+
+  // ---------- 定时任务 ----------
+  var schState = {
+    page: 1, size: 20, pages: 1, total: 0, items: [], editing: 0,
+    group: 'type', contentType: '', activityId: 0, categories: null,
+  };
+
+  function schRel(ms) {
+    if (ms === null || ms === undefined) return '—';
+    if (ms <= 0) return '已到点，等下一轮扫描';
+    if (ms < 60000) return '不到 1 分钟';
+    if (ms < 3600000) return Math.round(ms / 60000) + ' 分钟后';
+    if (ms < 86400000) return Math.round(ms / 3600000) + ' 小时后';
+    return Math.round(ms / 86400000) + ' 天后';
+  }
+
+  /** '2026-12-11 08:00:00' → '12-11 08:00' */
+  function schShortTime(value) {
+    if (!value) return '—';
+    return String(value).slice(5, 16);
+  }
+
+  function renderScheduleList() {
+    var box = $('schList');
+    if (!schState.items.length) {
+      box.innerHTML = '<div class="guild-empty">没有符合条件的定时任务</div>';
+      return;
+    }
+    box.innerHTML = schState.items.map(function (row) {
+      var stateCls = row.enabled ? (row.overdue ? 'sch-state warn' : 'sch-state on') : 'sch-state';
+      var stateText = row.enabled ? (row.overdue ? '启用 · 已过点' : '启用') : '停用';
+      var when = row.kind === 'daily' ? ('每天 ' + row.spec)
+        : row.kind === 'every' ? ('每 ' + row.spec + ' 分钟')
+        : ('一次性 ' + String(row.spec || '').replace('T', ' '));
+      var next = row.nextRun ? (schShortTime(row.nextRun) + '（' + schRel(row.untilNext) + '）') : '—';
+      var last = row.lastRun ? schShortTime(row.lastRun) : '还没跑过';
+      return '<div class="sch-row">'
+        + '<div class="sch-row-main">'
+        + '<div class="sch-row-top">'
+        + '<span class="sch-id">#' + row.id + '</span>'
+        + '<span class="sch-badge ' + esc(row.contentType) + '">' + esc(row.contentLabel) + '</span>'
+        + '<span class="' + stateCls + '">' + stateText + '</span>'
+        + '</div>'
+        + '<div class="sch-meta">' + esc(when) + ' · ' + (row.scene === 'group' ? '群聊' : '私聊')
+        + ' · <span class="sch-oid">' + esc(row.openid) + '</span><br>下次 ' + esc(next) + ' · 上次 ' + esc(last) + '</div>'
+        + '<div class="sch-preview">' + esc(row.preview) + '</div>'
+        + '</div>'
+        + '<div class="sch-ops">'
+        + '<button class="btn sm" data-act="run" data-id="' + row.id + '">立即发</button>'
+        + '<button class="btn sm" data-act="toggle" data-id="' + row.id + '" data-enabled="' + (row.enabled ? '0' : '1') + '">'
+        + (row.enabled ? '停用' : '启用') + '</button>'
+        + '<button class="btn sm" data-act="edit" data-id="' + row.id + '">编辑</button>'
+        + '<button class="btn sm danger" data-act="del" data-id="' + row.id + '">删除</button>'
+        + '</div></div>';
+    }).join('');
+  }
+
+  async function loadScheduleOverview() {
+    try {
+      var data = await api('/api/schedule/overview');
+      var o = data.overview || {};
+      $('schStatTotal').textContent = o.total || 0;
+      $('schStatSplit').textContent = '一次性 ' + (o.atCount || 0) + ' · 每天 ' + (o.dailyCount || 0) + ' · 每隔 ' + (o.everyCount || 0);
+      $('schStatEnabled').textContent = (o.enabled || 0) + ' / ' + (o.total || 0);
+      $('schStatDisabled').textContent = '停用 ' + (o.disabled || 0);
+      $('schStatSoon').textContent = o.soon || 0;
+      $('schStatNext').textContent = o.nextAt ? ('下次 ' + schShortTime(o.nextAt)) : '暂无排期';
+    } catch (error) { /* 概览挂了不影响列表 */ }
+  }
+
+  /** 表单里的 OpenID 下拉：直接读「群目录」已经保存的群聊，不用手抄 32 位。 */
+  var schGroups = [];
+  async function loadSchGroups() {
+    try {
+      var data = await api('/api/groups');
+      schGroups = data.groups || [];
+    } catch (error) {
+      schGroups = [];
+    }
+    var pick = $('schTargetPick');
+    var head = '<option value="">📋 从已保存的群聊选…</option>';
+    if (!schGroups.length) {
+      pick.innerHTML = head + '<option value="" disabled>群目录还没记录，先手动填 OpenID</option>';
+      return;
+    }
+    pick.innerHTML = head + schGroups.map(function (group) {
+      var name = group.displayName || group.name || ('群 ' + String(group.groupOpenid || '').slice(-6));
+      var meta = group.memberCount ? (' · ' + group.memberCount + ' 人') : '';
+      return '<option value="' + esc(group.groupOpenid || '') + '">' + esc(name + meta) + '</option>';
+    }).join('');
+  }
+
+  /** 顶部两组页签的计数：一次性/每天/每隔 + 早安/晚安/活动/普通 + 每个活动。 */
+  async function loadSchCategories() {
+    try {
+      var data = await api('/api/schedule/categories');
+      schState.categories = data.categories || null;
+    } catch (error) {
+      schState.categories = null;
+    }
+    renderSchChips();
+  }
+
+  function schChip(label, active, count, attrs) {
+    return '<button class="sch-chip' + (active ? ' active' : '') + '" ' + attrs + '>'
+      + esc(label) + '<span class="n">' + (count === undefined ? '' : count) + '</span></button>';
+  }
+
+  function renderSchChips() {
+    var c = schState.categories || {};
+    var kinds = c.kinds || {};
+    var types = c.contentTypes || {};
+    var kindValue = $('schFilterKind').value;
+    var typeValue = schState.contentType;
+    var html = schChip('全部', !kindValue && !typeValue, c.total || 0, 'data-sch-kind="" data-sch-content=""');
+    [
+      ['at', '一次性'], ['daily', '每天'], ['every', '每隔'],
+    ].forEach(function (item) {
+      html += schChip(item[1], !typeValue && kindValue === item[0], kinds[item[0]] || 0,
+        'data-sch-kind="' + item[0] + '" data-sch-content=""');
+    });
+    [
+      ['activity', '📅 活动'], ['morning', '☀️ 早安'],
+      ['night', '🌙 晚安'], ['text', '💬 普通'],
+    ].forEach(function (item) {
+      html += schChip(item[1], typeValue === item[0] && !kindValue, types[item[0]] || 0,
+        'data-sch-kind="" data-sch-content="' + item[0] + '"');
+    });
+    $('schTypeChips').innerHTML = html;
+
+    var activities = c.activities || [];
+    var activeId = schState.activityId;
+    var actHtml = schChip('全部活动', !activeId, c.total || 0, 'data-sch-activity="0"');
+    activities.forEach(function (item) {
+      actHtml += schChip('#' + item.id + ' ' + item.title, activeId === item.id, item.count || 0,
+        'data-sch-activity="' + item.id + '"');
+    });
+    if (!activities.length) {
+      actHtml += '<span class="hint">还没有活动，群里 /活动发起 后会出现在这里</span>';
+    }
+    $('schActivityChips').innerHTML = actHtml;
+
+    $('schTypeChips').hidden = schState.group !== 'type';
+    $('schActivityChips').hidden = schState.group !== 'activity';
+    $('schChipHint').textContent = schState.group === 'type'
+      ? '按任务类型 / 内容类型分，计数含所有群'
+      : '按活动分，点一下只看这个活动的提醒';
+  }
+
+  async function loadSchedules() {
+    if (!schState.categories) loadSchCategories();
+    var params = new URLSearchParams();
+    params.set('page', String(schState.page));
+    params.set('size', String(schState.size));
+    var scene = $('schFilterScene').value;
+    if (scene) params.set('scene', scene);
+    var kind = $('schFilterKind').value;
+    if (kind) params.set('kind', kind);
+    if (schState.contentType) params.set('contentType', schState.contentType);
+    if (schState.activityId) params.set('activityId', String(schState.activityId));
+    var enabled = $('schFilterEnabled').value;
+    if (enabled !== '') params.set('enabled', enabled);
+    var keyword = $('schFilterKeyword').value.trim();
+    if (keyword) params.set('keyword', keyword);
+
+    try {
+      var data = await api('/api/schedule/list?' + params.toString());
+      schState.items = data.items || [];
+      schState.total = data.total || 0;
+      schState.pages = data.pages || 1;
+      schState.page = data.page || 1;
+      renderScheduleList();
+      $('schPageInfo').textContent = '第 ' + schState.page + ' / ' + schState.pages + ' 页 · 共 ' + schState.total + ' 条';
+      $('schListHint').textContent = keyword ? ('筛选出 ' + schState.total + ' 条') : '';
+      $('schPrev').disabled = schState.page <= 1;
+      $('schNext').disabled = schState.page >= schState.pages;
+    } catch (error) {
+      $('schList').innerHTML = '<div class="guild-empty">' + esc(error.message) + '</div>';
+    }
+    loadScheduleOverview();
+    loadSchTargets();
+  }
+
+  /** 类型切换时换时间输入的提示语，省得填错格式。 */
+  function syncSchSpecPlaceholder() {
+    var kind = $('schKind').value;
+    var input = $('schSpec');
+    if (kind === 'daily') input.placeholder = '08:00（每天这个点）';
+    else if (kind === 'every') input.placeholder = '30（每隔多少分钟）';
+    else input.placeholder = '2026-12-12T20:00（未来时刻）';
+  }
+
+  function resetSchForm() {
+    schState.editing = 0;
+    $('schFormTitle').textContent = '新建任务';
+    $('schSaveBtn').textContent = '保存';
+    $('schCancelBtn').hidden = true;
+    $('schContent').value = '';
+    $('schFormHint').textContent = '';
+    $('schTargetPick').value = '';
+    syncSchSpecPlaceholder();
+  }
+
+  function fillSchForm(row) {
+    schState.editing = row.id;
+    $('schFormTitle').textContent = '编辑任务 #' + row.id;
+    $('schSaveBtn').textContent = '保存修改';
+    $('schCancelBtn').hidden = false;
+    $('schScene').value = row.scene;
+    $('schOpenid').value = row.openid;
+    $('schKind').value = row.kind;
+    $('schSpec').value = row.spec;
+    $('schContent').value = row.content;
+    syncSchSpecPlaceholder();
+    $('schFormHint').textContent = '改类型或时间会重算下次执行';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function saveSchedule() {
+    var body = {
+      scene: $('schScene').value,
+      openid: $('schOpenid').value.trim(),
+      kind: $('schKind').value,
+      spec: $('schSpec').value.trim(),
+      content: $('schContent').value.trim(),
+    };
+    if (!body.openid) { showAlert('OpenID 不能为空', 'err'); return; }
+    if (!body.content) { showAlert('内容不能为空', 'err'); return; }
+    var url = schState.editing ? '/api/schedule/update' : '/api/schedule/create';
+    if (schState.editing) body.id = schState.editing;
+    try {
+      var data = await api(url, { method: 'POST', body: JSON.stringify(body) });
+      showAlert(schState.editing ? '已保存' : '已创建，下次 ' + schShortTime((data.item || {}).nextRun), 'ok');
+      resetSchForm();
+      schState.page = 1;
+      schState.categories = null;
+      loadSchedules();
+    } catch (error) {
+      $('schFormHint').textContent = error.message;
+      showAlert(error.message, 'err');
+    }
+  }
+
+  async function schAction(action, id, enabled) {
+    if (action === 'edit') {
+      var row = schState.items.filter(function (item) { return item.id === id; })[0];
+      if (row) fillSchForm(row);
+      return;
+    }
+    if (action === 'del') {
+      if (!confirm('删除定时任务 #' + id + '？删了就再也发不出来了。')) return;
+      try {
+        await api('/api/schedule/delete', { method: 'POST', body: JSON.stringify({ id: id }) });
+        showAlert('已删除任务 #' + id, 'ok');
+        schState.categories = null;
+        loadSchedules();
+      } catch (error) { showAlert(error.message, 'err'); }
+      return;
+    }
+    if (action === 'toggle') {
+      try {
+        await api('/api/schedule/toggle', { method: 'POST', body: JSON.stringify({ id: id, enabled: !!enabled }) });
+        loadSchedules();
+      } catch (error) { showAlert(error.message, 'err'); }
+      return;
+    }
+    if (action === 'run') {
+      if (!confirm('立刻发送一次 #' + id + '？会真的发到群里。')) return;
+      try {
+        var data = await api('/api/schedule/run', { method: 'POST', body: JSON.stringify({ id: id }) });
+        showAlert('已发送（' + (data.sent || 'ok') + '）', 'ok');
+        loadSchedules();
+      } catch (error) { showAlert(error.message, 'err'); }
+    }
+  }
+
+  // ---------- 图库 ----------
+  var galState = { images: [], stats: null, mediaBase: '', filter: '', uploading: false, compressLimit: '500KB', ffmpeg: true, totalBytes: '', oversized: 0 };
+
+  async function loadGallery() {
+    try {
+      var suffix = galState.filter ? '?kind=' + encodeURIComponent(galState.filter) : '';
+      var data = await api('/api/greeting/list' + suffix);
+      galState.images = data.images || [];
+      galState.stats = data.stats || {};
+      galState.mediaBase = data.mediaBase || '';
+      galState.compressLimit = data.compressLimitText || '500KB';
+      galState.ffmpeg = data.ffmpeg !== false;
+      galState.totalBytes = data.totalBytesText || '';
+      galState.oversized = data.oversizedCount || 0;
+      renderGallery();
+    } catch (error) {
+      $('galGrid').innerHTML = '<div class="guild-empty">图库加载失败：' + esc(error.message) + '</div>';
+    }
+  }
+
+  function renderGallery() {
+    var s = galState.stats || {};
+    $('galStatTotal').textContent = String(s.total || 0);
+    $('galStatEnabled').textContent = '启用 ' + (s.enabled || 0) + ' 张';
+    $('galStatKind').textContent = (s.both || 0) + ' / ' + (s.morning || 0) + ' / ' + (s.night || 0);
+    $('galStatUsed').textContent = String(s.used || 0);
+    $('galStatRound').textContent = !s.total
+      ? '还没有图，传几张就自动配图'
+      : (s.used >= s.total ? '一轮走完，接着从头轮' : '轮转中，最少使用优先');
+    $('galStatBytes').textContent = galState.totalBytes || '0B';
+    $('galStatOver').textContent = galState.oversized
+      ? ('有 ' + galState.oversized + ' 张超 ' + galState.compressLimit + '，建议压一下')
+      : ('都在 ' + galState.compressLimit + ' 以内');
+    $('galToolHint').textContent = galState.ffmpeg
+      ? ('超过 ' + galState.compressLimit + ' 的图上传时自动压；老图点右边「压缩大图」补一刀')
+      : '⚠ 本机没找到 ffmpeg，大图压不了（装好 ffmpeg 或配 FFMPEG_PATH 后自动生效）';
+
+    $('galBase').value = galState.mediaBase || '';
+    var hint = $('galBaseHint');
+    if (galState.mediaBase) {
+      hint.innerHTML = '当前：<b>' + esc(galState.mediaBase) + '</b>　本地上传的图会拼成 '
+        + esc(galState.mediaBase) + '/greetings/xxx.webp；换了域名或反代只改这里。';
+    } else {
+      hint.innerHTML = '⚠ 还没配基址：本地上传的图<b>发不出去</b>（QQ 拉不到 127.0.0.1）。'
+        + '如果后台是从公网域名打开的，点「用当前地址」即可；外链图不受影响。';
+    }
+    renderGalGrid();
+  }
+
+  function galCardHtml(row) {
+    var src = esc(row.url || row.path || '');
+    var kindLabel = row.kind === 'morning' ? '早安' : row.kind === 'night' ? '晚安' : '通用';
+    var off = !row.enabled;
+    var dims = row.width && row.height ? row.width + ' × ' + row.height : '尺寸未知（按 16:9 兜底）';
+    var used = row.useCount ? '已用 ' + row.useCount + ' 次' : '还没用过';
+    var sizeText = row.sizeText || '';
+    var big = row.oversized ? ' <span style="color:var(--orange)">⚠ ' + esc(sizeText) + ' 偏大</span>' : (sizeText ? ' · ' + esc(sizeText) : '');
+    var kindSel = '<select data-act="kind" data-id="' + row.id + '" title="换用途">'
+      + '<option value="both"' + (row.kind === 'both' ? ' selected' : '') + '>通用</option>'
+      + '<option value="morning"' + (row.kind === 'morning' ? ' selected' : '') + '>早安</option>'
+      + '<option value="night"' + (row.kind === 'night' ? ' selected' : '') + '>晚安</option>'
+      + '</select>';
+    return '<div class="gal-card' + (off ? ' off' : '') + '">'
+      + '<div class="gal-shot"><img src="' + src + '" alt="" loading="lazy" referrerpolicy="no-referrer">'
+      + '<span class="gal-badge' + (off ? ' gone' : '') + '">' + kindLabel + (off ? ' · 已停用' : '') + '</span></div>'
+      + '<div class="gal-meta"><b>' + dims + '</b>' + big + '<br>' + used
+      + (row.lastUsedAt ? '<br>最近：' + esc(row.lastUsedAt.slice(5, 16)) : '')
+      + (row.warning ? '<br>⚠ ' + esc(row.warning) : '')
+      + '</div>'
+      + '<div class="gal-acts">' + kindSel
+      + '<button class="btn sm" data-act="toggle" data-id="' + row.id + '">' + (off ? '启用' : '停用') + '</button>'
+      + '<button class="btn sm danger" data-act="del" data-id="' + row.id + '">删除</button>'
+      + '</div></div>';
+  }
+
+  function renderGalGrid() {
+    var box = $('galGrid');
+    if (!galState.images.length) {
+      box.innerHTML = '<div class="guild-empty">图库还是空的。上面选好用途，拖几张图上来就完事。</div>';
+      return;
+    }
+    box.innerHTML = galState.images.map(galCardHtml).join('');
+  }
+
+  function readFileBase64(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        resolve(String(reader.result || '').replace(/^data:[^;]+;base64,/, ''));
+      };
+      reader.onerror = function () { reject(new Error('读不了这个文件：' + file.name)); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function uploadGalleryFiles(files) {
+    if (galState.uploading) return;
+    var list = Array.prototype.slice.call(files || []);
+    if (!list.length) return;
+    galState.uploading = true;
+    var kind = $('galKind').value || 'both';
+    var doneCount = 0;
+    var shrinkCount = 0;
+    var savedBytes = 0;
+    var failures = [];
+    for (var i = 0; i < list.length; i += 1) {
+      var file = list[i];
+      $('galUploadHint').textContent = '上传中 ' + (i + 1) + '/' + list.length + '：' + file.name
+        + '（' + Math.max(1, Math.round(file.size / 1024)) + 'KB）';
+      try {
+        if (file.size > 8 * 1024 * 1024) throw new Error('超过 8MB');
+        var base64 = await readFileBase64(file);
+        var data = await api('/api/greeting/upload', {
+          method: 'POST',
+          body: JSON.stringify({ kind: kind, data: base64, fileName: file.name }),
+        });
+        if (data && data.compressed) {
+          shrinkCount += 1;
+          savedBytes += Number(data.savedBytes) || 0;
+        }
+        doneCount += 1;
+      } catch (error) {
+        failures.push(file.name + '（' + error.message + '）');
+      }
+    }
+    galState.uploading = false;
+    var tail = shrinkCount
+      ? '，其中 ' + shrinkCount + ' 张压过（省 ' + Math.max(1, Math.round(savedBytes / 1024)) + 'KB）'
+      : '';
+    $('galUploadHint').textContent = failures.length
+      ? ('成功 ' + doneCount + ' 张' + tail + '，失败：' + failures.join('、'))
+      : ('已上传 ' + doneCount + ' 张' + tail + ' · 宽高自动读出来了');
+    $('galFile').value = '';
+    loadGallery();
+  }
+
+  $('galGrid').onclick = function (event) {
+    var btn = event.target.closest('[data-act]');
+    if (!btn || btn.tagName === 'SELECT') return;
+    var id = Number(btn.dataset.id);
+    var act = btn.dataset.act;
+    if (act === 'toggle') {
+      var row = galState.images.filter(function (item) { return item.id === id; })[0];
+      api('/api/greeting/enable', {
+        method: 'POST',
+        body: JSON.stringify({ id: id, enabled: !(row && row.enabled) }),
+      }).then(loadGallery).catch(function (error) { showAlert(error.message, 'err'); });
+      return;
+    }
+    if (act === 'del') {
+      if (!confirm('删除这张图？本地上传的会连文件一起删掉。')) return;
+      api('/api/greeting/delete', { method: 'POST', body: JSON.stringify({ id: id }) })
+        .then(function () { showAlert('已删除'); loadGallery(); })
+        .catch(function (error) { showAlert(error.message, 'err'); });
+    }
+  };
+
+  $('galGrid').onchange = function (event) {
+    var sel = event.target.closest('select[data-act="kind"]');
+    if (!sel) return;
+    api('/api/greeting/kind', {
+      method: 'POST',
+      body: JSON.stringify({ id: Number(sel.dataset.id), kind: sel.value }),
+    }).then(loadGallery).catch(function (error) { showAlert(error.message, 'err'); });
+  };
+
+  $('galFile').onchange = function (event) { uploadGalleryFiles(event.target.files); };
+  $('galReloadBtn').onclick = function () { loadGallery(); };
+  $('galFilter').onchange = function () { galState.filter = $('galFilter').value; loadGallery(); };
+
+  $('galUrlAdd').onclick = function () {
+    var url = $('galUrl').value.trim();
+    if (!/^https?:\/\//i.test(url)) { showAlert('外链要用 http:// 或 https:// 开头', 'err'); return; }
+    api('/api/greeting/add', {
+      method: 'POST',
+      body: JSON.stringify({ url: url, kind: $('galKind').value || 'both' }),
+    }).then(function (data) {
+      $('galUrl').value = '';
+      var extra = data.compressed ? '，已压到 ' + (data.image && data.image.sizeText ? data.image.sizeText : '500KB 内') : '';
+      showAlert((data.stored === 'local' ? '已下载并转存到图库' : '已加入图库') + extra
+        + (data.note ? '（' + data.note + '）' : ''));
+      loadGallery();
+    }).catch(function (error) { showAlert(error.message, 'err'); });
+  };
+
+  $('galCompress').onclick = function () {
+    var tip = galState.oversized
+      ? ('有 ' + galState.oversized + ' 张超过 ' + galState.compressLimit + '，现在压到 ' + galState.compressLimit + ' 以内？\n转 webp / 动图缩宽度，尺寸和用途都不变。')
+      : ('目前没有超过 ' + galState.compressLimit + ' 的图，还是全部重新检查一遍？');
+    if (!confirm(tip)) return;
+    var btn = $('galCompress');
+    btn.disabled = true;
+    btn.textContent = '压缩中…';
+    api('/api/greeting/compress', { method: 'POST', body: JSON.stringify({}) })
+      .then(function (data) {
+        var r = (data && data.report) || {};
+        if (!r.compressed) {
+          showAlert('没有需要压的：检查 ' + (r.checked || 0) + ' 张，都在 ' + (r.limitText || galState.compressLimit) + ' 以内');
+        } else {
+          showAlert('压好 ' + r.compressed + ' 张，省了 ' + (r.savedText || '0B')
+            + '（检查 ' + (r.checked || 0) + ' 张，跳过 ' + (r.skipped || 0) + '）');
+        }
+        loadGallery();
+      })
+      .catch(function (error) { showAlert(error.message, 'err'); })
+      .then(function () {
+        btn.disabled = false;
+        btn.textContent = '🗜 压缩大图';
+      });
+  };
+
+  $('galReset').onclick = function () {
+    if (!confirm('把所有图的用量归零？下次从第一张重新轮，不影响图片本身。')) return;
+    api('/api/greeting/reset', { method: 'POST', body: JSON.stringify({}) })
+      .then(function (data) { showAlert('已清零 ' + (data.affected || 0) + ' 张'); loadGallery(); })
+      .catch(function (error) { showAlert(error.message, 'err'); });
+  };
+
+  $('galBaseFill').onclick = function () {
+    var origin = location.origin;
+    if (/^https?:\/\/(127\.0\.0\.1|localhost|0\.0\.0\.0)/.test(origin)) {
+      showAlert('当前是本地地址，QQ 访问不到。请用公网域名打开后台再点，或手动填反代地址。', 'err');
+    }
+    $('galBase').value = origin;
+  };
+
+  $('galBaseSave').onclick = function () {
+    api('/api/greeting/base', {
+      method: 'POST',
+      body: JSON.stringify({ base: $('galBase').value.trim() }),
+    }).then(function (data) {
+      showAlert(data.mediaBase ? '已保存：' + data.mediaBase : '已清空媒体基址');
+      loadGallery();
+    }).catch(function (error) { showAlert(error.message, 'err'); });
+  };
 
   // 事件绑定
   document.querySelectorAll('.nav-item').forEach(function (btn) {

@@ -3,6 +3,9 @@ import type { BotDatabase, ScheduleRow } from '../db';
 import type { QQBot } from '../bot';
 import type { OutgoingMessage, Scene } from '../types';
 import { nextDaily, toMysqlDate } from './scheduler';
+import {
+  describeGreetingStats, imageMarkdown, peekGreeting, pickGreeting, type GreetingPick,
+} from './greeting';
 
 /**
  * 每日早安：内置多类文案，按「日期 + 群」确定性随机，每天一条、重启也不会重发。
@@ -109,15 +112,26 @@ export interface MorningMessage {
   plain: string;
 }
 
-/** 生成早安消息：有配图时 markdown 内嵌图片（官方 ![text #宽 #高](url) 语法）。 */
-export function morningMessage(content: string, seed = '', now: Date = new Date()): MorningMessage {
+/**
+ * 生成早安消息：有配图时 markdown 内嵌图片（官方 ![text #宽 #高](url) 语法）。
+ * image 优先用图库挑出来的那张，没有才退回任务内容里写死的链接（兼容 /早安图）。
+ */
+export function morningMessage(
+  content: string,
+  seed = '',
+  now: Date = new Date(),
+  image: GreetingPick | null = null,
+): MorningMessage {
   const line = pickMorningLine(seed, now);
   const { images } = parseMorningContent(content);
-  const image = images.length ? images[hash(seed + dayKey(now)) % images.length]! : '';
+  const fallback = images.length ? images[hash(seed + dayKey(now)) % images.length]! : '';
   const date = dayKey(now);
   const heading = `# ☀️ 早安 · ${weekday(now)}`;
   const meta = `> ${date} · ${line.kind} · 新的一天，慢慢来`;
   const plain = `${heading.replace(/^# /, '')}\n${meta.replace(/^> /, '')}\n${line.text}`;
+  const picture = image
+    ? imageMarkdown('晨光', image)
+    : fallback ? `![晨光 #600px #340px](${fallback})` : '';
   const markdown = [
     heading,
     '',
@@ -125,7 +139,7 @@ export function morningMessage(content: string, seed = '', now: Date = new Date(
     '',
     line.text,
     '',
-    ...(image ? [`![晨光 #600px #240px](${image})`, ''] : []),
+    ...(picture ? [picture, ''] : []),
     '---',
     '',
     '> 今天也要开开心心呀 ✨',
@@ -136,12 +150,14 @@ export function morningMessage(content: string, seed = '', now: Date = new Date(
 /** 定时发送：Markdown 带图，失败退纯文本，保证早安一定发得出去。 */
 export async function sendMorning(
   bot: QQBot,
+  db: BotDatabase,
   scene: Scene,
   openid: string,
   content: string,
   now: Date = new Date(),
 ): Promise<'markdown' | 'plain'> {
-  const message = morningMessage(content, openid, now);
+  const image = await pickGreeting(db, 'morning');
+  const message = morningMessage(content, openid, now, image);
   const outgoing: OutgoingMessage = { msg_type: 2, markdown: { content: message.markdown } };
   try {
     await bot.sendTo(scene, openid, outgoing);
@@ -168,7 +184,8 @@ export function registerMorningCommands(router: Router, db: BotDatabase): void {
       const rows = await existing(db, ctx.scene, ctx.targetOpenid);
       const content = rows[0]?.content ?? MORNING_PREFIX;
       const seed = rawArgs.trim() || ctx.userOpenid;
-      const message = morningMessage(content, seed);
+      const image = await peekGreeting(db, 'morning', seed);
+      const message = morningMessage(content, seed, new Date(), image);
       try {
         await bot.sendTo(ctx.scene, ctx.targetOpenid, { msg_type: 2, markdown: { content: message.markdown } });
       } catch {

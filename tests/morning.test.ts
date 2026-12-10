@@ -45,6 +45,14 @@ class MemDb {
     return before - this.rows.length;
   }
   async recordCommand(): Promise<void> {}
+  // 图库：默认空池，早安退纯文案（有专门用例验证带图那条）
+  async getSetting(): Promise<{ value: string; updatedAt: string } | null> { return null; }
+  async getGreetingImages(): Promise<any[]> { return []; }
+  async listGreetingImages(): Promise<any[]> { return []; }
+  async pickGreetingImage(): Promise<any> { return null; }
+  async greetingImageStats(): Promise<any> {
+    return { total: 0, enabled: 0, morning: 0, night: 0, both: 0, used: 0 };
+  }
 }
 
 function setup(opts: { failMarkdown?: boolean } = {}) {
@@ -85,7 +93,7 @@ test('早安消息：有配图走 markdown 内嵌图片，纯文本不带图片'
     `${MORNING_PREFIX}|https://example.com/a.png,https://example.com/b.jpg`, 'G1', now,
   );
   assert.match(withImage.markdown, /^# ☀️ 早安/);
-  assert.match(withImage.markdown, /!\[晨光 #600px #240px\]\(https:\/\/example\.com\/(a\.png|b\.jpg)\)/);
+  assert.match(withImage.markdown, /!\[晨光 #600px #340px\]\(https:\/\/example\.com\/(a\.png|b\.jpg)\)/);
   assert.match(withImage.markdown, /---/);
   assert.doesNotMatch(withImage.plain, /!\[/);
   assert.doesNotMatch(withImage.plain, /example\.com/);
@@ -115,7 +123,7 @@ test('早安图 / 早安关：更新与删除本群任务', async () => {
 
 test('Scheduler 识别 morning: 任务；markdown 失败自动退纯文本', async () => {
   const fail = setup({ failMarkdown: true });
-  const result = await sendMorning(fail.bot, 'group', 'G1', MORNING_PREFIX, now);
+  const result = await sendMorning(fail.bot, fail.db as unknown as BotDatabase, 'group', 'G1', MORNING_PREFIX, now);
   assert.equal(result, 'plain');
   assert.equal(fail.sent.length, 1);
   assert.equal(fail.sent[0]!.msg_type, 0);

@@ -5,12 +5,8 @@ import type { QQBot } from './bot';
 import type { Logger, LogEntry } from './logger';
 import type { OutgoingMessage, Scene } from './types';
 import type { MediaKind } from './image';
-import {
-  normalizeMcPlatform, normalizeMcUuid, normalizeCommandName, parseCommandAliases,
-  type KeywordMatch,
-} from './db';
+import { normalizeMcPlatform, normalizeMcUuid, normalizeCommandName, parseCommandAliases } from './db';
 import { GACHA_CARDS } from './features/games';
-import { invalidateKeywords } from './features/keywords';
 import { invalidateCustomCommands } from './features/customcommands';
 import { DEFAULT_MUTE_SECONDS, MAX_MUTE_SECONDS, clampMuteSeconds, describeMuteError, formatDateTime, parseMuteDuration } from './features/mute';
 import { pickConsoleTarget, runConsoleCommand } from './console';
@@ -18,6 +14,10 @@ import { chatCompletion } from './features/ai';
 import { maskApiKey, type RuntimeSettings } from './settings';
 import { LANES, LANE_TARGET, laneOf, missionByCode, tierOf } from './guildwar';
 import { PAGE_SIZE, fetchQunMembers, parseCookieInput, parseCurl, parseQunText } from './qun';
+import { handleActivityApi } from './features/activityapi';
+import { handleScheduleApi } from './features/scheduleapi';
+import { greetingFilePath, handleGreetingApi } from './features/greetingapi';
+import { imageMime } from './imageSize';
 
 function json(res: ServerResponse, status: number, data: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -96,31 +96,6 @@ async function guildWarCheckin(db: { getCheckin: (key: string) => Promise<{ last
     if (row?.last === stamp) return true;
   }
   return false;
-}
-
-const KEYWORD_MATCH_TYPES: KeywordMatch[] = ['exact', 'contains', 'prefix', 'regex'];
-
-/** 网页后台新增/编辑固定回复的参数校验。reply 保留原样（允许换行），只 trim 判空。 */
-function parseKeywordInput(body: Record<string, any>):
-  | { ok: true; value: { scope: 'all' | 'group'; groupOpenid: string; matchType: KeywordMatch; keyword: string; reply: string } }
-  | { ok: false; error: string } {
-  const keyword = String(body.keyword ?? '').trim();
-  const reply = String(body.reply ?? '');
-  if (!keyword) return { ok: false, error: '触发词不能为空' };
-  if (keyword.length > 255) return { ok: false, error: '触发词不能超过 255 字' };
-  if (!reply.trim()) return { ok: false, error: '回复内容不能为空' };
-  if (reply.length > 4000) return { ok: false, error: '回复内容不能超过 4000 字' };
-  const matchType = String(body.matchType ?? 'contains').trim().toLowerCase() as KeywordMatch;
-  if (!KEYWORD_MATCH_TYPES.includes(matchType)) {
-    return { ok: false, error: `匹配方式只能是 ${KEYWORD_MATCH_TYPES.join(' / ')}` };
-  }
-  if (matchType === 'regex') {
-    try { new RegExp(keyword, 'i'); } catch { return { ok: false, error: '正则表达式不合法，请检查括号、反斜杠等' }; }
-  }
-  const scope = body.scope === 'group' ? 'group' : 'all';
-  const groupOpenid = scope === 'group' ? String(body.groupOpenid ?? '').trim() : '';
-  if (scope === 'group' && !groupOpenid) return { ok: false, error: '本群词条需要填群 OpenID（群里 @机器人 发 /id）' };
-  return { ok: true, value: { scope, groupOpenid, matchType, keyword, reply } };
 }
 
 /** 网页后台自定义命令参数校验。命令名不许跟已有命令（含别名）重复。 */
@@ -290,6 +265,23 @@ export class LocalHttpServer {
           return;
         }
         res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+        fs.createReadStream(file).pipe(res);
+        return;
+      }
+
+      // 图库图片：QQ 服务器要来下载，所以免鉴权（只有白名单文件名能取）。
+      if (method === 'GET' && url.pathname.startsWith('/greetings/')) {
+        const name = decodeURIComponent(url.pathname.slice('/greetings/'.length));
+        const file = greetingFilePath(name);
+        if (!file) {
+          json(res, 404, { ok: false, error: '图片不存在' });
+          return;
+        }
+        const ext = path.extname(file).slice(1);
+        res.writeHead(200, {
+          'Content-Type': imageMime(ext),
+          'Cache-Control': 'public, max-age=604800',
+        });
         fs.createReadStream(file).pipe(res);
         return;
       }
@@ -539,88 +531,6 @@ export class LocalHttpServer {
             baseUrl: ai.baseUrl,
           });
         }
-        return;
-      }
-
-      // 固定回复（关键词自动回复）：网页增删改后立刻让机器人侧缓存失效
-      if (method === 'GET' && url.pathname === '/api/keywords') {
-        const keyword = url.searchParams.get('keyword')?.trim().toLowerCase() ?? '';
-        const scope = url.searchParams.get('scope')?.trim() ?? '';
-        let rows = await this.bot.db.getKeywordList(500);
-        if (scope === 'all' || scope === 'group') rows = rows.filter((row) => row.scope === scope);
-        if (keyword) {
-          rows = rows.filter((row) =>
-            row.keyword.toLowerCase().includes(keyword) || row.reply.toLowerCase().includes(keyword));
-        }
-        json(res, 200, { ok: true, keywords: rows });
-        return;
-      }
-
-      if (method === 'POST' && url.pathname === '/api/keywords') {
-        const parsed = parseKeywordInput(await readJson(req));
-        if (!parsed.ok) {
-          json(res, 400, { ok: false, error: parsed.error });
-          return;
-        }
-        const row = await this.bot.db.addKeyword(
-          parsed.value.scope, parsed.value.groupOpenid,
-          parsed.value.matchType, parsed.value.keyword, parsed.value.reply,
-        );
-        invalidateKeywords();
-        json(res, 200, { ok: true, keyword: row });
-        return;
-      }
-
-      if (method === 'POST' && url.pathname === '/api/keywords/update') {
-        const body = await readJson(req);
-        const id = Number(body.id);
-        if (!Number.isInteger(id) || id <= 0) {
-          json(res, 400, { ok: false, error: '词条 id 不合法' });
-          return;
-        }
-        const parsed = parseKeywordInput(body);
-        if (!parsed.ok) {
-          json(res, 400, { ok: false, error: parsed.error });
-          return;
-        }
-        const changed = await this.bot.db.updateKeyword(id, parsed.value);
-        invalidateKeywords();
-        if (changed === 0) {
-          json(res, 404, { ok: false, error: `没找到词条 ${id}` });
-          return;
-        }
-        json(res, 200, { ok: true, changed });
-        return;
-      }
-
-      if (method === 'POST' && url.pathname === '/api/keywords/toggle') {
-        const body = await readJson(req);
-        const id = Number(body.id);
-        if (!Number.isInteger(id) || id <= 0 || body.enabled === undefined) {
-          json(res, 400, { ok: false, error: '需要 id 与 enabled' });
-          return;
-        }
-        const enabled = body.enabled === true || body.enabled === 1 || body.enabled === '1';
-        const changed = await this.bot.db.setKeywordEnabled(id, enabled);
-        invalidateKeywords();
-        if (changed === 0) {
-          json(res, 404, { ok: false, error: `没找到词条 ${id}` });
-          return;
-        }
-        json(res, 200, { ok: true, changed, enabled });
-        return;
-      }
-
-      if (method === 'POST' && url.pathname === '/api/keywords/delete') {
-        const body = await readJson(req);
-        const id = Number(body.id);
-        if (!Number.isInteger(id) || id <= 0) {
-          json(res, 400, { ok: false, error: '词条 id 不合法' });
-          return;
-        }
-        const removed = await this.bot.db.deleteKeyword(id);
-        invalidateKeywords();
-        json(res, 200, { ok: true, removed });
         return;
       }
 
@@ -1940,6 +1850,57 @@ export class LocalHttpServer {
         await this.bot.db.resetCountdowns();
         json(res, 200, { ok: true });
         return;
+      }
+
+      // 定时任务面板：接口都在 features/scheduleapi.ts，这里只做分流。
+      if (url.pathname.startsWith('/api/schedule')) {
+        const handled = await handleScheduleApi({
+          method,
+          pathname: url.pathname,
+          query: url.searchParams,
+          body: method === 'GET' ? {} : await readJson(req),
+          bot: this.bot,
+          db: this.bot.db,
+          log: this.log,
+        });
+        if (handled) {
+          json(res, handled.status, handled.data);
+          return;
+        }
+      }
+
+      // 图库面板：接口都在 features/greetingapi.ts，这里只做分流。
+      if (url.pathname.startsWith('/api/greeting')) {
+        const handled = await handleGreetingApi({
+          method,
+          pathname: url.pathname,
+          query: url.searchParams,
+          body: method === 'GET' ? {} : await readJson(req),
+          bot: this.bot,
+          db: this.bot.db,
+          log: this.log,
+        });
+        if (handled) {
+          json(res, handled.status, handled.data);
+          return;
+        }
+      }
+
+      // 活动面板：接口都在 features/activityapi.ts，这里只做分流。
+      if (url.pathname.startsWith('/api/activit')) {
+        const handled = await handleActivityApi({
+          method,
+          pathname: url.pathname,
+          query: url.searchParams,
+          body: method === 'GET' ? {} : await readJson(req),
+          bot: this.bot,
+          db: this.bot.db,
+          log: this.log,
+        });
+        if (handled) {
+          json(res, handled.status, handled.data);
+          return;
+        }
       }
 
       if (method === 'GET' && url.pathname === '/api/send/targets') {

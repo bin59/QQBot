@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>猫娘 · 指令菜单 3/3</title>
+<title>猫娘 · 指令菜单 3/4</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -41,7 +41,7 @@
 </style>
 </head>
 <body>
-  <div class="head"><h1>猫娘 · 指令菜单</h1><span>群管 · 工具　3/3　@机器人 + 指令 使用</span></div>
+  <div class="head"><h1>猫娘 · 指令菜单</h1><span>群管 · 工具　3/4　@机器人 + 指令 使用</span></div>
   <div class="columns">
       <div class="group">
         <h2>群管 · 审核</h2>
@@ -58,19 +58,29 @@
         <div class="item"><span class="num">11.</span><span class="cmd">群成员</span><span class="desc">/群成员 [数量] 拉取群成员列表</span></div>
       </div>
       <div class="group">
-        <h2>定时 · 订阅</h2>
+        <h2>定时 · 早安</h2>
+        <div class="item"><span class="num">1.</span><span class="cmd">早安</span><span class="desc">立刻发一条早安</span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">早安开</span><span class="desc">每天定时早安</span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">早安关</span><span class="desc">关闭本群每日早安</span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">早安图</span><span class="desc">设置/取消早安配图</span></div>
+      </div>
+      <div class="group">
+        <h2>定时 · 晚安</h2>
+        <div class="item"><span class="num">1.</span><span class="cmd">晚安</span><span class="desc">立刻发一条晚安<span class="alias">（/night）</span></span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">晚安开</span><span class="desc">每天定时晚安</span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">晚安关</span><span class="desc">关闭本群每日晚安</span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">图库</span><span class="desc">看早安/晚安图库有多少张、用过几张<span class="alias">（/配图）</span></span></div>
+      </div>
+      <div class="group">
+        <h2>定时 · 其他</h2>
         <div class="item"><span class="num">1.</span><span class="cmd">提醒</span><span class="desc">一次性提醒<span class="alias">（/定时）</span></span></div>
         <div class="item"><span class="num">2.</span><span class="cmd">每天</span><span class="desc">每天定时</span></div>
         <div class="item"><span class="num">3.</span><span class="cmd">每分</span><span class="desc">每隔 N 分钟</span></div>
-        <div class="item"><span class="num">4.</span><span class="cmd">早安</span><span class="desc">立刻发一条早安</span></div>
-        <div class="item"><span class="num">5.</span><span class="cmd">早安开</span><span class="desc">每天定时早安</span></div>
-        <div class="item"><span class="num">6.</span><span class="cmd">早安关</span><span class="desc">关闭本群每日早安</span></div>
-        <div class="item"><span class="num">7.</span><span class="cmd">早安图</span><span class="desc">设置/取消早安配图</span></div>
-        <div class="item"><span class="num">8.</span><span class="cmd">任务列表</span><span class="desc">查看定时任务<span class="alias">（/任务）</span></span></div>
-        <div class="item"><span class="num">9.</span><span class="cmd">任务删</span><span class="desc">删除定时任务</span></div>
-        <div class="item"><span class="num">10.</span><span class="cmd">订阅</span><span class="desc">RSS/Atom 订阅</span></div>
-        <div class="item"><span class="num">11.</span><span class="cmd">订阅列表</span><span class="desc">查看 RSS 订阅</span></div>
-        <div class="item"><span class="num">12.</span><span class="cmd">订阅删</span><span class="desc">删除订阅</span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">任务列表</span><span class="desc">查看定时任务<span class="alias">（/任务）</span></span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">任务删</span><span class="desc">删除定时任务</span></div>
+        <div class="item"><span class="num">6.</span><span class="cmd">订阅</span><span class="desc">RSS/Atom 订阅</span></div>
+        <div class="item"><span class="num">7.</span><span class="cmd">订阅列表</span><span class="desc">查看 RSS 订阅</span></div>
+        <div class="item"><span class="num">8.</span><span class="cmd">订阅删</span><span class="desc">删除订阅</span></div>
       </div>
       <div class="group">
         <h2>工具 · 词库</h2>
@@ -78,10 +88,6 @@
         <div class="item"><span class="num">2.</span><span class="cmd">翻译</span><span class="desc">翻译<span class="alias">（/译）</span></span></div>
         <div class="item"><span class="num">3.</span><span class="cmd">群报</span><span class="desc">生成群聊日报<span class="alias">（/日报）</span></span></div>
         <div class="item"><span class="num">4.</span><span class="cmd">词云</span><span class="desc">群聊热词 Top 20</span></div>
-        <div class="item"><span class="num">5.</span><span class="cmd">词条加</span><span class="desc">/词条加 关键词|回复|[匹配方式]<span class="alias">（/kwadd）</span></span></div>
-        <div class="item"><span class="num">6.</span><span class="cmd">词条群加</span><span class="desc">/词条群加 关键词|回复|[匹配方式]</span></div>
-        <div class="item"><span class="num">7.</span><span class="cmd">词条删</span><span class="desc">/词条删 &lt;id&gt;<span class="alias">（/kwdel）</span></span></div>
-        <div class="item"><span class="num">8.</span><span class="cmd">词条列表</span><span class="desc">查看全部词条<span class="alias">（/词条 /kwlist）</span></span></div>
       </div>
       <div class="group">
         <h2>AI · 对话</h2>
@@ -89,6 +95,6 @@
         <div class="item"><span class="num">2.</span><span class="cmd">ai清空</span><span class="desc">清空自己的 AI 对话记忆<span class="alias">（/清空记忆）</span></span></div>
       </div>
   </div>
-  <div class="foot">QQBOT · MENU　/menu 回到第一页</div>
+  <div class="foot">QQBOT · MENU　/menu 4 下一页</div>
 </body>
 </html>

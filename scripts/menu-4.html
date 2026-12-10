@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>猫娘 · 指令菜单 4/4</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 26px 30px 30px;
+    width: 980px; height: 900px;
+    background: #0a0f1c;
+    background-image:
+      linear-gradient(rgba(0,217,255,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,217,255,.035) 1px, transparent 1px);
+    background-size: 28px 28px;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    color: #d7e6f2;
+  }
+  .head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 18px; }
+  .head h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: 2px; color: #eafcff; text-shadow: 0 0 18px rgba(0,217,255,.55); }
+  .head span { font-size: 14px; color: #5f7d92; letter-spacing: 1px; }
+  .columns { column-count: 2; column-gap: 26px; }
+  .group { break-inside: avoid; margin-bottom: 15px; }
+  .group h2 {
+    margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: 2px;
+    color: #00d9ff; border-bottom: 1px solid rgba(0,217,255,.22); padding-bottom: 5px;
+  }
+  .item {
+    display: flex; align-items: center; height: 34px; margin-bottom: 5px;
+    background: rgba(16,28,46,.82); border: 1px solid rgba(0,217,255,.14);
+    border-radius: 5px; padding: 0 10px; break-inside: avoid;
+  }
+  .num { width: 24px; font-size: 11px; color: #4f6b80; font-family: Consolas, monospace; }
+  .cmd {
+    width: 82px; font-size: 14px; font-weight: 700; color: #7fe9ff;
+    font-family: Consolas, "Microsoft YaHei", monospace;
+  }
+  .desc { font-size: 12px; color: #a9c2d4; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .alias { color: #5c9ec0; }
+  .foot { margin-top: 12px; font-size: 12px; color: #4f6b80; text-align: right; }
+</style>
+</head>
+<body>
+  <div class="head"><h1>猫娘 · 指令菜单</h1><span>活动 · 运营　4/4　@机器人 + 指令 使用</span></div>
+  <div class="columns">
+      <div class="group">
+        <h2>活动 · 报名</h2>
+        <div class="item"><span class="num">1.</span><span class="cmd">活动</span><span class="desc">看本群活动列表<span class="alias">（/活动列表）</span></span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">活动发起</span><span class="desc">发起活动<span class="alias">（/发起活动）</span></span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">报名</span><span class="desc">报名活动<span class="alias">（/join）</span></span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">退报名</span><span class="desc">退出活动报名<span class="alias">（/取消报名 /quit）</span></span></div>
+        <div class="item"><span class="num">5.</span><span class="cmd">名单</span><span class="desc">活动名单<span class="alias">（/报名名单）</span></span></div>
+      </div>
+      <div class="group">
+        <h2>活动 · 现场</h2>
+        <div class="item"><span class="num">1.</span><span class="cmd">活动签到</span><span class="desc">到场签到<span class="alias">（/现场签到）</span></span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">活动统计</span><span class="desc">活动出勤统计<span class="alias">（/统计活动）</span></span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">活动通知</span><span class="desc">手动群发活动通知<span class="alias">（/通知活动）</span></span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">活动提醒</span><span class="desc">设置提前提醒<span class="alias">（/提醒活动）</span></span></div>
+      </div>
+      <div class="group">
+        <h2>活动 · 模板</h2>
+        <div class="item"><span class="num">1.</span><span class="cmd">活动模板</span><span class="desc">活动模板<span class="alias">（/活动预设）</span></span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">活动模板用</span><span class="desc">用模板一键发起<span class="alias">（/用模板）</span></span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">活动模板存</span><span class="desc">把活动存成模板<span class="alias">（/存模板）</span></span></div>
+        <div class="item"><span class="num">4.</span><span class="cmd">活动模板删</span><span class="desc">删本群的活动模板<span class="alias">（/删模板）</span></span></div>
+      </div>
+      <div class="group">
+        <h2>活动 · 管理</h2>
+        <div class="item"><span class="num">1.</span><span class="cmd">活动改</span><span class="desc">改活动<span class="alias">（/改活动）</span></span></div>
+        <div class="item"><span class="num">2.</span><span class="cmd">活动结束</span><span class="desc">提前结束活动并出统计<span class="alias">（/结束活动）</span></span></div>
+        <div class="item"><span class="num">3.</span><span class="cmd">活动取消</span><span class="desc">取消活动<span class="alias">（/取消活动）</span></span></div>
+      </div>
+  </div>
+  <div class="foot">QQBOT · MENU　/menu 回到第一页</div>
+</body>
+</html>

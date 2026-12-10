@@ -3,7 +3,6 @@ import { loadAccounts, maskAccount } from './accounts';
 import { Logger, type LogEntry } from './logger';
 import { createFileLogSink } from './logfile';
 import { QQBot } from './bot';
-import { createKeywordPlugin } from './features/keywords';
 import { createCustomCommandPlugin } from './features/customcommands';
 import { createGuildActivityPlugin } from './features/guild';
 import { createGuildWarPlugin } from './features/guildwar';
@@ -79,7 +78,6 @@ async function main(): Promise<void> {
     registerAllCommands(bot, account.config, database, logger);
     bot.plugins.push(
       createCustomCommandPlugin(database, logger),
-      createKeywordPlugin(database, logger),
       createModerationPlugin(database, logger),
       // 闲聊要排在 AI 自动回复之前：它先判断要不要接话，接了就不会重复回
       createChatPlugin(account.config, database, logger),
