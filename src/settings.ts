@@ -56,11 +56,17 @@ export interface RepeatSettings {
   muteSeconds: number;
 }
 
+/** 词云统计参数：屏蔽词命中（相同或互相包含）的词不进热词榜。 */
+export interface WordcloudSettings {
+  blocked: string[];
+}
+
 export interface RuntimeSettings {
   chat: ChatSettings;
   ai: AiSettings;
   games: GameSettings;
   repeat: RepeatSettings;
+  wordcloud: WordcloudSettings;
 }
 
 /** `bot_settings` 里的键：一条 JSON 存全部可调参数，读一次就够。 */
@@ -69,6 +75,15 @@ export const SETTINGS_KEY = 'runtime';
 export const DEFAULT_REPEAT_SETTINGS: RepeatSettings = {
   enabled: true, repeatCount: 5, keywords: [], muteSeconds: 300,
 };
+
+/** 默认屏蔽的口水词：中文按双字切词，这些词几乎永远不是群里真正的热点。 */
+export const DEFAULT_WORDCLOUD_BLOCKED: string[] = [
+  '我们', '你们', '他们', '咱们', '这个', '那个', '这些', '那些', '什么', '怎么',
+  '可以', '可能', '已经', '还是', '就是', '不是', '没有', '一个', '一下', '现在',
+  '然后', '因为', '所以', '但是', '如果', '这样', '那样', '时候', '知道', '觉得',
+  '哈哈', '嘿嘿', '呵呵', '谢谢', '你好', '欢迎', '大家', '一起', '自己', '这里',
+  'the', 'and', 'for', 'with', 'you', 'are',
+];
 
 export function defaultGameSettings(): GameSettings {
   return { gachaCost: GACHA_COST, gachaDailyLimit: GACHA_DAILY_LIMIT, fishDailyLimit: FISH_DAILY_LIMIT };
@@ -81,6 +96,7 @@ export function defaultSettings(config: Config): RuntimeSettings {
     ai: { ...config.ai },
     games: defaultGameSettings(),
     repeat: { ...DEFAULT_REPEAT_SETTINGS },
+    wordcloud: { blocked: [...DEFAULT_WORDCLOUD_BLOCKED] },
   };
 }
 
@@ -127,8 +143,17 @@ function asNumber(
   return parsed;
 }
 
-/** 触发禁言的关键词：支持数组或一行/逗号分隔的字符串，去空去重。 */
-function asKeywordList(value: unknown, errors: string[]): string[] | undefined {
+/**
+ * 词表解析：支持数组或一行/逗号分隔的字符串，去空去重。
+ * maxCount / maxWordLength 传 Infinity 即不限制（词云屏蔽词用）。
+ */
+function asWordList(
+  value: unknown,
+  errors: string[],
+  label: string,
+  maxCount = 50,
+  maxWordLength = 50,
+): string[] | undefined {
   if (value === undefined || value === null) return undefined;
   const raw = Array.isArray(value)
     ? value.map((item) => String(item ?? ''))
@@ -137,18 +162,21 @@ function asKeywordList(value: unknown, errors: string[]): string[] | undefined {
   for (const item of raw) {
     const word = item.trim();
     if (!word) continue;
-    if (word.length > 50) {
-      errors.push('触发关键词每个最多 50 个字');
+    if (word.length > maxWordLength) {
+      errors.push(`${label}每个最多 ${maxWordLength} 个字`);
       continue;
     }
     if (!out.includes(word)) out.push(word);
   }
-  if (out.length > 50) {
-    errors.push('触发关键词最多 50 个');
+  if (out.length > maxCount) {
+    errors.push(`${label}最多 ${maxCount} 个`);
     return undefined;
   }
   return out;
 }
+
+const asKeywordList = (value: unknown, errors: string[]): string[] | undefined =>
+  asWordList(value, errors, '触发关键词');
 
 /** 本地台词规则：按顺序匹配，正则要能编译，回复至少一条。 */
 function asChatRules(value: unknown, errors: string[]): ChatRuleSetting[] | undefined {
@@ -219,6 +247,7 @@ export function applySettingsPatch(
     ai: { ...current.ai },
     games: { ...current.games },
     repeat: { ...DEFAULT_REPEAT_SETTINGS, ...current.repeat },
+    wordcloud: { blocked: [...(current.wordcloud?.blocked ?? DEFAULT_WORDCLOUD_BLOCKED)] },
   };
   if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
     return { value: next, errors: ['请求体需要是对象'] };
@@ -228,6 +257,7 @@ export function applySettingsPatch(
   const ai = body.ai && typeof body.ai === 'object' ? body.ai as Record<string, unknown> : {};
   const games = body.games && typeof body.games === 'object' ? body.games as Record<string, unknown> : {};
   const repeat = body.repeat && typeof body.repeat === 'object' ? body.repeat as Record<string, unknown> : {};
+  const wordcloud = body.wordcloud && typeof body.wordcloud === 'object' ? body.wordcloud as Record<string, unknown> : {};
 
   const enabled = asBool(chat.enabled, '接话开关', errors);
   if (enabled !== undefined) next.chat.enabled = enabled;
@@ -326,6 +356,10 @@ export function applySettingsPatch(
   const repeatMuteSeconds = asNumber(repeat.muteSeconds, '重复禁言秒数', MIN_MUTE_SECONDS, MAX_MUTE_SECONDS, errors);
   if (repeatMuteSeconds !== undefined) next.repeat.muteSeconds = repeatMuteSeconds;
 
+  // ---- 词云屏蔽词 ----
+  const blocked = asWordList(wordcloud.blocked, errors, '词云屏蔽词', Infinity, Infinity);
+  if (blocked !== undefined) next.wordcloud.blocked = blocked;
+
   return { value: next, errors };
 }
 
@@ -418,6 +452,7 @@ export class SettingsStore {
         ai: `${this.current.ai.enabled ? '开' : '关'} / ${this.current.ai.model} / 密钥${this.current.ai.apiKey ? '已配' : '未配'}`,
         games: `抽卡 ${this.current.games.gachaCost} 分 × ${this.current.games.gachaDailyLimit} 次，钓鱼 ${this.current.games.fishDailyLimit} 次`,
         repeat: `${this.current.repeat.enabled ? '开' : '关'} / 连续 ${this.current.repeat.repeatCount} 次 / 关键词 ${this.current.repeat.keywords.length} 个 / 禁言 ${this.current.repeat.muteSeconds} 秒`,
+        wordcloud: `屏蔽词 ${this.current.wordcloud.blocked.length} 个`,
       });
     } catch (error) {
       this.log?.warn('运行参数写库失败，仅本次运行生效', { error: String(error) });

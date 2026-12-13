@@ -18,9 +18,10 @@ function activity(patch: Partial<ActivityRow> = {}): ActivityRow {
     groupOpenid: 'G1',
     title: '周六副本团',
     description: '带钻石剑',
-    startAt: '2026-12-12 20:00:00',
-    endAt: '2026-12-12 22:00:00',
-    signupUntil: '2026-12-12 20:00:00',
+    // 动态取三天后的日期，免得测试跑到今天之后提醒计划全被判成过期
+    startAt: `${toMysqlDate(Date.now() + 3 * 86_400_000).slice(0, 10)} 20:00:00`,
+    endAt: `${toMysqlDate(Date.now() + 3 * 86_400_000).slice(0, 10)} 22:00:00`,
+    signupUntil: `${toMysqlDate(Date.now() + 3 * 86_400_000).slice(0, 10)} 20:00:00`,
     capacity: 20,
     status: 'open',
     remindBefore: '30,5',

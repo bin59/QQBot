@@ -1,6 +1,7 @@
 import type { Router } from '../router';
 import type { Config } from '../config';
 import type { BotDatabase } from '../db';
+import type { SettingsStore } from '../settings';
 
 function fill(template: string, values: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) =>
@@ -30,8 +31,14 @@ function extractJsonText(text: string): string {
   }
 }
 
-/** 中文按 2 字组合计词频，英文按单词；无分词依赖也能看出热点。 */
-export function wordFrequency(texts: string[]): Array<[string, number]> {
+/**
+ * 中文按 2 字组合计词频，英文按单词；无分词依赖也能看出热点。
+ * blocked 里的词与统计词相同或互相包含都会被过滤（屏蔽「南瓜」也会挡掉「南瓜生存」类长词拆出的片段）。
+ */
+export function wordFrequency(texts: string[], blocked: string[] = []): Array<[string, number]> {
+  const filters = blocked.map((word) => String(word ?? '').trim().toLowerCase()).filter(Boolean);
+  const isBlocked = (word: string): boolean =>
+    filters.some((item) => word.includes(item) || item.includes(word));
   const counts = new Map<string, number>();
   for (const text of texts) {
     for (const word of text.match(/[a-zA-Z]{2,}/g) ?? []) {
@@ -45,12 +52,14 @@ export function wordFrequency(texts: string[]): Array<[string, number]> {
     }
   }
   return [...counts.entries()]
-    .filter(([word, count]) => count > 1 && word.length > 0)
+    .filter(([word, count]) => count > 1 && word.length > 0 && !isBlocked(word))
     .sort((a, b) => b[1] - a[1])
     .slice(0, 20);
 }
 
-export function registerToolCommands(router: Router, config: Config, db: BotDatabase): void {
+export function registerToolCommands(
+  router: Router, config: Config, db: BotDatabase, settings?: SettingsStore,
+): void {
   router.register({
     name: '天气',
     aliases: ['weather'],
@@ -151,15 +160,56 @@ export function registerToolCommands(router: Router, config: Config, db: BotData
         .filter((item) => item.groupOpenid === ctx.targetOpenid)
         .map((item) => item.content)
         .filter(Boolean);
-      const words = wordFrequency(texts);
-      if (words.length === 0) return '消息太少，还统计不出热词';
+      const blocked = settings?.get().wordcloud?.blocked ?? [];
+      const words = wordFrequency(texts, blocked);
+      if (words.length === 0) return '消息太少，还统计不出热词（或全被屏蔽词挡掉了，可发 /词云屏蔽 列表 看看）';
       const max = words[0]![1];
       return [
         '# 群聊热词 Top 20', '',
         ...words.map(([word, count], index) =>
           `${String(index + 1).padStart(2)}. ${word.padEnd(6, ' ')} ${'█'.repeat(Math.max(1, Math.round((count / max) * 20)))} ${count}`,
         ),
+        '',
+        `> 已屏蔽 ${blocked.length} 个词，/词云屏蔽 列表 查看`,
       ].join('\n');
+    },
+  });
+
+  router.register({
+    name: '词云屏蔽',
+    description: '管理员：/词云屏蔽 [列表|加 词|删 词|重置|清空]，管理词云不统计的词',
+    adminOnly: true,
+    cooldownMs: 500,
+    handler: async ({ rawArgs }) => {
+      if (!settings) return '当前环境不能保存屏蔽词';
+      const [action, ...rest] = rawArgs.trim().split(/[\s,，、]+/).filter(Boolean);
+      const current = settings.get().wordcloud?.blocked ?? [];
+      const save = async (list: string[]): Promise<string> => {
+        const result = await settings.update({ wordcloud: { blocked: list } }, '群命令 /词云屏蔽');
+        if (!result.ok) return `保存失败：${result.errors.join('；')}`;
+        return `已保存，当前屏蔽 ${result.value.wordcloud.blocked.length} 个词`;
+      };
+      if (!action || action === '列表' || action === 'list') {
+        return current.length
+          ? `词云屏蔽词（${current.length}）：\n${current.join('、')}\n\n用法：/词云屏蔽 加 词1 词2 / 删 词1 / 重置 / 清空`
+          : '词云还没设屏蔽词。用法：/词云屏蔽 加 词1 词2';
+      }
+      if (action === '重置') return save([...settings.defaults.wordcloud.blocked]);
+      if (action === '清空') return save([]);
+      const words = rest.map((word) => word.trim()).filter(Boolean);
+      if (!words.length) return '用法：/词云屏蔽 加 词1 词2 / 删 词1 词2（也可用逗号隔开）';
+      if (action === '加' || action === 'add') {
+        const next = [...current];
+        for (const word of words) if (!next.includes(word)) next.push(word);
+        return save(next);
+      }
+      if (action === '删' || action === 'del' || action === '移除') {
+        const next = current.filter((word) => !words.includes(word));
+        return next.length === current.length
+          ? `这些词没在屏蔽列表里：${words.join('、')}`
+          : save(next);
+      }
+      return '用法：/词云屏蔽 列表 / 加 词 / 删 词 / 重置 / 清空';
     },
   });
 }

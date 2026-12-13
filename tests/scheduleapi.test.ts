@@ -291,7 +291,7 @@ test('修改：改内容不动时间，改时间会重算下次执行', async ()
   });
   assert.equal(spec!.status, 200);
   assert.equal(db.rows[0]!.spec, '07:30');
-  assert.equal(db.rows[0]!.nextRun, '2026-12-11 07:30:00');
+  assert.equal(db.rows[0]!.nextRun, normalizeSpec('daily', '07:30').next);
 
   const bad = await call(db, bot, '/api/schedule/update', {
     method: 'POST', body: { id: 7, kind: 'daily', spec: '99:99' },

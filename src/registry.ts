@@ -38,7 +38,7 @@ export function registerAllCommands(bot: QQBot, config: Config, db: BotDatabase,
   registerNightCommands(bot.router, db);
   registerGreetingCommands(bot.router, db);
   registerActivityCommands(bot.router, db);
-  registerToolCommands(bot.router, config, db);
+  registerToolCommands(bot.router, config, db, bot.settings);
   registerGameCommands(bot.router, db);
   registerCardCommands(bot.router);
   registerServerInfoCommands(bot.router, db);

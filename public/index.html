@@ -1710,6 +1710,14 @@
               </div>
               <div class="hint">同一人连发 N 条完全相同的内容（间隔 30 秒内）就禁言；关键词命中同理。两者都优先于 <span class="mono">/防刷</span> 里的 warn / silent 动作；默认 5 次 / 300 秒（5 分钟），QQ 官方上限 30 天。</div>
             </div>
+            <div class="settings-block" style="margin-top:14px">
+              <h3>词云屏蔽词</h3>
+              <div class="field">
+                <label for="setWordcloudBlocked">不参与热词统计的词</label>
+                <textarea id="setWordcloudBlocked" rows="6" placeholder="每行一个，也可以用逗号隔开；数量不限"></textarea>
+                <div class="hint">屏蔽词与统计出的词相同或互相包含就会被过滤（屏蔽「南瓜」也会挡掉「南瓜生存」这类长词拆出的片段）。默认已过滤常见口水词；这里留空 = 一个都不屏蔽。<b>数量和长度都不限</b>，重复的词会自动去重。保存后 <span class="mono">/词云</span> 立即生效；群里管理员也能用 <span class="mono">/词云屏蔽 加 词</span> 修改。</div>
+              </div>
+            </div>
             <div class="btn-row" style="margin-top:4px">
               <button class="btn primary" type="submit">保存并生效</button>
               <button class="btn" type="button" id="settingsReloadBtn">重新读取</button>
@@ -1958,6 +1966,7 @@
     $('setRepeatCount').value = String(s.repeat.repeatCount);
     $('setMuteKeywords').value = (s.repeat.keywords || []).join('\n');
     $('setRepeatMute').value = String(s.repeat.muteSeconds);
+    $('setWordcloudBlocked').value = ((s.wordcloud && s.wordcloud.blocked) || []).join('\n');
     if (data.customized) {
       state.textContent = '已自定义' + (data.updatedAt ? ' · ' + fmtSettingTime(data.updatedAt) + ' 修改' : '');
       state.style.color = 'var(--accent)';
@@ -2005,6 +2014,9 @@
         repeatCount: Number($('setRepeatCount').value),
         keywords: $('setMuteKeywords').value,
         muteSeconds: Number($('setRepeatMute').value)
+      },
+      wordcloud: {
+        blocked: $('setWordcloudBlocked').value
       }
     };
     var key = $('setAiKey').value.trim();
