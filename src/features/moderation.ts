@@ -7,6 +7,7 @@ import type { QQBot } from '../bot';
 import { clampMuteSeconds, formatDateTime, MAX_MUTE_SECONDS, MIN_MUTE_SECONDS } from './mute';
 import { displayMember, resolveMemberTarget } from '../target';
 import { normalizeText } from '../text';
+import { formatAnnouncement, formatGroupState, formatUserInfo } from '../official';
 
 const DEFAULT_SETTING: Omit<ModSettingRow, 'groupOpenid' | 'updatedAt'> = {
   enabled: true, rateLimit: 20, repeatLimit: 5, action: 'warn', muteSeconds: 60, blacklistJson: '[]',
@@ -224,7 +225,7 @@ export function registerModerationCommands(router: Router, db: BotDatabase): voi
 
   router.register({
     name: '群信息',
-    description: '管理员：查看本群资料与机器人状态',
+    description: '管理员：查看本群资料与机器人状态（含群主、管理员权限）',
     adminOnly: true,
     handler: async ({ ctx, bot }) => {
       const groupOpenid = requireGroup(ctx);
@@ -234,9 +235,48 @@ export function registerModerationCommands(router: Router, db: BotDatabase): voi
           bot.api.getGroupInfo(groupOpenid),
           bot.api.getGroupBotState(groupOpenid),
         ]);
-        return `群信息: ${JSON.stringify(info).slice(0, 600)}\n机器人状态: ${JSON.stringify(state).slice(0, 400)}`;
+        return formatGroupState(info, state);
       } catch (error) {
         return `查询失败: ${error instanceof Error ? error.message : String(error)}`;
+      }
+    },
+  });
+
+  // 20261211 官方新增：查询群公告列表（公告 + 入群须知，游标分页，需白名单机器人）
+  router.register({
+    name: '群公告',
+    aliases: ['公告列表'],
+    description: '管理员：/群公告 [数量] 查看群公告与入群须知',
+    adminOnly: true,
+    handler: async ({ ctx, bot, args }) => {
+      const groupOpenid = requireGroup(ctx);
+      if (!groupOpenid) return '这条命令只能在群里用';
+      const limit = Math.min(50, Math.max(1, Number(args[0] ?? 10) || 10));
+      try {
+        const data = await bot.api.getGroupAnnounces(groupOpenid, undefined, limit);
+        const list = Array.isArray((data as any).announces) ? (data as any).announces : [];
+        if (list.length === 0) return '本群没有公告或入群须知';
+        const lines = list.map((item: any, index: number) => formatAnnouncement(item, index));
+        if ((data as any).next_cursor) lines.push('还有更多，可用网页后台翻页查看');
+        return lines.join('\n');
+      } catch (error) {
+        return `拉取失败: ${error instanceof Error ? error.message : String(error)}（官方错误码 11253 表示需平台白名单）`;
+      }
+    },
+  });
+
+  // 20261116 官方新增：获取用户基本信息
+  router.register({
+    name: '我的资料',
+    aliases: ['用户资料', 'whoami'],
+    description: '/我的资料 [openid] 查官方用户资料（昵称 / 头像 / 主动推送开关）',
+    handler: async ({ ctx, bot, args }) => {
+      const openid = String(args[0] ?? ctx.userOpenid ?? '').trim();
+      if (!openid) return '用法: /我的资料 [openid]，不填就查你自己';
+      try {
+        return formatUserInfo(await bot.api.getUserInfo(openid));
+      } catch (error) {
+        return `查询失败: ${error instanceof Error ? error.message : String(error)}（官方错误码 40184001 = 无好友关系）`;
       }
     },
   });

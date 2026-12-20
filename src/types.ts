@@ -14,6 +14,8 @@ export interface GroupUser {
   member_openid?: string;
   member_role?: 'owner' | 'admin' | 'member' | string;
   member_nickname?: string;
+  /** 20261116：绑定三方应用时的跨应用统一标识。 */
+  union_openid?: string;
 }
 
 export interface C2CUser {
@@ -22,6 +24,8 @@ export interface C2CUser {
   avatar?: string;
   bot?: boolean;
   user_openid?: string;
+  /** 20261116：绑定三方应用时的跨应用统一标识。 */
+  union_openid?: string;
 }
 
 export interface MessageAttachment {
@@ -48,6 +52,8 @@ interface MessageDataBase {
 
 export interface GroupMessageData extends MessageDataBase {
   group_openid: string;
+  /** 20261116：跨应用关联群 openid（绑定三方应用时有效）。 */
+  union_group_openid?: string;
   author: GroupUser;
   mentions?: Array<{ id?: string; member_openid?: string; is_you?: boolean; scope?: string }>;
 }
@@ -94,7 +100,7 @@ export interface KeyboardButton {
 }
 
 export interface OutgoingMessage {
-  msg_type?: 0 | 2 | 7 | 8; // 0 文本 / 2 Markdown / 7 富媒体 / 8 图文卡片
+  msg_type?: 0 | 2 | 6 | 7 | 8; // 0 文本 / 2 Markdown / 6 输入中 / 7 富媒体 / 8 图文卡片
   content?: string;
   markdown?: { content: string; force_verify_image_resource?: boolean };
   media?: { file_info: string };
@@ -104,6 +110,12 @@ export interface OutgoingMessage {
   event_id?: string;
   msg_seq?: number;
   message_reference?: { message_id: string };
+  /** 20261218：单聊文本 / Markdown 的自动建议，最多 3 条、每条最多 20 个汉字。 */
+  suggest_prompt?: Array<{ text: string }>;
+  /** 20260110：单聊互动召回消息，与 msg_id / event_id 互斥。 */
+  is_wakeup?: boolean;
+  /** msg_type=6 输入中状态。 */
+  input_notify?: { input_type: number; input_second: number };
 }
 
 export interface SendResult {

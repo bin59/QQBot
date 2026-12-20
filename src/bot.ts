@@ -24,6 +24,7 @@ import type { GatewayPayload, MessageContext, OutgoingMessage, Scene, SendResult
 import type { Plugin } from './plugins';
 import { NullDatabase, type BotDatabase } from './db';
 import { SettingsStore } from './settings';
+import { DEPRECATED_GROUP_EVENTS, OFFICIAL_GROUP_EVENTS, describeOfficialEvent } from './official';
 
 const EXPIRED_MSG_CODES = new Set([304026, 304027, 40034005]);
 
@@ -58,6 +59,10 @@ function summarizeOutgoing(message: OutgoingMessage): string {
 const NON_MESSAGE_EVENTS = new Set([
   'GROUP_MEMBER_ADD', 'GROUP_MEMBER_REMOVE', 'GROUP_JOIN_REQUEST',
   'INTERACTION_CREATE',
+  // 20261211 群机器人状态与权限事件（Intent GROUP_AND_C2C_EVENT，默认已订阅）
+  ...OFFICIAL_GROUP_EVENTS,
+  // 20261218 下线的两个事件仍兼容接收，只在描述里标注
+  ...DEPRECATED_GROUP_EVENTS,
   'MESSAGE_AUDIT_PASS', 'MESSAGE_AUDIT_REJECT',
   'MESSAGE_REACTION_ADD', 'MESSAGE_REACTION_REMOVE',
   'GUILD_CREATE', 'GUILD_UPDATE', 'GUILD_DELETE',
@@ -71,6 +76,9 @@ const NON_MESSAGE_EVENTS = new Set([
 
 function describeEvent(payload: GatewayPayload): string {
   const d = payload.d ?? {};
+  // 官方 20261211 / 20261218 的新事件优先走专门的人话描述
+  const official = describeOfficialEvent(payload.t, d);
+  if (official) return official;
   const name = d.username ?? d.member_nickname ?? d.nickname ?? d.user?.username ?? '';
   switch (payload.t) {
     case 'GROUP_MEMBER_ADD': return `${name || d.member_openid || '成员'} 加入群聊`;
@@ -101,6 +109,8 @@ export class QQBot {
   plan?: import('./plan').PlanLookup;
   /** 网页后台可改的运行参数（闲聊/小游戏），改完即时生效。 */
   settings: SettingsStore;
+  /** 由入口注入，自研群服互通网关（EasyBot 插件连这里）。 */
+  mcBridgeHub?: import('./mcbridgehub').McBridgeHub;
 
   private http?: LocalHttpServer;
   private webhook?: WebhookReceiver;

@@ -4,6 +4,10 @@ import type { Logger } from './logger';
 import { FISH_DAILY_LIMIT, GACHA_COST, GACHA_DAILY_LIMIT } from './features/games';
 import { MAX_MUTE_SECONDS, MIN_MUTE_SECONDS } from './features/mute';
 import { cloneDefaultChatRules, type ChatRuleSetting } from './features/chatrules';
+import { DEFAULT_GUIDE_INTRO, DEFAULT_GUIDE_TITLE } from './fun';
+import {
+  DEFAULT_WELCOME_GREETING, DEFAULT_WELCOME_IMAGE, DEFAULT_WELCOME_NOTES, DEFAULT_WELCOME_TITLE,
+} from './welcome';
 
 /**
  * 网页后台可改的运行参数。
@@ -61,13 +65,87 @@ export interface WordcloudSettings {
   blocked: string[];
 }
 
+/** 服务器信息展示范围：groups 为空 = 所有群都能看；非空 = 只有名单里的群能看。 */
+export interface ServerInfoSettings {
+  groups: string[];
+  /** 后台「服务器 → MCSM 面板」要内嵌的 MCSManager 地址，空串表示不嵌。 */
+  mcsmUrl: string;
+}
+
+/** 自研群服互通：每个 MC 服务器（EasyBot 插件 2.x 协议）对应一个 QQ 群。 */
+export interface McBridgeServerConfig {
+  /** 唯一标识，英文/数字/短横线 */
+  id: string;
+  name: string;
+  /** 插件 config.yml 里 service.token（机器人靠它认出是哪台服务器） */
+  token: string;
+  groupOpenid: string;
+  relayGameToQQ: boolean;
+  relayQQToGame: boolean;
+  relayJoinLeave: boolean;
+  relayDeath: boolean;
+  allowBind: boolean;
+  /** 登录时未绑定就踢出（插件端 service.ignore_error 要设 false 才会生效） */
+  forceBind: boolean;
+  bindKickMessage: string;
+  /** 绑定验证码有效期（分钟） */
+  bindMinutes: number;
+  platform: 'java' | 'bedrock';
+}
+
+export interface McBridgeSettings {
+  servers: McBridgeServerConfig[];
+}
+
+/** 每日玩法播报：每天到点往选中的群发一条「今日玩法速报」。groups 为空 = 不发给任何群。 */
+export interface FunDigestSettings {
+  enabled: boolean;
+  /** HH:MM（东八区）：到点后的下一次扫描发送，同一天只发一次 */
+  time: string;
+  /** 要推送的群 OpenID 列表 */
+  groups: string[];
+}
+
+/** @机器人 欢迎卡的标题与介绍（网页后台可改）。 */
+export interface GuideSettings {
+  title: string;
+  intro: string;
+}
+
+/**
+ * 新人入群欢迎：有人进群时发一张 Markdown 欢迎卡（标题 + @新人 + 提示 + 配图 + 按钮）。
+ * `groups` 为空 = 所有群都发；非空 = 只有名单里的群发。
+ */
+export interface WelcomeSettings {
+  enabled: boolean;
+  /** 卡片标题 */
+  title: string;
+  /** 欢迎语：支持 {at} {name} {group} {time} */
+  greeting: string;
+  /** 提示行：一行一条，可空 */
+  notes: string;
+  /** 配图：空 = 不发图；https 外链或 /welcome-card.png 这种本站路径 */
+  image: string;
+  /** 是否带按钮（菜单 / 今日运势 / 猫咪指南 / 关闭入群提示） */
+  buttons: boolean;
+  /** 在哪些群生效；空 = 所有群 */
+  groups: string[];
+}
+
 export interface RuntimeSettings {
   chat: ChatSettings;
   ai: AiSettings;
   games: GameSettings;
   repeat: RepeatSettings;
   wordcloud: WordcloudSettings;
+  serverInfo: ServerInfoSettings;
+  mcBridge: McBridgeSettings;
+  funDigest: FunDigestSettings;
+  guide: GuideSettings;
+  welcome: WelcomeSettings;
 }
+
+export const DEFAULT_FUN_DIGEST_TIME = '12:00';
 
 /** `bot_settings` 里的键：一条 JSON 存全部可调参数，读一次就够。 */
 export const SETTINGS_KEY = 'runtime';
@@ -97,6 +175,19 @@ export function defaultSettings(config: Config): RuntimeSettings {
     games: defaultGameSettings(),
     repeat: { ...DEFAULT_REPEAT_SETTINGS },
     wordcloud: { blocked: [...DEFAULT_WORDCLOUD_BLOCKED] },
+    serverInfo: { groups: [], mcsmUrl: '' },
+    mcBridge: { servers: [] },
+    funDigest: { enabled: false, time: DEFAULT_FUN_DIGEST_TIME, groups: [] },
+    guide: { title: DEFAULT_GUIDE_TITLE, intro: DEFAULT_GUIDE_INTRO },
+    welcome: {
+      enabled: true,
+      title: DEFAULT_WELCOME_TITLE,
+      greeting: DEFAULT_WELCOME_GREETING,
+      notes: DEFAULT_WELCOME_NOTES,
+      image: DEFAULT_WELCOME_IMAGE,
+      buttons: true,
+      groups: [],
+    },
   };
 }
 
@@ -233,6 +324,79 @@ function asChatRules(value: unknown, errors: string[]): ChatRuleSetting[] | unde
   return out;
 }
 
+const DEFAULT_BIND_KICK = '请先在 QQ 群绑定账号后再进服：游戏内输入 /easybot bind';
+
+function asMcBridgeServers(value: unknown, errors: string[]): McBridgeServerConfig[] | undefined {
+  if (!Array.isArray(value)) {
+    errors.push('群服互通服务器列表需要是数组');
+    return undefined;
+  }
+  if (value.length > 20) {
+    errors.push('群服互通最多配置 20 个服务器');
+    return undefined;
+  }
+  const ids = new Set<string>();
+  const out: McBridgeServerConfig[] = [];
+  for (const [index, item] of value.entries()) {
+    if (!item || typeof item !== 'object') {
+      errors.push(`第 ${index + 1} 个服务器配置不合法`);
+      continue;
+    }
+    const row = item as Record<string, unknown>;
+    const id = String(row.id ?? '').trim();
+    if (!/^[\w.-]{1,32}$/.test(id)) {
+      errors.push(`第 ${index + 1} 个服务器的标识只能用字母数字下划线短横线点（1~32 位）`);
+      continue;
+    }
+    if (ids.has(id)) {
+      errors.push(`服务器标识重复：${id}`);
+      continue;
+    }
+    ids.add(id);
+    const name = String(row.name ?? '').trim() || id;
+    if (name.length > 32) {
+      errors.push(`服务器「${id}」名称最多 32 个字`);
+      continue;
+    }
+    const token = String(row.token ?? '').trim();
+    if (!token || token.length < 6 || token.length > 128 || /\s/.test(token)) {
+      errors.push(`服务器「${id}」的 token 需要 6~128 位且不能含空格`);
+      continue;
+    }
+    const groupOpenid = String(row.groupOpenid ?? '').trim();
+    if (!groupOpenid) {
+      errors.push(`服务器「${id}」需要选一个对应的 QQ 群`);
+      continue;
+    }
+    if (groupOpenid.length > 100) {
+      errors.push(`服务器「${id}」的群 OpenID 太长`);
+      continue;
+    }
+    const bool = (key: keyof McBridgeServerConfig, fallback: boolean): boolean => {
+      const raw = row[key as string];
+      if (raw === undefined || raw === null || raw === '') return fallback;
+      return raw === true || raw === 1 || raw === '1' || String(raw).toLowerCase() === 'true';
+    };
+    const minutesRaw = Number(row.bindMinutes);
+    const bindMinutes = Number.isFinite(minutesRaw) && minutesRaw >= 1 && minutesRaw <= 60 ? Math.floor(minutesRaw) : 5;
+    const platform = String(row.platform ?? '').toLowerCase() === 'bedrock' ? 'bedrock' : 'java';
+    const bindKickMessage = (String(row.bindKickMessage ?? '').trim() || DEFAULT_BIND_KICK).slice(0, 200);
+    out.push({
+      id, name, token, groupOpenid,
+      relayGameToQQ: bool('relayGameToQQ', true),
+      relayQQToGame: bool('relayQQToGame', true),
+      relayJoinLeave: bool('relayJoinLeave', true),
+      relayDeath: bool('relayDeath', true),
+      allowBind: bool('allowBind', true),
+      forceBind: bool('forceBind', false),
+      bindKickMessage,
+      bindMinutes,
+      platform,
+    });
+  }
+  return out;
+}
+
 /**
  * 把网页提交的片段合并到当前值上。
  * 只认已知字段，非法值收集成错误列表整批拒绝（不会写一半）。
@@ -248,6 +412,29 @@ export function applySettingsPatch(
     games: { ...current.games },
     repeat: { ...DEFAULT_REPEAT_SETTINGS, ...current.repeat },
     wordcloud: { blocked: [...(current.wordcloud?.blocked ?? DEFAULT_WORDCLOUD_BLOCKED)] },
+    serverInfo: {
+      groups: [...(current.serverInfo?.groups ?? [])],
+      mcsmUrl: current.serverInfo?.mcsmUrl ?? '',
+    },
+    mcBridge: { servers: (current.mcBridge?.servers ?? []).map((item) => ({ ...item })) },
+    funDigest: {
+      enabled: current.funDigest?.enabled === true,
+      time: current.funDigest?.time || DEFAULT_FUN_DIGEST_TIME,
+      groups: [...(current.funDigest?.groups ?? [])],
+    },
+    guide: {
+      title: current.guide?.title || DEFAULT_GUIDE_TITLE,
+      intro: current.guide?.intro || DEFAULT_GUIDE_INTRO,
+    },
+    welcome: {
+      enabled: current.welcome?.enabled !== false,
+      title: current.welcome?.title ?? DEFAULT_WELCOME_TITLE,
+      greeting: current.welcome?.greeting ?? DEFAULT_WELCOME_GREETING,
+      notes: current.welcome?.notes ?? DEFAULT_WELCOME_NOTES,
+      image: current.welcome?.image ?? DEFAULT_WELCOME_IMAGE,
+      buttons: current.welcome?.buttons !== false,
+      groups: [...(current.welcome?.groups ?? [])],
+    },
   };
   if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
     return { value: next, errors: ['请求体需要是对象'] };
@@ -258,6 +445,11 @@ export function applySettingsPatch(
   const games = body.games && typeof body.games === 'object' ? body.games as Record<string, unknown> : {};
   const repeat = body.repeat && typeof body.repeat === 'object' ? body.repeat as Record<string, unknown> : {};
   const wordcloud = body.wordcloud && typeof body.wordcloud === 'object' ? body.wordcloud as Record<string, unknown> : {};
+  const serverInfo = body.serverInfo && typeof body.serverInfo === 'object' ? body.serverInfo as Record<string, unknown> : {};
+  const mcBridge = body.mcBridge && typeof body.mcBridge === 'object' ? body.mcBridge as Record<string, unknown> : {};
+  const funDigest = body.funDigest && typeof body.funDigest === 'object' ? body.funDigest as Record<string, unknown> : {};
+  const guide = body.guide && typeof body.guide === 'object' ? body.guide as Record<string, unknown> : {};
+  const welcome = body.welcome && typeof body.welcome === 'object' ? body.welcome as Record<string, unknown> : {};
 
   const enabled = asBool(chat.enabled, '接话开关', errors);
   if (enabled !== undefined) next.chat.enabled = enabled;
@@ -360,6 +552,97 @@ export function applySettingsPatch(
   const blocked = asWordList(wordcloud.blocked, errors, '词云屏蔽词', Infinity, Infinity);
   if (blocked !== undefined) next.wordcloud.blocked = blocked;
 
+  // 展示群名单：只收群 OpenID，空数组恢复「所有群都能看」。
+  const showGroups = asWordList(serverInfo.groups, errors, '服务器信息展示群', Infinity);
+  if (showGroups !== undefined) next.serverInfo.groups = showGroups;
+
+  // MCSM 面板地址：空串表示不嵌入；只收 http(s) 绝对地址，去掉结尾斜杠。
+  if (serverInfo.mcsmUrl !== undefined) {
+    const rawUrl = String(serverInfo.mcsmUrl ?? '').trim();
+    if (!rawUrl) {
+      next.serverInfo.mcsmUrl = '';
+    } else if (rawUrl.length > 500 || !/^https?:\/\/[^\s]+$/i.test(rawUrl)) {
+      errors.push('MCSM 面板地址需要以 http:// 或 https:// 开头，不能带空格且不超过 500 字');
+    } else {
+      next.serverInfo.mcsmUrl = rawUrl.replace(/\/+$/, '');
+    }
+  }
+
+  // ---- 群服互通服务器列表 ----
+  if (mcBridge.servers !== undefined) {
+    const parsed = asMcBridgeServers(mcBridge.servers, errors);
+    if (parsed !== undefined) next.mcBridge.servers = parsed;
+  }
+
+  // ---- 每日玩法播报 ----
+  const digestEnabled = asBool(funDigest.enabled, '每日玩法播报开关', errors);
+  if (digestEnabled !== undefined) next.funDigest.enabled = digestEnabled;
+  if (funDigest.time !== undefined) {
+    const raw = String(funDigest.time ?? '').trim();
+    const match = /^(\d{1,2}):(\d{2})$/.exec(raw);
+    const hour = match ? Number(match[1]) : -1;
+    const minute = match ? Number(match[2]) : -1;
+    if (!match || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+      errors.push('每日玩法播报时间要填 HH:MM（比如 12:00）');
+    } else {
+      next.funDigest.time = `${String(hour).padStart(2, '0')}:${match[2]}`;
+    }
+  }
+  if (funDigest.groups !== undefined) {
+    const digestGroups = asWordList(funDigest.groups, errors, '每日玩法播报推送群', Infinity, 200);
+    if (digestGroups !== undefined) next.funDigest.groups = digestGroups;
+  }
+
+  // ---- 欢迎卡标题 / 介绍 ----
+  if (guide.title !== undefined) {
+    const title = String(guide.title ?? '').trim();
+    if (!title) errors.push('欢迎卡标题不能为空');
+    else if (title.length > 40) errors.push('欢迎卡标题最多 40 个字');
+    else next.guide.title = title;
+  }
+  if (guide.intro !== undefined) {
+    const intro = String(guide.intro ?? '').trim();
+    if (!intro) errors.push('欢迎卡介绍不能为空');
+    else if (intro.length > 300) errors.push('欢迎卡介绍最多 300 个字');
+    else next.guide.intro = intro;
+  }
+
+  // ---- 新人入群欢迎 ----
+  const welcomeEnabled = asBool(welcome.enabled, '新人欢迎开关', errors);
+  if (welcomeEnabled !== undefined) next.welcome.enabled = welcomeEnabled;
+  const welcomeButtons = asBool(welcome.buttons, '欢迎卡按钮开关', errors);
+  if (welcomeButtons !== undefined) next.welcome.buttons = welcomeButtons;
+
+  if (welcome.title !== undefined) {
+    const title = String(welcome.title ?? '').trim();
+    if (!title) errors.push('欢迎卡标题不能为空');
+    else if (title.length > 40) errors.push('欢迎卡标题最多 40 个字');
+    else next.welcome.title = title;
+  }
+  if (welcome.greeting !== undefined) {
+    const greeting = String(welcome.greeting ?? '').trim();
+    if (!greeting) errors.push('欢迎语不能为空');
+    else if (greeting.length > 200) errors.push('欢迎语最多 200 个字');
+    else next.welcome.greeting = greeting;
+  }
+  if (welcome.notes !== undefined) {
+    const notes = String(welcome.notes ?? '').trim();
+    if (notes.length > 400) errors.push('提示文字最多 400 个字');
+    else next.welcome.notes = notes;
+  }
+  if (welcome.image !== undefined) {
+    const image = String(welcome.image ?? '').trim();
+    if (!image) next.welcome.image = '';
+    else if (image.length > 500) errors.push('配图地址最多 500 个字符');
+    else if (/\s/.test(image)) errors.push('配图地址不能带空格');
+    else if (!/^https?:\/\//i.test(image) && !image.startsWith('/')) {
+      errors.push('配图要填 https:// 开头的链接，或 /welcome-card.png 这种本站路径（空 = 不发图）');
+    } else next.welcome.image = image;
+  }
+  // 开启群名单：只收群 OpenID，空数组 = 所有群
+  const welcomeGroups = asWordList(welcome.groups, errors, '新人欢迎开启群', Infinity);
+  if (welcomeGroups !== undefined) next.welcome.groups = welcomeGroups;
+
   return { value: next, errors };
 }
 
@@ -453,6 +736,8 @@ export class SettingsStore {
         games: `抽卡 ${this.current.games.gachaCost} 分 × ${this.current.games.gachaDailyLimit} 次，钓鱼 ${this.current.games.fishDailyLimit} 次`,
         repeat: `${this.current.repeat.enabled ? '开' : '关'} / 连续 ${this.current.repeat.repeatCount} 次 / 关键词 ${this.current.repeat.keywords.length} 个 / 禁言 ${this.current.repeat.muteSeconds} 秒`,
         wordcloud: `屏蔽词 ${this.current.wordcloud.blocked.length} 个`,
+        serverInfo: `展示群 ${this.current.serverInfo.groups.length ? this.current.serverInfo.groups.length + ' 个' : '全部'}${this.current.serverInfo.mcsmUrl ? ' / MCSM 面板已配置' : ''}`,
+        mcBridge: `群服互通 ${this.current.mcBridge.servers.length} 个服务器`,
       });
     } catch (error) {
       this.log?.warn('运行参数写库失败，仅本次运行生效', { error: String(error) });

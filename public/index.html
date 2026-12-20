@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>猫娘机器人 · 管理后台</title>
+<title>🎃猫娘机器人 · 管理后台</title>
 <style>
   :root {
     /* 深色科技风（默认） */
@@ -82,6 +82,27 @@
     box-shadow: inset 2px 0 0 var(--accent), var(--glow);
   }
   .nav-item .ico { width: 16px; text-align: center; font-size: 14px; }
+  .nav-caret { margin-left: auto; font-size: 10px; opacity: .65; transition: transform .15s; transform: rotate(-90deg); }
+  .nav-item.sub-open .nav-caret { transform: rotate(0deg); }
+  .nav-sub { display: none; flex-direction: column; gap: 2px; margin: -1px 0 6px 13px; padding-left: 11px; border-left: 1px solid var(--border); }
+  .nav-sub.open { display: flex; }
+  .nav-sub-item {
+    border: 0; background: transparent; color: var(--muted); text-align: left; padding: 6px 10px;
+    border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: 600;
+  }
+  .nav-sub-item:hover { background: var(--surface); color: var(--text); }
+  .nav-sub-item.active { background: var(--accent-soft); color: var(--accent); box-shadow: inset 2px 0 0 var(--accent); }
+  .nav-group { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; padding-top: 6px; border-top: 1px dashed var(--border); }
+  .nav-group-head {
+    border: 0; background: transparent; color: var(--muted); text-align: left;
+    padding: 4px 12px 2px; cursor: pointer; font-size: 11px; font-weight: 700; letter-spacing: .5px;
+    display: flex; align-items: center; opacity: .8;
+  }
+  .nav-group-head:hover { color: var(--text); opacity: 1; }
+  .nav-group-head .nav-caret { transform: rotate(-90deg); }
+  .nav-group.open .nav-group-head .nav-caret { transform: rotate(0deg); }
+  .nav-group-body { display: none; flex-direction: column; gap: 4px; }
+  .nav-group.open .nav-group-body { display: flex; }
   .side-foot { margin-top: auto; padding: 12px 8px 0; border-top: 1px solid var(--border); color: var(--muted); font-size: 11px; }
 
   /* 主区域 */
@@ -130,6 +151,10 @@
   .settings-grid .field { margin-bottom: 12px; }
   .settings-block + .settings-block { margin-top: 6px; }
   .settings-block > h3 { margin: 0 0 10px; }
+  .si-groups { display: flex; flex-wrap: wrap; gap: 8px 16px; max-height: 170px; overflow: auto; padding: 5px 0; }
+  .si-groups label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 500; cursor: pointer; }
+  .si-groups input[type="checkbox"] { width: auto; flex: none; }
+  .sv-pane[hidden] { display: none; }
   .radio-group { display: flex; gap: 8px; flex-wrap: wrap; }
   .radio-group label {
     margin: 0; padding: 7px 12px; border: 1px solid var(--border); border-radius: 4px;
@@ -254,6 +279,31 @@
   .guild-check input { width: auto; }
   .guild-acts { display: flex; gap: 5px; flex-wrap: wrap; }
   .guild-acts button { padding: 3px 7px; font-size: 11px; }
+
+  /* 群服互通 */
+  .mcb-card { margin-bottom: 14px; }
+  .mcb-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .mcb-head h3 { display: flex; align-items: center; gap: 8px; }
+  .mcb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+  .mcb-grid .field, .mcb-card .field { margin-bottom: 0; }
+  .mcb-card .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .mcb-card .field input, .mcb-card .field select { width: 100%; }
+  .mcb-checks { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 10px 0; }
+  .mcb-checks label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+  .mcb-checks input { width: auto; }
+  .mcb-kick { margin-top: 4px; }
+
+  /* MCSM 内嵌面板 */
+  .mcsm-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .mcsm-bar input { flex: 1; min-width: 240px; }
+  .mcsm-wrap {
+    position: relative; height: calc(100vh - 310px); min-height: 560px;
+    border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface);
+  }
+  .mcsm-wrap iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+  .mcsm-wrap iframe[hidden], .mcsm-empty[hidden] { display: none; }
+  .mcsm-empty { padding: 40px 18px; text-align: center; color: var(--muted); font-size: 13px; }
+  .mcsm-wrap.full { position: fixed; inset: 0; z-index: 9999; height: auto; border: 0; border-radius: 0; }
   /* 群友选择器：输入即搜的下拉，公会「拉人进会」复用 */
   .guild-adder { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; flex-wrap: wrap; }
   .member-picker { position: relative; flex: 1 1 260px; min-width: 220px; }
@@ -609,6 +659,11 @@
     .brand { padding-bottom: 10px; }
     .nav { flex-direction: row; overflow-x: auto; }
     .nav-item { white-space: nowrap; }
+    .nav-sub { flex-direction: row; margin: 0; padding-left: 0; border-left: 0; }
+    .nav-sub-item { white-space: nowrap; }
+    .nav-group { display: contents; }
+    .nav-group-head { white-space: nowrap; padding: 9px 10px; }
+    .nav-group-body { flex-direction: row; }
     .side-foot { display: none; }
     .main { padding: 16px 14px 30px; }
   }
@@ -619,28 +674,62 @@
   <aside class="sidebar">
     <div class="brand">
       <div class="cube"></div>
-      <div><b>猫娘机器人</b><small>本地管理后台</small></div>
+      <div><b>🎃猫娘机器人</b><small>本地管理后台</small></div>
     </div>
     <nav class="nav">
       <button class="nav-item active" data-tab="overview"><span class="ico">▦</span>概览</button>
       <button class="nav-item" data-tab="send"><span class="ico">➤</span>发消息</button>
-      <button class="nav-item" data-tab="commands"><span class="ico">⌘</span>命令列表</button>
-      <button class="nav-item" data-tab="custom"><span class="ico">✦</span>自定义命令</button>
-      <button class="nav-item" data-tab="rules"><span class="ico">❝</span>本地台词</button>
-      <button class="nav-item" data-tab="data"><span class="ico">▤</span>数据管理</button>
-      <button class="nav-item" data-tab="mcbind"><span class="ico">⬡</span>MC 绑定</button>
-      <button class="nav-item" data-tab="guild"><span class="ico">🏰</span>公会</button>
-      <button class="nav-item" data-tab="activity"><span class="ico">📅</span>活动</button>
-      <button class="nav-item" data-tab="schedule"><span class="ico">⏰</span>定时</button>
-      <button class="nav-item" data-tab="gallery"><span class="ico">🖼</span>图库</button>
-      <button class="nav-item" data-tab="messages"><span class="ico">✉</span>消息记录</button>
-      <button class="nav-item" data-tab="ai"><span class="ico">✧</span>AI 对话</button>
-      <button class="nav-item" data-tab="events"><span class="ico">⚡</span>事件记录</button>
-      <button class="nav-item" data-tab="members"><span class="ico">☺</span>群友档案</button>
-      <button class="nav-item" data-tab="gacha"><span class="ico">🃏</span>抽卡图鉴</button>
-      <button class="nav-item" data-tab="usage"><span class="ico">▷</span>命令统计</button>
-      <button class="nav-item" data-tab="logs"><span class="ico">☰</span>运行日志</button>
-      <button class="nav-item" data-tab="settings"><span class="ico">⚙</span>设置</button>
+      <button class="nav-item" data-tab="server" id="navServer"><span class="ico">🖥</span>服务器<span class="nav-caret">▾</span></button>
+      <div class="nav-sub" id="navSubServer">
+        <button class="nav-sub-item active" data-sv-go="overview">概况</button>
+        <button class="nav-sub-item" data-sv-go="players">玩家</button>
+        <button class="nav-sub-item" data-sv-go="ranks">排行榜</button>
+        <button class="nav-sub-item" data-sv-go="groups">展示群</button>
+        <button class="nav-sub-item" data-sv-go="commands">群内命令</button>
+        <button class="nav-sub-item" data-sv-go="guild">公会</button>
+        <button class="nav-sub-item" data-sv-go="mcbind">MC 绑定</button>
+        <button class="nav-sub-item" data-sv-go="bridge">群服互通</button>
+        <button class="nav-sub-item" data-sv-go="mcsm">MCSM 面板</button>
+      </div>
+      <div class="nav-group" data-group="chat">
+        <button class="nav-group-head" type="button">消息互动<span class="nav-caret">▾</span></button>
+        <div class="nav-group-body">
+          <button class="nav-item" data-tab="messages"><span class="ico">✉</span>消息记录</button>
+          <button class="nav-item" data-tab="events"><span class="ico">⚡</span>事件记录</button>
+          <button class="nav-item" data-tab="ai"><span class="ico">✧</span>AI 对话</button>
+        </div>
+      </div>
+      <div class="nav-group" data-group="play">
+        <button class="nav-group-head" type="button">群玩法<span class="nav-caret">▾</span></button>
+        <div class="nav-group-body">
+          <button class="nav-item" data-tab="activity"><span class="ico">📅</span>活动</button>
+          <button class="nav-item" data-tab="schedule"><span class="ico">⏰</span>定时</button>
+          <button class="nav-item" data-tab="gallery"><span class="ico">🖼</span>图库</button>
+          <button class="nav-item" data-tab="members"><span class="ico">☺</span>群友档案</button>
+          <button class="nav-item" data-tab="gacha"><span class="ico">🃏</span>抽卡图鉴</button>
+          <button class="nav-item" data-tab="favor"><span class="ico">💗</span>好感度</button>
+          <button class="nav-item" data-tab="fortune"><span class="ico">🔮</span>运势</button>
+          <button class="nav-item" data-tab="fun"><span class="ico">🎮</span>趣味玩法</button>
+          <button class="nav-item" data-tab="welcome"><span class="ico">👋</span>新人欢迎</button>
+        </div>
+      </div>
+      <div class="nav-group" data-group="cfg">
+        <button class="nav-group-head" type="button">命令配置<span class="nav-caret">▾</span></button>
+        <div class="nav-group-body">
+          <button class="nav-item" data-tab="commands"><span class="ico">⌘</span>命令列表</button>
+          <button class="nav-item" data-tab="custom"><span class="ico">✦</span>自定义命令</button>
+          <button class="nav-item" data-tab="rules"><span class="ico">❝</span>本地台词</button>
+          <button class="nav-item" data-tab="usage"><span class="ico">▷</span>命令统计</button>
+        </div>
+      </div>
+      <div class="nav-group" data-group="sys">
+        <button class="nav-group-head" type="button">系统<span class="nav-caret">▾</span></button>
+        <div class="nav-group-body">
+          <button class="nav-item" data-tab="data"><span class="ico">▤</span>数据管理</button>
+          <button class="nav-item" data-tab="logs"><span class="ico">☰</span>运行日志</button>
+          <button class="nav-item" data-tab="settings"><span class="ico">⚙</span>设置</button>
+        </div>
+      </div>
     </nav>
     <div class="side-foot">仅监听本机 · 不要暴露到公网<br>WorkBuddy QQBot Bridge</div>
   </aside>
@@ -683,6 +772,20 @@
           <button class="btn" data-go="settings">查看配置</button>
         </div>
         <div class="hint" style="margin-top:10px">页面每 10 秒自动刷新概览；打开「运行日志」时每 3 秒刷新日志。</div>
+      </div>
+      <div class="section" style="margin-top:18px">
+        <div class="card">
+          <div class="btn-row" style="justify-content:space-between">
+            <h3 style="margin:0">官方群资料与公告</h3>
+            <div class="btn-row">
+              <select id="ovGroupPick" style="max-width:220px"><option value="">选择群…</option></select>
+              <button class="btn sm" id="ovGroupStateBtn">群状态</button>
+              <button class="btn sm" id="ovGroupAnnBtn">群公告</button>
+            </div>
+          </div>
+          <pre class="mono" id="ovGroupOut" style="white-space:pre-wrap;word-break:break-all;color:var(--muted);margin:10px 0 0">选个群再点上面的按钮。</pre>
+          <div class="hint">官方 20261211 新增：群公告列表（公告 + 入群须知）、群主 openid、统一标识与机器人管理员权限。群公告接口需平台白名单（11253）。</div>
+        </div>
       </div>
     </section>
 
@@ -732,6 +835,11 @@
               <div class="field" id="sendContentField">
                 <label for="sendContent">内容</label>
                 <textarea id="sendContent" placeholder="要发送的内容…"></textarea>
+              </div>
+              <div class="field" id="sendSuggestField" style="display:none">
+                <label for="sendSuggest">自动建议（官方 20261218，私聊文本 / Markdown 可用）</label>
+                <input id="sendSuggest" placeholder="最多 3 条，用逗号分隔，每条不超过 20 字">
+                <div class="hint">点建议会直接作为用户消息发出；例如「讲个笑话，推荐一部电影」。</div>
               </div>
               <button class="btn primary" type="submit">发送</button>
             </form>
@@ -929,102 +1037,236 @@
     </section>
 
     <!-- MC 绑定 -->
-    <section class="tab" id="tab-mcbind">
-      <div class="section">
-        <div class="btn-row" style="justify-content:space-between">
-          <h2 style="margin:0">角色绑定</h2>
-          <div class="btn-row">
-            <input id="mcFilter" placeholder="按群友 / 角色名筛选" style="width:200px">
-            <button class="btn sm" id="reloadMcBtn">刷新</button>
+    <!-- 服务器：独立模块；页签和菜单在顶部，左侧导航也有子菜单，公会和 MC 绑定一起收进来 -->
+    <section class="tab" id="tab-server">
+      <div class="section" style="margin-bottom:0">
+        <div class="card" style="padding:0;overflow:hidden">
+          <div class="gwar-tabs" id="svTabs" style="margin:0;padding:0 14px">
+            <button class="gwar-tab active" data-sv-tab="overview">📊 概况</button>
+            <button class="gwar-tab" data-sv-tab="players">🧑 玩家</button>
+            <button class="gwar-tab" data-sv-tab="ranks">🏆 排行榜</button>
+            <button class="gwar-tab" data-sv-tab="groups">👥 展示群</button>
+            <button class="gwar-tab" data-sv-tab="commands">⌘ 群内命令</button>
+            <button class="gwar-tab" data-sv-tab="guild">🏰 公会</button>
+            <button class="gwar-tab" data-sv-tab="mcbind">⬡ MC 绑定</button>
+            <button class="gwar-tab" data-sv-tab="bridge">🔗 群服互通</button>
+            <button class="gwar-tab" data-sv-tab="mcsm">🖥 MCSM 面板</button>
+            <span class="hint grow" id="svStatus">数据来自 Plan 只读库</span>
+          </div>
+          <div class="act-toolbar" style="margin:0;padding:8px 14px;border-top:1px solid var(--border);border-radius:0">
+            <button class="btn sm" id="svRefresh">↻ 刷新数据</button>
+            <button class="btn sm" id="svGoGroups">👥 改展示群</button>
+            <button class="btn sm" id="svGoCommands">⌘ 群内命令速查</button>
+            <span class="hint grow" id="svMenuHint">改展示群保存后立即生效，不用重启</span>
           </div>
         </div>
-        <div class="card table-wrap" style="margin-top:10px">
-          <table>
-            <thead><tr><th>ID</th><th>群友</th><th>平台</th><th>角色名</th><th>UUID</th><th>绑定人</th><th>时间</th><th>操作</th></tr></thead>
-            <tbody id="mcBindingBody"><tr><td colspan="8">加载中…</td></tr></tbody>
-          </table>
-        </div>
-        <div class="hint">一个 QQ 默认可绑 1 个 Java + 1 个基岩；同一角色只能被一个 QQ 绑定。</div>
       </div>
 
-      <div class="section">
-        <h2>手动添加绑定</h2>
-        <div class="row">
+      <div class="section sv-pane" id="svPane-overview">
+        <div class="grid">
+          <div class="card"><h3>TPS / MSPT</h3><div class="stat" id="svTps">—</div><div class="hint" id="svMspt">—</div></div>
+          <div class="card"><h3>在线 / 今日活跃</h3><div class="stat" id="svOnline">—</div><div class="hint" id="svActive">—</div></div>
+          <div class="card"><h3>CPU / 内存</h3><div class="stat" id="svCpu">—</div><div class="hint" id="svRam">—</div></div>
+          <div class="card"><h3>实体 / 区块</h3><div class="stat" id="svEntities">—</div><div class="hint" id="svChunks">—</div></div>
+        </div>
+        <div class="card table-wrap" style="margin-top:14px">
+          <table><thead><tr><th>玩家</th><th>在线时长</th><th>延迟</th></tr></thead>
+            <tbody id="svOnlineBody"><tr><td colspan="3">加载中…</td></tr></tbody></table>
+        </div>
+      </div>
+
+      <div class="section sv-pane" id="svPane-players" hidden>
+        <div class="act-toolbar">
+          <input id="svPlayerQuery" placeholder="游戏 ID / 中文昵称 / UUID" style="width:260px">
+          <button class="btn sm primary" id="svPlayerSearch">查玩家</button>
+          <span class="hint grow" id="svPlayerHint">查到后显示档案，含南瓜币、在线时长与击杀数</span>
+        </div>
+        <div class="card" id="svProfile" style="margin-bottom:14px"><div class="hint">还没查玩家</div></div>
+        <div class="card table-wrap">
+          <table><thead><tr><th>#</th><th>玩家</th><th>平台</th><th>最近在线</th><th>累计时长</th><th>状态</th></tr></thead>
+            <tbody id="svPlayerBody"><tr><td colspan="6">加载中…</td></tr></tbody></table>
+        </div>
+        <div class="sch-pager">
+          <button class="btn sm" id="svPlayerPrev">← 上一页</button>
+          <span class="hint" id="svPlayerPage">—</span>
+          <button class="btn sm" id="svPlayerNext">下一页 →</button>
+        </div>
+      </div>
+
+      <div class="section sv-pane" id="svPane-ranks" hidden>
+        <div class="act-toolbar">
+          <select id="svRankKind" title="选榜单" style="width:auto;min-width:150px">
+            <option value="balance">南瓜币</option>
+            <option value="playtime">在线时长</option>
+            <option value="deaths">阵亡</option>
+            <option value="kills">击杀</option>
+          </select>
+          <button class="btn sm" id="svRankReload">↻ 刷新榜单</button>
+          <span class="hint grow" id="svRankHint">数据来自 Plan 采样，可能与游戏内差几分钟</span>
+        </div>
+        <div class="card table-wrap">
+          <table><thead><tr><th>#</th><th>玩家</th><th>平台</th><th>数值</th></tr></thead>
+            <tbody id="svRankBody"><tr><td colspan="4">加载中…</td></tr></tbody></table>
+        </div>
+        <div class="sch-pager">
+          <button class="btn sm" id="svRankPrev">← 上一页</button>
+          <span class="hint" id="svRankPage">—</span>
+          <button class="btn sm" id="svRankNext">下一页 →</button>
+        </div>
+      </div>
+
+      <div class="section sv-pane" id="svPane-groups" hidden>
+        <div class="card">
+          <h3>允许查服务器数据的群</h3>
+          <div class="si-groups" id="svGroupBox"><span class="hint">加载中…</span></div>
+          <div class="hint"><b>一个都不勾 = 所有群都能看</b>（默认）；勾了就只有选中的群能用这 9 条服务器命令，其它群和私聊会被挡住。保存后立即生效，不用重启。</div>
+          <div class="btn-row" style="margin-top:10px">
+            <button class="btn sm" id="svGroupReload">↻ 刷新群列表</button>
+            <button class="btn primary" id="svGroupSave">保存展示群</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="section sv-pane" id="svPane-commands" hidden>
+        <div class="card table-wrap">
+          <table><thead><tr><th>命令</th><th>别名</th><th>用途</th></tr></thead>
+            <tbody id="svCommandBody"><tr><td colspan="3">加载中…</td></tr></tbody></table>
+        </div>
+        <div class="hint">这些是群里能用的 9 条服务器命令；只有上面「展示群」里勾过的群（或没勾时的所有群）能查。</div>
+      </div>
+
+      <div class="sv-pane" id="svPane-mcbind" hidden>
+        <div class="section">
+          <div class="btn-row" style="justify-content:space-between">
+            <h2 style="margin:0">角色绑定</h2>
+            <div class="btn-row">
+              <input id="mcFilter" placeholder="按群友 / 角色名筛选" style="width:200px">
+              <button class="btn sm" id="reloadMcBtn">刷新</button>
+            </div>
+          </div>
+          <div class="card table-wrap" style="margin-top:10px">
+            <table>
+              <thead><tr><th>ID</th><th>群友</th><th>平台</th><th>角色名</th><th>UUID</th><th>绑定人</th><th>时间</th><th>操作</th></tr></thead>
+              <tbody id="mcBindingBody"><tr><td colspan="8">加载中…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="hint">一个 QQ 默认可绑 1 个 Java + 1 个基岩；同一角色只能被一个 QQ 绑定。</div>
+        </div>
+
+        <div class="section">
+          <h2>手动添加绑定</h2>
+          <div class="row">
+            <div class="card">
+              <form id="mcBindForm">
+                <div class="field">
+                  <label for="mcBindQq">QQ OpenID（群里 @机器人 发 /id 获取）</label>
+                  <input id="mcBindQq" placeholder="例如 A9CD3F..." required>
+                </div>
+                <div class="field">
+                  <label for="mcBindPlatform">平台</label>
+                  <select id="mcBindPlatform">
+                    <option value="java">Java 版</option>
+                    <option value="bedrock">基岩版</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="mcBindName">角色名</label>
+                  <input id="mcBindName" placeholder="游戏内 ID" required>
+                </div>
+                <div class="field">
+                  <label for="mcBindUuid">UUID / XUID（可选）</label>
+                  <input id="mcBindUuid" placeholder="标准 UUID 或纯数字 XUID">
+                </div>
+                <button class="btn primary" type="submit">添加绑定</button>
+              </form>
+            </div>
+            <div class="card">
+              <h3>绑定名额</h3>
+              <div class="card table-wrap" style="margin-top:10px">
+                <table>
+                  <thead><tr><th>群友</th><th>Java</th><th>基岩</th><th>备注</th></tr></thead>
+                  <tbody id="mcQuotaBody"><tr><td colspan="4">加载中…</td></tr></tbody>
+                </table>
+              </div>
+              <div class="hint">没有单独配置的 QQ 使用全局默认名额（见设置页）。</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <h2>配置名额</h2>
           <div class="card">
-            <form id="mcBindForm">
-              <div class="field">
-                <label for="mcBindQq">QQ OpenID（群里 @机器人 发 /id 获取）</label>
-                <input id="mcBindQq" placeholder="例如 A9CD3F..." required>
-              </div>
-              <div class="field">
-                <label for="mcBindPlatform">平台</label>
-                <select id="mcBindPlatform">
-                  <option value="java">Java 版</option>
-                  <option value="bedrock">基岩版</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="mcBindName">角色名</label>
-                <input id="mcBindName" placeholder="游戏内 ID" required>
-              </div>
-              <div class="field">
-                <label for="mcBindUuid">UUID / XUID（可选）</label>
-                <input id="mcBindUuid" placeholder="标准 UUID 或纯数字 XUID">
-              </div>
-              <button class="btn primary" type="submit">添加绑定</button>
+            <form id="mcQuotaForm" class="btn-row" style="align-items:flex-end">
+              <div class="field" style="margin:0"><label for="mcQuotaQq">QQ OpenID</label><input id="mcQuotaQq" placeholder="填 我 需要用群里的 /名额 命令" required></div>
+              <div class="field" style="margin:0"><label for="mcQuotaJava">Java 上限</label><input id="mcQuotaJava" type="number" min="0" max="99" value="1" required></div>
+              <div class="field" style="margin:0"><label for="mcQuotaBedrock">基岩上限</label><input id="mcQuotaBedrock" type="number" min="0" max="99" value="1" required></div>
+              <div class="field" style="margin:0"><label for="mcQuotaNote">备注</label><input id="mcQuotaNote" placeholder="可选"></div>
+              <button class="btn primary" type="submit">保存名额</button>
             </form>
           </div>
-          <div class="card">
-            <h3>绑定名额</h3>
-            <div class="card table-wrap" style="margin-top:10px">
-              <table>
-                <thead><tr><th>群友</th><th>Java</th><th>基岩</th><th>备注</th></tr></thead>
-                <tbody id="mcQuotaBody"><tr><td colspan="4">加载中…</td></tr></tbody>
-              </table>
-            </div>
-            <div class="hint">没有单独配置的 QQ 使用全局默认名额（见设置页）。</div>
+        </div>
+      </div>
+
+      <div class="sv-pane" id="svPane-guild" hidden>
+        <div class="guild-hero">
+          <div class="crest">🏰</div>
+          <div class="grow">
+            <h2>公会总览</h2>
+            <p class="hint">QQ 群里的组织关系：名字、介绍、公告、加入方式都能在这一页直接改；成员身份和入会申请也能在这里处理。数据存在机器人自己的 MySQL，不写 Plan。</p>
+          </div>
+          <button class="btn sm" id="reloadGuildBtn">↻ 刷新</button>
+        </div>
+        <div class="grid" style="margin-bottom:14px">
+          <div class="card"><h3>公会</h3><div class="stat" id="guildStatCount">—</div><div class="hint">已建立的组织</div></div>
+          <div class="card"><h3>成员</h3><div class="stat" id="guildStatMembers">—</div><div class="hint">一人只能在一个公会</div></div>
+          <div class="card"><h3>累计贡献</h3><div class="stat" id="guildStatContribution">—</div><div class="hint">群发言 + 捐献积分</div></div>
+          <div class="card"><h3>公会战</h3><div class="stat" id="guildStatLiveWars">—</div><div class="hint" id="guildStatWarsHint">进行中 · 累计场次</div></div>
+          <div class="card"><h3>公告</h3><div class="stat" id="guildStatAnnouncements">—</div><div class="hint">历史留底条数</div></div>
+        </div>
+        <div class="guild-layout">
+          <div class="card guild-list" id="guildList">
+            <div class="guild-list-head"><input id="guildFilter" type="search" placeholder="搜索公会 / 会长"></div>
+            <div id="guildListBody"><div class="guild-empty">加载中…</div></div>
+          </div>
+          <div class="guild-detail" id="guildDetail">
+            <div class="card guild-empty">选择左边的公会看详情</div>
           </div>
         </div>
       </div>
 
-      <div class="section">
-        <h2>配置名额</h2>
-        <div class="card">
-          <form id="mcQuotaForm" class="btn-row" style="align-items:flex-end">
-            <div class="field" style="margin:0"><label for="mcQuotaQq">QQ OpenID</label><input id="mcQuotaQq" placeholder="填 我 需要用群里的 /名额 命令" required></div>
-            <div class="field" style="margin:0"><label for="mcQuotaJava">Java 上限</label><input id="mcQuotaJava" type="number" min="0" max="99" value="1" required></div>
-            <div class="field" style="margin:0"><label for="mcQuotaBedrock">基岩上限</label><input id="mcQuotaBedrock" type="number" min="0" max="99" value="1" required></div>
-            <div class="field" style="margin:0"><label for="mcQuotaNote">备注</label><input id="mcQuotaNote" placeholder="可选"></div>
-            <button class="btn primary" type="submit">保存名额</button>
-          </form>
+      <div class="sv-pane" id="svPane-bridge" hidden>
+        <div class="card" style="margin-bottom:14px">
+          <h3 style="margin:0 0 6px">群服互通（自研 EasyBot 替代）</h3>
+          <p class="hint" style="margin:0 0 8px">沿用现有 EasyBot 2.x 服务端插件：插件把游戏聊天、进退服、死亡和 <span class="mono">/easybot bind</span> 推给本机器人；群里发 <span class="mono">绑定 #验证码</span> 完成绑定。绑定只写入机器人的 <span class="mono">bot_mc_bindings</span>，<b>不会改玩家 UUID</b> 或服务端账号数据。</p>
+          <p class="hint" style="margin:0 0 8px">插件 <span class="mono">config.yml</span> 改两处：<span class="mono">service.url</span> = <span class="mono" id="mcBridgeUrl">—</span>，<span class="mono">service.token</span> = 下面这台服务器的 token；想启用强制绑定就把 <span class="mono">service.ignore_error</span> 设成 <span class="mono">false</span>。</p>
+          <div class="act-toolbar" style="border:0;padding:0;margin:0">
+            <button class="btn sm" id="mcBridgeAdd">＋ 添加服务器</button>
+            <button class="btn sm primary" id="mcBridgeSave">保存全部</button>
+            <button class="btn sm" id="mcBridgeReload">↻ 刷新状态</button>
+            <span class="hint grow" id="mcBridgeHint">正在加载…</span>
+          </div>
         </div>
+        <div id="mcBridgeList"></div>
       </div>
-    </section>
 
-    <!-- 公会 -->
-    <section class="tab" id="tab-guild">
-      <div class="guild-hero">
-        <div class="crest">🏰</div>
-        <div class="grow">
-          <h2>公会总览</h2>
-          <p class="hint">QQ 群里的组织关系：名字、介绍、公告、加入方式都能在这一页直接改；成员身份和入会申请也能在这里处理。数据存在机器人自己的 MySQL，不写 Plan。</p>
+      <div class="sv-pane" id="svPane-mcsm" hidden>
+        <div class="card" style="margin-bottom:14px">
+          <h3 style="margin:0 0 6px">MCSM 面板</h3>
+          <p class="hint" style="margin:0 0 8px">把已经部署好的 MCSManager 网页嵌进来：填面板地址（例如 <span class="mono">https://mcsm.mchappyhut.club</span> 或 <span class="mono">http://服务器IP:23333</span>），保存后直接在这里启停实例、看控制台、管文件；登录仍是 MCSM 自己的账号密码，机器人不代存。</p>
+          <p class="hint" style="margin:0 0 10px">后台是 HTTPS 时只能嵌 <span class="mono">https://</span> 地址：<span class="mono">http://IP:端口</span> 会被浏览器按混合内容直接拦掉（控制台报 Mixed Content），请给 MCSM 配一个 HTTPS 入口（反代到子域名）再填进来。如果面板拒绝被嵌入（空白 / 提示拒绝连接），先用「新窗口打开」；长期方案是在反代里去掉 <span class="mono">X-Frame-Options</span> 与 <span class="mono">CSP frame-ancestors</span>，并让面板和后台同主域（Cookie 仍是第一方、登录更稳）。</p>
+          <div class="mcsm-bar">
+            <input id="mcsmUrlInput" type="url" placeholder="https://你的 MCSM 面板地址" spellcheck="false" autocomplete="off">
+            <button class="btn sm primary" id="mcsmSave">保存并加载</button>
+            <button class="btn sm" id="mcsmReload">↻ 刷新</button>
+            <button class="btn sm" id="mcsmOpen">↗ 新窗口打开</button>
+            <button class="btn sm" id="mcsmFull">⛶ 全屏</button>
+            <span class="hint" id="mcsmHint" style="margin:0"></span>
+          </div>
         </div>
-        <button class="btn sm" id="reloadGuildBtn">↻ 刷新</button>
-      </div>
-      <div class="grid" style="margin-bottom:14px">
-        <div class="card"><h3>公会</h3><div class="stat" id="guildStatCount">—</div><div class="hint">已建立的组织</div></div>
-        <div class="card"><h3>成员</h3><div class="stat" id="guildStatMembers">—</div><div class="hint">一人只能在一个公会</div></div>
-        <div class="card"><h3>累计贡献</h3><div class="stat" id="guildStatContribution">—</div><div class="hint">群发言 + 捐献积分</div></div>
-        <div class="card"><h3>公会战</h3><div class="stat" id="guildStatLiveWars">—</div><div class="hint" id="guildStatWarsHint">进行中 · 累计场次</div></div>
-        <div class="card"><h3>公告</h3><div class="stat" id="guildStatAnnouncements">—</div><div class="hint">历史留底条数</div></div>
-      </div>
-      <div class="guild-layout">
-        <div class="card guild-list" id="guildList">
-          <div class="guild-list-head"><input id="guildFilter" type="search" placeholder="搜索公会 / 会长"></div>
-          <div id="guildListBody"><div class="guild-empty">加载中…</div></div>
-        </div>
-        <div class="guild-detail" id="guildDetail">
-          <div class="card guild-empty">选择左边的公会看详情</div>
+        <div class="mcsm-wrap" id="mcsmWrap">
+          <button class="btn sm" id="mcsmExit" hidden style="position:absolute;top:10px;right:10px;z-index:2">退出全屏（Esc）</button>
+          <iframe id="mcsmFrame" title="MCSM 面板" src="about:blank" referrerpolicy="no-referrer" allow="fullscreen; clipboard-read; clipboard-write" hidden></iframe>
+          <div class="mcsm-empty" id="mcsmEmpty">还没有配置 MCSM 地址，在上面填好后点「保存并加载」。</div>
         </div>
       </div>
     </section>
@@ -1531,6 +1773,297 @@
       </div>
     </section>
 
+    <!-- 好感度 -->
+    <section class="tab" id="tab-favor">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">好感度</h2>
+          <button class="btn sm" id="reloadFavorBtn">刷新</button>
+        </div>
+        <div class="grid" style="margin-top:10px">
+          <div class="card"><h3>对机器人有好感</h3><div class="stat" id="fvStatBotUsers">—</div><div class="hint">有记录的群友</div></div>
+          <div class="card"><h3>机器人好感总分</h3><div class="stat" id="fvStatBotScore">—</div><div class="hint">全部群友累计</div></div>
+          <div class="card"><h3>群友关系对</h3><div class="stat" id="fvStatPairs">—</div><div class="hint">有向条数 A → B</div></div>
+          <div class="card"><h3>群友互送总分</h3><div class="stat" id="fvStatPairScore">—</div><div class="hint">所有关系对累计</div></div>
+          <div class="card"><h3>今日变动</h3><div class="stat" id="fvStatToday">—</div><div class="hint">今日流水条数</div></div>
+          <div class="card"><h3>累计流水</h3><div class="stat" id="fvStatLogs">—</div><div class="hint">全部好感记录</div></div>
+        </div>
+
+        <h2 style="margin:18px 0 10px">排行榜</h2>
+        <div class="member-toolbar">
+          <select id="favorBoardKind">
+            <option value="bot">💗 机器人好感榜</option>
+            <option value="received">👥 群友人气榜（收到的好感）</option>
+            <option value="pairs">💞 群友 CP 榜（单条关系）</option>
+          </select>
+          <span class="hint" id="favorBoardHint">加载中…</span>
+        </div>
+        <div class="card table-wrap" style="margin-top:10px">
+          <table class="member-table">
+            <thead id="favorBoardHead"></thead>
+            <tbody id="favorBoardBody"><tr><td colspan="6">加载中…</td></tr></tbody>
+          </table>
+        </div>
+
+        <h2 style="margin:18px 0 10px">好感流水</h2>
+        <div class="member-toolbar">
+          <select id="favorLogKind">
+            <option value="">全部类型</option>
+            <option value="bot">对机器人</option>
+            <option value="pair">群友互送</option>
+          </select>
+          <input type="search" id="favorLogKeyword" placeholder="筛选名字 / 来源 / 留言">
+          <select id="favorLogLimit">
+            <option value="50">最近 50 条</option>
+            <option value="100">最近 100 条</option>
+            <option value="200">最近 200 条</option>
+          </select>
+        </div>
+        <div class="card table-wrap" style="margin-top:10px">
+          <table class="member-table">
+            <thead><tr><th>类型</th><th>来源</th><th>对象</th><th>加分</th><th>原因</th><th>留言</th><th>时间</th></tr></thead>
+            <tbody id="favorLogBody"><tr><td colspan="7">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hint">加分规则：签到 +5、钓鱼 +3、抽卡 +2、成语接龙 +2、聊天 / AI 对话 +1；防刷：同一来源有冷却（聊天 / AI 3 分钟、成语 2 分钟、钓鱼 / 抽卡 1 分钟）、本小时最多 +15 分、每天最多 +50 分。群里发 /送好感 @群友 每次 +3，每天 3 次、同一人每天一次、两次至少间隔 10 分钟。AI 聊天会按好感等级自动调整语气。</div>
+      </div>
+    </section>
+
+    <!-- 运势 -->
+    <section class="tab" id="tab-fortune">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">每日运势</h2>
+          <div class="btn-row">
+            <span class="hint" id="ftDateHint">—</span>
+            <button class="btn sm" id="reloadFortuneBtn">刷新</button>
+          </div>
+        </div>
+        <div class="grid" style="margin-top:10px">
+          <div class="card"><h3>今日运势人数</h3><div class="stat" id="ftStatMembers">—</div><div class="hint">只算发过言的群友</div></div>
+          <div class="card"><h3>今日平均分</h3><div class="stat" id="ftStatAvg">—</div><div class="hint">0 ~ 100</div></div>
+          <div class="card"><h3>今日最旺</h3><div class="stat small" id="ftStatBest">—</div><div class="hint" id="ftStatBestHint">—</div></div>
+          <div class="card"><h3>今日最需要小心</h3><div class="stat small" id="ftStatWorst">—</div><div class="hint" id="ftStatWorstHint">—</div></div>
+          <div class="card"><h3>大吉 + 中吉</h3><div class="stat" id="ftStatGood">—</div><div class="hint">人 / 占比</div></div>
+          <div class="card"><h3>语料条数</h3><div class="stat" id="ftStatLibrary">—</div><div class="hint">开源语料合计</div></div>
+        </div>
+
+        <h2 style="margin:18px 0 10px">等级分布</h2>
+        <div class="card table-wrap">
+          <table class="member-table">
+            <thead><tr><th>等级</th><th>分数区间</th><th>人数</th><th>占比</th><th>今日点评</th></tr></thead>
+            <tbody id="ftLevelBody"><tr><td colspan="5">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hint" id="ftLevelHint">—</div>
+
+        <h2 style="margin:18px 0 10px">今日运势榜</h2>
+        <div class="member-toolbar">
+          <input type="search" id="ftBoardKeyword" placeholder="搜索群友名字 / OpenID">
+          <select id="ftBoardLimit">
+            <option value="30">前 30 名</option>
+            <option value="50" selected>前 50 名</option>
+            <option value="100">前 100 名</option>
+          </select>
+          <span class="hint" id="ftBoardHint">加载中…</span>
+        </div>
+        <div class="card table-wrap" style="margin-top:10px">
+          <table class="member-table">
+            <thead><tr><th>#</th><th>群友</th><th>评分</th><th>等级</th><th>今日签文</th><th>幸运色</th><th>幸运数字</th></tr></thead>
+            <tbody id="ftBoardBody"><tr><td colspan="7">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hint">点一行可以直接看 TA 今天的完整运势（和群里发 /运势 的结果完全一致）。</div>
+
+        <h2 style="margin:18px 0 10px">群友运势查询</h2>
+        <div class="member-toolbar">
+          <div class="member-picker">
+            <input id="ftLookupInput" autocomplete="off" placeholder="搜群友名字 / OpenID，↑↓ 选，回车看 TA 今天的运势">
+            <div class="picker-menu" id="ftLookupMenu" style="display:none"></div>
+          </div>
+        </div>
+        <div class="card" id="ftLookupCard" style="margin-top:10px"><div class="hint">选一位群友，看看 TA 今天抽到了什么签、宜做什么、忌做什么。</div></div>
+
+        <h2 style="margin:18px 0 10px">语料库</h2>
+        <div class="card" id="ftLibraryCard"><div class="hint">加载中…</div></div>
+        <div class="hint">运势按「OpenID + 东八区日期」确定性生成：同一人同一天固定，换人或换天就变，不联网、不写库。后台看到的就是群里 /运势 会发的同一份结果。</div>
+      </div>
+    </section>
+
+    <!-- 趣味玩法 -->
+    <section class="tab" id="tab-fun">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">趣味玩法</h2>
+          <div class="btn-row">
+            <span class="hint" id="funDayHint">—</span>
+            <button class="btn sm" id="reloadFunBtn">刷新</button>
+          </div>
+        </div>
+        <div class="card" id="funDigestCard" style="margin-top:10px">
+          <div class="btn-row" style="justify-content:space-between">
+            <h3 style="margin:0">每日玩法播报</h3>
+            <span class="hint" id="funDigestState">—</span>
+          </div>
+          <div class="settings-grid" style="margin-top:8px">
+            <div class="field">
+              <label for="funDigestEnabled">开关</label>
+              <select id="funDigestEnabled"><option value="1">开启</option><option value="0">关闭</option></select>
+            </div>
+            <div class="field">
+              <label for="funDigestTime">每天发送时间（HH:MM，东八区）</label>
+              <input id="funDigestTime" maxlength="5" placeholder="12:00">
+            </div>
+          </div>
+          <div class="field" style="margin-top:8px">
+            <label>发到哪些群（可多选）</label>
+            <div class="si-groups" id="funDigestGroups"><span class="hint">加载中…</span></div>
+            <div class="hint">到点后每天只发一次：一张「今日玩法速报」卡片（今日推荐玩法 + 今日赛马 + 分类按钮）。一个都不勾就不发。</div>
+          </div>
+          <div class="settings-grid" style="margin-top:8px">
+            <div class="field">
+              <label for="funGuideTitle">@机器人 欢迎卡 · 标题</label>
+              <input id="funGuideTitle" maxlength="40" placeholder="🎃猫娘机器人">
+            </div>
+            <div class="field">
+              <label for="funGuideIntro">@机器人 欢迎卡 · 介绍</label>
+              <input id="funGuideIntro" maxlength="300" placeholder="南瓜国际服ai助手，陪你玩转群聊的猫娘助手～">
+            </div>
+          </div>
+          <div class="btn-row" style="margin-top:10px">
+            <button class="btn primary" type="button" id="funConfigSaveBtn">保存配置</button>
+            <button class="btn sm" type="button" id="funDigestSendBtn">立即发送播报</button>
+            <button class="btn sm" type="button" id="funDigestReloadBtn">↻ 重新读取</button>
+            <span class="hint" id="funConfigHint"></span>
+          </div>
+        </div>
+        <div class="grid" style="margin-top:10px">
+          <div class="card"><h3>成就解锁</h3><div class="stat" id="funStatUnlocked">—</div><div class="hint" id="funStatAchievers">—</div></div>
+          <div class="card"><h3>今日赛马押注</h3><div class="stat" id="funStatRaceBets">—</div><div class="hint" id="funStatRaceStake">—</div></div>
+          <div class="card"><h3>转盘 今日 / 累计</h3><div class="stat" id="funStatWheel">—</div><div class="hint">5 积分一次，每人每天 3 次</div></div>
+          <div class="card"><h3>群投票</h3><div class="stat" id="funStatVotes">—</div><div class="hint" id="funStatBallots">—</div></div>
+          <div class="card"><h3>群宠物</h3><div class="stat" id="funStatPets">—</div><div class="hint">每群一只，喂一次 +5 经验</div></div>
+          <div class="card"><h3>结缘</h3><div class="stat" id="funStatBonds">—</div><div class="hint" id="funStatBombs">—</div></div>
+        </div>
+
+        <h2 style="margin:18px 0 10px">今日赛马</h2>
+        <div class="card" id="funRaceCard"><div class="hint">加载中…</div></div>
+        <div class="card table-wrap" style="margin-top:10px">
+          <table class="member-table">
+            <thead><tr><th>群友</th><th>押的马</th><th>下注</th><th>赔率</th><th>状态</th><th>派奖</th><th>时间</th></tr></thead>
+            <tbody id="funRaceBody"><tr><td colspan="7">加载中…</td></tr></tbody>
+          </table>
+        </div>
+
+        <h2 style="margin:18px 0 10px">群投票</h2>
+        <div class="card" id="funVotesCard"><div class="hint">加载中…</div></div>
+
+        <h2 style="margin:18px 0 10px">群宠物</h2>
+        <div class="card table-wrap">
+          <table class="member-table">
+            <thead><tr><th>群</th><th>宠物</th><th>形态 / 等级</th><th>经验</th><th>被喂次数</th><th>最近喂的人</th><th>最近喂</th></tr></thead>
+            <tbody id="funPetsBody"><tr><td colspan="7">加载中…</td></tr></tbody>
+          </table>
+        </div>
+
+        <h2 style="margin:18px 0 10px">结缘</h2>
+        <div class="card table-wrap">
+          <table class="member-table">
+            <thead><tr><th>#</th><th>一方</th><th>另一方</th><th>结缘时间</th></tr></thead>
+            <tbody id="funBondsBody"><tr><td colspan="4">加载中…</td></tr></tbody>
+          </table>
+        </div>
+
+        <h2 style="margin:18px 0 10px">成就徽章墙</h2>
+        <div class="card" id="funAchCard"><div class="hint">加载中…</div></div>
+
+        <h2 style="margin:18px 0 10px">转盘流水</h2>
+        <div class="card table-wrap">
+          <table class="member-table">
+            <thead><tr><th>群友</th><th>奖品</th><th>积分变化</th><th>日期</th><th>时间</th></tr></thead>
+            <tbody id="funWheelBody"><tr><td colspan="5">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hint">赛马结果按日期哈希生成（同一天固定），20:00 后 /赛马 自动开奖派奖；押注、转盘、投票、宠物、结缘、成就都在 MySQL。积分走签到同一账户。群里发 /玩法 [分类] 看各分类命令，只 @机器人 还会弹欢迎卡。</div>
+      </div>
+    </section>
+
+    <!-- 新人欢迎 -->
+    <section class="tab" id="tab-welcome">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">新人入群欢迎</h2>
+          <div class="btn-row">
+            <span class="hint" id="wcState">—</span>
+            <button class="btn sm" id="reloadWelcomeBtn">刷新</button>
+          </div>
+        </div>
+        <div class="card" style="margin-top:10px">
+          <h3 style="margin:0 0 6px">欢迎卡配置</h3>
+          <div class="settings-grid" style="margin-top:8px">
+            <div class="field">
+              <label for="wcEnabled">总开关</label>
+              <select id="wcEnabled"><option value="1">开启（新人进群就发欢迎卡）</option><option value="0">关闭</option></select>
+            </div>
+            <div class="field">
+              <label for="wcButtons">按钮</label>
+              <select id="wcButtons"><option value="1">带按钮（默认）</option><option value="0">不带按钮</option></select>
+            </div>
+            <div class="field">
+              <label for="wcTitle">卡片标题（Markdown 一级标题）</label>
+              <input id="wcTitle" maxlength="40" placeholder="🎉 欢迎入群">
+            </div>
+            <div class="field">
+              <label for="wcImage">配图（https 外链 或 /welcome-card.png，空 = 不发图）</label>
+              <input id="wcImage" maxlength="500" placeholder="/welcome-card.png">
+            </div>
+          </div>
+          <div class="field" style="margin-top:8px">
+            <label for="wcGreeting">欢迎语（占位：{at} @新人 · {name} 昵称 · {group} 群名 · {time} 入群时间）</label>
+            <input id="wcGreeting" maxlength="200" placeholder="{at} 欢迎加入本群～">
+          </div>
+          <div class="field" style="margin-top:8px">
+            <label for="wcNotes">提示文字（一行一条，可空）</label>
+            <textarea id="wcNotes" rows="3" maxlength="400" placeholder="🎉 欢迎加入本群&#10;💬 请遵守本群规则，玩得开心～"></textarea>
+          </div>
+          <div class="field" style="margin-top:8px">
+            <label>在哪些群发（可多选；一个都不勾 = 所有群都发）</label>
+            <div class="si-groups" id="wcGroups"><span class="hint">加载中…</span></div>
+            <div class="hint">发到哪个群由这里决定；在某个群里发 <code>/入群欢迎 关</code> 也能单独关掉那个群（会自动变成「指定群」模式，把其它群列进名单）。</div>
+          </div>
+          <div class="btn-row" style="margin-top:10px">
+            <button class="btn primary" type="button" id="wcSaveBtn">保存配置</button>
+            <button class="btn sm" type="button" id="wcPreviewBtn">预览当前文案</button>
+            <select id="wcTestGroup" style="max-width:220px"><option value="">选个群…</option></select>
+            <button class="btn sm" type="button" id="wcTestBtn">发示例欢迎卡到群</button>
+            <span class="hint" id="wcHint"></span>
+          </div>
+        </div>
+
+        <div class="grid" style="margin-top:10px">
+          <div class="card"><h3>今日入群</h3><div class="stat" id="wcStatToday">—</div><div class="hint">GROUP_MEMBER_ADD 事件数</div></div>
+          <div class="card"><h3>累计入群</h3><div class="stat" id="wcStatTotal">—</div><div class="hint">有记录以来的进群事件</div></div>
+          <div class="card"><h3>会发的群</h3><div class="stat" id="wcStatActive">—</div><div class="hint" id="wcStatScope">—</div></div>
+          <div class="card"><h3>最近入群</h3><div class="stat small" id="wcStatLast">—</div><div class="hint">最新一位新人进群时间</div></div>
+        </div>
+
+        <div class="card" style="margin-top:10px">
+          <h3 style="margin:0 0 6px">卡片预览（Markdown 原文 · 群里发的就是这份）</h3>
+          <pre class="mono" id="wcPreviewBox" style="white-space:pre-wrap;word-break:break-all;background:var(--surface-2);border:1px solid var(--border);border-radius:4px;padding:10px;margin:6px 0 0;max-height:340px;overflow:auto">—</pre>
+          <div class="hint" id="wcPreviewHint"></div>
+        </div>
+
+        <h2 style="margin:18px 0 10px">最近入群</h2>
+        <div class="card table-wrap">
+          <table class="member-table">
+            <thead><tr><th>时间</th><th>群</th><th>新人</th></tr></thead>
+            <tbody id="wcRecentBody"><tr><td colspan="3">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="hint">有人进群（GROUP_MEMBER_ADD）时发一张 Markdown 欢迎卡：标题 + @新人 + 提示 + 配图 + 入群时间 + 按钮（菜单 / 今日运势 / 猫咪指南 一排三个 + 第二行 关闭提示）。Markdown 发不出去会自动退纯文本 + 按钮；配图是本站路径但没配「媒体基址」时会自动不带图，不会裂图。文案 / 配图 / 按钮 / 哪些群都在这里改，改完立即生效，不用重启。</div>
+      </div>
+    </section>
+
     <!-- 命令统计 -->
     <section class="tab" id="tab-usage">
       <div class="section">
@@ -1832,6 +2365,7 @@
     rules: ['本地台词', '没配 AI 时的接话表：触发正则、候选回复、启停与优先级都能改'],
     data: ['数据管理', '签到积分与倒计时，保存在 MySQL'],
     mcbind: ['MC 绑定', 'QQ 与 Java / 基岩角色的绑定关系与名额'],
+    server: ['服务器', 'Plan 数据 / 公会 / MC 绑定，页签在顶部、子菜单在左侧'],
     guild: ['公会', '资料可改、成员与审批可管，一页看全'],
     activity: ['活动', '发起 / 通知 / 报名 / 签到 / 统计，和群里命令同一套数据'],
     schedule: ['定时任务', '提醒 / 每天 / 每隔 / 早安 / 晚安 / 活动提醒，全在这里管'],
@@ -1841,16 +2375,546 @@
     events: ['事件记录', '成员进出、入群申请、按钮交互与审核事件，可按类型/关键词/时间检索'],
     members: ['群友档案', '发言 / 签到 / 命令 / MC 绑定 / 备注，一站式查看每位群友'],
     gacha: ['抽卡图鉴', '20 张卡面收集进度、抽卡流水与实际出货率'],
+    favor: ['好感度', '群友 ↔ 机器人 / 群友之间的好感、等级与流水'],
+    fun: ['趣味玩法', '每日玩法播报 / 群周报 / 成就徽章 / 赛马押注 / 幸运转盘 / 数字炸弹 / 群投票 / 群宠物 / 结缘'],
+    welcome: ['新人欢迎', '新人进群自动发欢迎卡：标题 / 欢迎语 / 配图 / 按钮 / 在哪些群发'],
+    fortune: ['运势', '每日运势：等级分布、今日运势榜、群友运势查询与语料库'],
     usage: ['命令统计', '每条命令的调用记录'],
     logs: ['运行日志', 'MySQL + 按天文件双存档，可按级别、关键词、时间检索'],
     settings: ['设置', '闲聊 / 小游戏 / 自动禁言（重复刷屏 + 触发关键词）参数（可改，即时生效）、运行配置与本地访问控制']
   };
 
+  var SV_TITLES = {
+    overview: ['服务器 · 概况', 'Plan 只读数据：TPS / MSPT、在线与资源概览'],
+    players: ['服务器 · 玩家', '查玩家档案，按最近在线分页浏览'],
+    ranks: ['服务器 · 排行榜', '南瓜币、在线时长、阵亡与击杀榜单'],
+    groups: ['服务器 · 展示群', '勾选允许查询服务器数据的群，保存立即生效'],
+    commands: ['服务器 · 群内命令', '9 条服务器命令的别名与用途速查'],
+    guild: ['服务器 · 公会', '公会资料、成员贡献、公告与审批，一页看全'],
+    mcbind: ['服务器 · MC 绑定', 'QQ 与 Java / 基岩角色的绑定关系与名额'],
+    bridge: ['服务器 · 群服互通', '自研 EasyBot 桥：游戏 ↔ QQ 群聊天、进退服播报与游戏内绑定'],
+    mcsm: ['服务器 · MCSM 面板', '嵌入已部署的 MCSManager 网页：启停、控制台与文件管理都在里面']
+  };
+  var pendingServerTab = null;
+
+  // ---- 服务器模块：顶部页签 + 左侧子菜单，数据走 /api/server，展示群复用 /api/settings ----
+  var svState = { tab: 'overview', playerPage: 1, rankPage: 1, size: 15, groups: [], picked: [] };
+
+  function svNum(value, digits) {
+    return value === null || value === undefined || value === '' ? '—' : Number(value).toFixed(digits === undefined ? 0 : digits);
+  }
+  function svDuration(seconds) {
+    var s = Math.max(0, Math.floor(Number(seconds) || 0));
+    var d = Math.floor(s / 86400); s -= d * 86400;
+    var h = Math.floor(s / 3600); s -= h * 3600;
+    var m = Math.floor(s / 60);
+    return d ? (d + ' 天 ' + h + ' 小时') : (h ? (h + ' 小时 ' + m + ' 分') : (m + ' 分'));
+  }
+  function svWhen(ms) {
+    if (!ms) return '无记录';
+    try { return new Date(ms).toLocaleString('zh-CN', { hour12: false }).slice(0, 16); }
+    catch (error) { return '无记录'; }
+  }
+  function svPages(total) { return Math.max(1, Math.ceil((Number(total) || 0) / svState.size)); }
+  function svUnavailable(hint) {
+    $('svStatus').textContent = 'Plan 未连接';
+    return '<div class="hint">' + esc(hint) + '</div>';
+  }
+
+  function svSwitchTab(name) {
+    svState.tab = name;
+    document.querySelectorAll('#svTabs .gwar-tab').forEach(function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-sv-tab') === name);
+    });
+    document.querySelectorAll('.nav-sub-item').forEach(function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-sv-go') === name);
+    });
+    document.querySelectorAll('.sv-pane').forEach(function (pane) {
+      pane.hidden = pane.id !== 'svPane-' + name;
+    });
+    if (name !== 'mcsm') $('mcsmWrap').classList.remove('full');
+    $('svMenuHint').textContent = name === 'groups' ? '保存后立即生效，不用重启'
+      : name === 'bridge' ? 'EasyBot 插件连本机 /bridge，保存后立即重连'
+      : name === 'mcsm' ? '内嵌已部署的 MCSManager 网页，登录用面板自己的账号'
+      : name === 'guild' ? '公会数据存在本地 MySQL，不走 Plan'
+      : name === 'mcbind' ? '绑定关系存在本地 MySQL，不走 Plan'
+      : '数据来自 Plan 只读库，不连服务器进程';
+    var meta = SV_TITLES[name];
+    if (meta && currentTab === 'server') {
+      $('pageTitle').textContent = meta[0];
+      $('pageSub').textContent = meta[1];
+    }
+    svLoad(name);
+  }
+
+  function loadServerModule() {
+    var allowed = ['overview', 'players', 'ranks', 'groups', 'commands', 'guild', 'mcbind', 'bridge', 'mcsm'];
+    var requested = pendingServerTab || new URLSearchParams(location.search).get('svtab') || 'overview';
+    pendingServerTab = null;
+    svSwitchTab(allowed.indexOf(requested) >= 0 ? requested : 'overview');
+  }
+
+  async function svLoad(name, force) {
+    try {
+      if (name === 'overview') await svLoadOverview();
+      else if (name === 'players') await svLoadPlayers();
+      else if (name === 'ranks') await svLoadRanks();
+      else if (name === 'groups') await svLoadGroups();
+      else if (name === 'commands') await svLoadCommands();
+      else if (name === 'guild') await loadGuilds();
+      else if (name === 'mcbind') await loadMcBind();
+      else if (name === 'bridge') await svLoadBridge();
+      else if (name === 'mcsm') await svLoadMcsm(force);
+    } catch (error) {
+      $('svStatus').textContent = '加载失败';
+      showAlert(error.message, 'err');
+    }
+  }
+
+  async function svLoadOverview() {
+    var data = await api('/api/server/overview');
+    if (!data.available) {
+      ['svTps', 'svOnline', 'svCpu', 'svEntities'].forEach(function (id) { $(id).textContent = '—'; });
+      ['svMspt', 'svActive', 'svRam', 'svChunks'].forEach(function (id) { $(id).textContent = '未连接'; });
+      $('svOnlineBody').innerHTML = '<tr><td colspan="3">' + svUnavailable(data.reason) + '</td></tr>';
+      return;
+    }
+    var sum = data.summary || {};
+    $('svStatus').textContent = (sum.serverName || '服务器') + ' · Plan ' + (sum.version || '—');
+    $('svTps').textContent = sum.tps === null || sum.tps === undefined ? '—' : Number(sum.tps).toFixed(1);
+    $('svMspt').textContent = 'MSPT ' + svNum(sum.mspt, 1) + ' · 目标 ≤ 50';
+    $('svOnline').textContent = svNum(sum.online) + ' / ' + svNum(sum.players);
+    $('svActive').textContent = '今日活跃 ' + svNum(sum.todayActive) + ' · 7 天新增 ' + svNum(sum.weekNew);
+    $('svCpu').textContent = svNum(sum.cpu, 1) + '%';
+    $('svRam').textContent = '内存 ' + (sum.ramMb ? svNum(sum.ramMb / 1024, 1) + ' GB' : '—');
+    $('svEntities').textContent = svNum(sum.entities);
+    $('svChunks').textContent = '区块 ' + svNum(sum.chunks);
+    var online = data.online || [];
+    $('svOnlineBody').innerHTML = online.length
+      ? online.map(function (row) {
+          return '<tr><td>' + esc(row.name) + (row.platform === 'bedrock' ? ' ·基岩' : '') + '</td><td>' +
+            svDuration(row.seconds) + '</td><td>' + (row.ping === null ? '—' : svNum(row.ping) + ' ms') + '</td></tr>';
+        }).join('')
+      : '<tr><td colspan="3">当前没人在线</td></tr>';
+  }
+
+  async function svLoadPlayers() {
+    var offset = (svState.playerPage - 1) * svState.size;
+    var data = await api('/api/server/players?limit=' + svState.size + '&offset=' + offset);
+    if (!data.available) {
+      $('svPlayerBody').innerHTML = '<tr><td colspan="6">' + svUnavailable(data.reason) + '</td></tr>';
+      return;
+    }
+    var rows = data.rows || [];
+    $('svPlayerBody').innerHTML = rows.length ? rows.map(function (row, index) {
+      return '<tr><td>' + (offset + index + 1) + '</td><td>' + esc(row.name) + '</td><td>' +
+        (row.platform === 'bedrock' ? '基岩' : 'Java') + '</td><td>' + svWhen(row.lastSeen) + '</td><td>' +
+        svDuration(row.totalSeconds) + '</td><td>' + (row.online ? '<b style="color:var(--accent)">在线</b>' : '—') + '</td></tr>';
+    }).join('') : '<tr><td colspan="6">还没有玩家记录</td></tr>';
+    $('svPlayerPage').textContent = '第 ' + svState.playerPage + ' / ' + svPages(data.total) + ' 页 · 共 ' + svNum(data.total) + ' 人 · 在线 ' + svNum(data.onlineCount);
+  }
+
+  async function svLoadRanks() {
+    var kind = $('svRankKind').value;
+    var offset = (svState.rankPage - 1) * svState.size;
+    var data = await api('/api/server/ranks?kind=' + encodeURIComponent(kind) + '&limit=' + svState.size + '&offset=' + offset);
+    if (!data.available) {
+      $('svRankBody').innerHTML = '<tr><td colspan="4">' + svUnavailable(data.reason) + '</td></tr>';
+      return;
+    }
+    var rows = data.rows || [];
+    $('svRankBody').innerHTML = rows.length ? rows.map(function (row, index) {
+      var value = kind === 'balance' ? svNum(row.balance, 2)
+        : kind === 'playtime' ? svDuration(row.value)
+        : svNum(row.value);
+      var extra = kind === 'playtime' ? svNum(row.extra) + ' 次登录'
+        : kind === 'deaths' ? '玩家击杀 ' + svNum(row.extra)
+        : kind === 'kills' ? '玩家击杀 ' + svNum(row.extra) : '';
+      return '<tr><td>' + (offset + index + 1) + '</td><td>' + esc(row.name) + '</td><td>' +
+        (row.platform === 'bedrock' ? '基岩' : 'Java') + '</td><td>' + value + (extra ? ' <span class="hint">' + extra + '</span>' : '') + '</td></tr>';
+    }).join('') : '<tr><td colspan="4">这个榜单还没有数据</td></tr>';
+    $('svRankPage').textContent = '第 ' + svState.rankPage + ' / ' + svPages(data.total) + ' 页 · 共 ' + svNum(data.total) + ' 人';
+  }
+
+  function svRenderGroups() {
+    var box = $('svGroupBox');
+    if (!svState.groups.length) {
+      box.innerHTML = '<span class="hint">还没见到任何群，点「刷新群列表」再试</span>';
+      return;
+    }
+    box.innerHTML = svState.groups.map(function (group) {
+      var id = group.groupOpenid;
+      return '<label><input type="checkbox" value="' + esc(id) + '"' +
+        (svState.picked.indexOf(id) >= 0 ? ' checked' : '') + '> ' +
+        esc(group.displayName || ('群 ' + id.slice(-6))) + '</label>';
+    }).join('');
+  }
+
+  async function svLoadGroups() {
+    var settings = await api('/api/settings');
+    svState.picked = ((settings.settings.serverInfo && settings.settings.serverInfo.groups) || []).slice();
+    var data = await api('/api/groups');
+    svState.groups = data.groups || [];
+    svRenderGroups();
+  }
+
+  async function svLoadCommands() {
+    var data = await api('/api/server/commands');
+    $('svCommandBody').innerHTML = (data.commands || []).map(function (cmd) {
+      return '<tr><td><span class="mono">/' + esc(cmd.name) + '</span></td><td>' +
+        esc((cmd.aliases || []).map(function (a) { return '/' + a; }).join(' ')) + '</td><td>' + esc(cmd.description) + '</td></tr>';
+    }).join('') || '<tr><td colspan="3">没找到服务器命令</td></tr>';
+  }
+
+  // ---- 群服互通（自研 EasyBot 替代）----
+  var mcBridgeState = { servers: [], groups: [] };
+
+  function mcToken() {
+    var s = 'mc_';
+    for (var i = 0; i < 24; i += 1) s += '0123456789abcdef'[Math.floor(Math.random() * 16)];
+    return s;
+  }
+  function mcGroupOptions(current) {
+    var html = '<option value="">— 选 QQ 群 —</option>';
+    mcBridgeState.groups.forEach(function (group) {
+      var id = group.groupOpenid;
+      html += '<option value="' + esc(id) + '"' + (id === current ? ' selected' : '') + '>' +
+        esc(group.displayName || group.name || ('群 ' + id.slice(-6))) + '</option>';
+    });
+    if (current && !mcBridgeState.groups.some(function (g) { return g.groupOpenid === current; })) {
+      html += '<option value="' + esc(current) + '" selected>未知群 ' + esc(current.slice(-8)) + '</option>';
+    }
+    return html;
+  }
+  function mcField(label, name, value, type) {
+    return '<div class="field"><label>' + label + '</label><input type="' + (type || 'text') +
+      '" data-mc-field="' + name + '" value="' + esc(value === null || value === undefined ? '' : String(value)) + '"></div>';
+  }
+  function mcCheck(label, name, checked) {
+    return '<label><input type="checkbox" data-mc-field="' + name + '"' + (checked ? ' checked' : '') + '> ' + label + '</label>';
+  }
+  function mcBridgeRender() {
+    var list = $('mcBridgeList');
+    if (!mcBridgeState.servers.length) {
+      list.innerHTML = '<div class="card"><div class="hint">还没有配置服务器。点「＋ 添加服务器」，填好 token、选对应 QQ 群，再点「保存全部」。</div></div>';
+      return;
+    }
+    list.innerHTML = mcBridgeState.servers.map(function (srv, idx) {
+      var status = srv.connected ? '<span class="tag green">插件在线</span>' : '<span class="tag orange">未连接</span>';
+      var runtime = srv.connected
+        ? '<span class="hint">插件 ' + esc(srv.pluginVersion || '?') + ' · 在线玩家 ' + ((srv.players || []).length) +
+          ((srv.players && srv.players.length) ? '（' + esc(srv.players.join('、')) + '）' : '') + '</span>'
+        : '<span class="hint">等待插件连接：把下面的 token 填进插件 config.yml</span>';
+      return '<div class="card mcb-card" data-mc-idx="' + idx + '">' +
+        '<div class="mcb-head"><h3 style="margin:0">' + esc(srv.name || srv.id || '新服务器') + ' ' + status + '</h3>' + runtime + '</div>' +
+        '<div class="mcb-grid">' +
+          mcField('标识（英文/数字）', 'id', srv.id) +
+          mcField('显示名称', 'name', srv.name) +
+          mcField('Token（填插件 service.token）', 'token', srv.token) +
+          '<div class="field"><label>对应 QQ 群</label><select data-mc-field="groupOpenid">' + mcGroupOptions(srv.groupOpenid || '') + '</select></div>' +
+          '<div class="field"><label>绑定平台</label><select data-mc-field="platform"><option value="java"' + (srv.platform !== 'bedrock' ? ' selected' : '') + '>Java</option><option value="bedrock"' + (srv.platform === 'bedrock' ? ' selected' : '') + '>基岩</option></select></div>' +
+          mcField('验证码有效期（分钟）', 'bindMinutes', srv.bindMinutes || 5, 'number') +
+        '</div>' +
+        '<div class="mcb-checks">' +
+          mcCheck('游戏聊天 → QQ', 'relayGameToQQ', srv.relayGameToQQ !== false) +
+          mcCheck('QQ 聊天 → 游戏', 'relayQQToGame', srv.relayQQToGame !== false) +
+          mcCheck('进退服播报', 'relayJoinLeave', srv.relayJoinLeave !== false) +
+          mcCheck('死亡播报', 'relayDeath', srv.relayDeath !== false) +
+          mcCheck('允许游戏内绑定', 'allowBind', srv.allowBind !== false) +
+          mcCheck('强制绑定（未绑定踢出）', 'forceBind', srv.forceBind === true) +
+        '</div>' +
+        '<div class="field mcb-kick"><label>强制绑定踢出提示</label><input data-mc-field="bindKickMessage" value="' + esc(srv.bindKickMessage || '') + '"></div>' +
+        '<div class="act-toolbar" style="border:0;padding:0;margin:10px 0 0">' +
+          '<button class="btn sm mc-test" data-idx="' + idx + '">发测试消息到游戏</button>' +
+          '<button class="btn sm danger mc-del" data-idx="' + idx + '">删除这台</button>' +
+          '<span class="hint grow">待绑定验证码：' + (srv.pendingBinds || 0) + '</span>' +
+        '</div></div>';
+    }).join('');
+  }
+  function mcBridgeOnEdit(e) {
+    var target = e.target;
+    var card = target.closest ? target.closest('.mcb-card') : null;
+    if (!card) return;
+    var idx = Number(card.getAttribute('data-mc-idx'));
+    var srv = mcBridgeState.servers[idx];
+    var field = target.getAttribute('data-mc-field');
+    if (!srv || !field) return;
+    if (target.type === 'checkbox') srv[field] = target.checked;
+    else if (field === 'bindMinutes') srv[field] = Number(target.value) || 5;
+    else srv[field] = target.value;
+    $('mcBridgeHint').textContent = '有改动，点「保存全部」生效';
+  }
+  function mcBridgePayload() {
+    return mcBridgeState.servers.map(function (s) {
+      return {
+        id: s.id, name: s.name, token: s.token, groupOpenid: s.groupOpenid || '',
+        relayGameToQQ: s.relayGameToQQ !== false,
+        relayQQToGame: s.relayQQToGame !== false,
+        relayJoinLeave: s.relayJoinLeave !== false,
+        relayDeath: s.relayDeath !== false,
+        allowBind: s.allowBind !== false,
+        forceBind: s.forceBind === true,
+        bindKickMessage: s.bindKickMessage || '',
+        bindMinutes: Number(s.bindMinutes) || 5,
+        platform: s.platform === 'bedrock' ? 'bedrock' : 'java'
+      };
+    });
+  }
+  async function svLoadBridge() {
+    $('mcBridgeUrl').textContent = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/bridge';
+    var state = await api('/api/mcbridge/state');
+    var groupsData = await api('/api/groups');
+    mcBridgeState.groups = groupsData.groups || [];
+    mcBridgeState.servers = (state.servers || []).map(function (srv) { return Object.assign({}, srv); });
+    mcBridgeRender();
+    $('mcBridgeHint').textContent = state.enabled
+      ? ('已配置 ' + mcBridgeState.servers.length + ' 台服务器，在线 ' + mcBridgeState.servers.filter(function (s) { return s.connected; }).length + ' 台')
+      : '群服互通网关未启用';
+  }
+  $('mcBridgeList').addEventListener('input', mcBridgeOnEdit);
+  $('mcBridgeList').addEventListener('change', mcBridgeOnEdit);
+  $('mcBridgeList').addEventListener('click', async function (e) {
+    var btn = e.target.closest ? e.target.closest('button') : null;
+    if (!btn) return;
+    var idx = Number(btn.getAttribute('data-idx'));
+    var srv = mcBridgeState.servers[idx];
+    if (!srv) return;
+    if (btn.classList.contains('mc-del')) {
+      if (!confirm('删除服务器「' + (srv.name || srv.id) + '」？记得点「保存全部」才会生效。')) return;
+      mcBridgeState.servers.splice(idx, 1);
+      mcBridgeRender();
+      $('mcBridgeHint').textContent = '已删除，点「保存全部」生效';
+      return;
+    }
+    if (btn.classList.contains('mc-test')) {
+      var text = prompt('发到【' + (srv.name || srv.id) + '】游戏里的测试消息：', '后台测试消息');
+      if (!text) return;
+      try {
+        await api('/api/mcbridge/send', { method: 'POST', body: JSON.stringify({ serverId: srv.id, text: text }) });
+        showAlert('已发送到游戏内聊天', 'ok');
+      } catch (error) { showAlert(error.message, 'err'); }
+    }
+  });
+  $('mcBridgeAdd').onclick = function () {
+    var n = mcBridgeState.servers.length + 1;
+    mcBridgeState.servers.push({
+      id: 'server' + n, name: '新服务器 ' + n, token: mcToken(), groupOpenid: '',
+      relayGameToQQ: true, relayQQToGame: true, relayJoinLeave: true, relayDeath: true,
+      allowBind: true, forceBind: false, bindKickMessage: '请先在 QQ 群绑定账号后再进服：游戏内输入 /easybot bind',
+      bindMinutes: 5, platform: 'java', connected: false, players: [], pendingBinds: 0
+    });
+    mcBridgeRender();
+    $('mcBridgeHint').textContent = '已添加，填好后点「保存全部」';
+  };
+  $('mcBridgeSave').onclick = async function () {
+    try {
+      await api('/api/mcbridge/settings', { method: 'POST', body: JSON.stringify({ servers: mcBridgePayload() }) });
+      await svLoadBridge();
+      showAlert('群服互通配置已保存', 'ok');
+    } catch (error) { showAlert(error.message, 'err'); }
+  };
+  $('mcBridgeReload').onclick = function () { svLoadBridge().catch(function (error) { showAlert(error.message, 'err'); }); };
+
+  // ---- MCSM 面板：iframe 嵌入已部署的 MCSManager 网页 ----
+  var mcsmState = { url: '', loaded: '' };
+
+  // HTTPS 后台嵌 http 地址会被浏览器按混合内容拦掉，提前拦下来给提示
+  function mcsmMixed(url) {
+    return location.protocol === 'https:' && String(url || '').toLowerCase().indexOf('http://') === 0;
+  }
+  function mcsmShowMixed(url) {
+    $('mcsmFrame').hidden = true;
+    $('mcsmFrame').src = 'about:blank';
+    $('mcsmEmpty').hidden = false;
+    $('mcsmEmpty').textContent = '当前后台是 HTTPS，浏览器会拦截 http 地址的嵌入（混合内容）：' + url + '。请在上面换成 https:// 地址再保存；临时可点「新窗口打开」。';
+    mcsmState.loaded = '';
+    $('mcsmHint').textContent = '混合内容被拦截 · 需要 https 地址';
+    $('mcsmReload').disabled = true;
+    $('mcsmFull').disabled = true;
+    $('mcsmOpen').disabled = false;
+  }
+
+  function mcsmSetLoaded(url) {
+    var frame = $('mcsmFrame');
+    var empty = $('mcsmEmpty');
+    var hasUrl = !!url;
+    frame.hidden = !hasUrl;
+    empty.hidden = hasUrl;
+    if (!hasUrl) {
+      frame.src = 'about:blank';
+      mcsmState.loaded = '';
+      empty.textContent = '还没有配置 MCSM 地址，在上面填好后点「保存并加载」。';
+      $('mcsmHint').textContent = '未配置';
+    } else {
+      frame.src = url;
+      mcsmState.loaded = url;
+      $('mcsmHint').textContent = '已加载 · 登录用 MCSM 自己的账号';
+    }
+    ['mcsmReload', 'mcsmOpen', 'mcsmFull'].forEach(function (id) { $(id).disabled = !hasUrl; });
+  }
+
+  async function svLoadMcsm(force) {
+    var settings = await api('/api/settings');
+    mcsmState.url = (settings.settings.serverInfo && settings.settings.serverInfo.mcsmUrl) || '';
+    if ($('mcsmUrlInput') !== document.activeElement) $('mcsmUrlInput').value = mcsmState.url;
+    if (!mcsmState.url) { mcsmSetLoaded(''); return; }
+    if (mcsmMixed(mcsmState.url)) { mcsmShowMixed(mcsmState.url); return; }
+    if (force || mcsmState.loaded !== mcsmState.url) {
+      // 同一个地址切来切去不重载，保住面板里的登录态和当前页面
+      var frame = $('mcsmFrame');
+      if (force && mcsmState.loaded === mcsmState.url && !frame.hidden) frame.src = 'about:blank';
+      mcsmSetLoaded(mcsmState.url);
+    }
+  }
+
+  $('mcsmSave').onclick = async function () {
+    var raw = $('mcsmUrlInput').value.trim();
+    if (raw && !/^https?:\/\/[^\s]+$/i.test(raw)) {
+      showAlert('MCSM 地址需要以 http:// 或 https:// 开头，不能带空格', 'err');
+      return;
+    }
+    if (raw && mcsmMixed(raw)) {
+      showAlert('当前后台是 HTTPS，浏览器会按混合内容拦截 http 地址的嵌入。请改填 https:// 地址（给 MCSM 配个 HTTPS 反代，比如 https://mcsm.你的域名），不要填 http://IP:端口', 'err');
+      return;
+    }
+    try {
+      var res = await api('/api/settings', { method: 'POST', body: JSON.stringify({ serverInfo: { mcsmUrl: raw } }) });
+      var saved = (res.settings && res.settings.serverInfo && res.settings.serverInfo.mcsmUrl) || '';
+      mcsmState.url = saved;
+      $('mcsmUrlInput').value = saved;
+      var frame = $('mcsmFrame');
+      if (saved) {
+        if (mcsmState.loaded === saved && !frame.hidden) frame.src = 'about:blank';
+        mcsmSetLoaded(saved);
+      } else {
+        mcsmSetLoaded('');
+      }
+      showAlert(saved ? 'MCSM 地址已保存并加载' : '已清空 MCSM 地址', 'ok');
+    } catch (error) { showAlert(error.message, 'err'); }
+  };
+  $('mcsmReload').onclick = function () {
+    if (!mcsmState.url || mcsmMixed(mcsmState.url)) return;
+    var frame = $('mcsmFrame');
+    frame.hidden = false;
+    $('mcsmEmpty').hidden = true;
+    frame.src = 'about:blank';
+    setTimeout(function () { frame.src = mcsmState.url; }, 30);
+  };
+  $('mcsmOpen').onclick = function () {
+    if (mcsmState.url) window.open(mcsmState.url, '_blank', 'noopener');
+  };
+  function mcsmSetFull(open) {
+    $('mcsmWrap').classList.toggle('full', open);
+    $('mcsmExit').hidden = !open;
+    $('mcsmFull').textContent = open ? '⛶ 退出全屏' : '⛶ 全屏';
+  }
+  $('mcsmFull').onclick = function () { mcsmSetFull(!$('mcsmWrap').classList.contains('full')); };
+  $('mcsmExit').onclick = function () { mcsmSetFull(false); };
+
+  document.querySelectorAll('#svTabs .gwar-tab').forEach(function (btn) {
+    btn.onclick = function () { svSwitchTab(btn.getAttribute('data-sv-tab')); };
+  });
+  document.querySelectorAll('.nav-sub-item').forEach(function (btn) {
+    btn.onclick = function () {
+      var target = btn.getAttribute('data-sv-go');
+      if (currentTab !== 'server') {
+        pendingServerTab = target;
+        switchTab('server');
+      } else {
+        svSwitchTab(target);
+      }
+    };
+  });
+  $('svRefresh').onclick = function () { svLoad(svState.tab, true); };
+  $('svGoGroups').onclick = function () { svSwitchTab('groups'); };
+  $('svGoCommands').onclick = function () { svSwitchTab('commands'); };
+  $('svPlayerPrev').onclick = function () { if (svState.playerPage > 1) { svState.playerPage -= 1; svLoadPlayers(); } };
+  $('svPlayerNext').onclick = function () { svState.playerPage += 1; svLoadPlayers(); };
+  $('svPlayerSearch').onclick = async function () {
+    var keyword = $('svPlayerQuery').value.trim();
+    if (!keyword) { showAlert('先填游戏 ID / 昵称', 'err'); return; }
+    try {
+      var data = await api('/api/server/player?keyword=' + encodeURIComponent(keyword));
+      var p = data.profile;
+      $('svProfile').innerHTML = !p ? '<div class="hint">没找到这个人</div>'
+        : '<h3>' + esc(p.name) + (p.platform === 'bedrock' ? ' ·基岩' : '') + '</h3>' +
+          '<div class="hint">南瓜币 ' + esc(String(p.balance)) + ' · 排名 ' + svNum(p.balanceRank) +
+          ' · 累计 ' + svDuration(p.totalSeconds) + ' · ' + svNum(p.sessions) + ' 次登录' +
+          ' · 击杀 ' + svNum(p.mobKills + p.pvpKills) + ' · 阵亡 ' + svNum(p.deaths) + '</div>';
+    } catch (error) { showAlert(error.message, 'err'); }
+  };
+  $('svRankReload').onclick = function () { svState.rankPage = 1; svLoadRanks(); };
+  $('svRankKind').onchange = function () { svState.rankPage = 1; svLoadRanks(); };
+  $('svRankPrev').onclick = function () { if (svState.rankPage > 1) { svState.rankPage -= 1; svLoadRanks(); } };
+  $('svRankNext').onclick = function () { svState.rankPage += 1; svLoadRanks(); };
+  $('svGroupReload').onclick = svLoadGroups;
+  $('svGroupBox').onchange = function (event) {
+    if (!event.target || event.target.type !== 'checkbox') return;
+    svState.picked = Array.prototype.slice.call(document.querySelectorAll('#svGroupBox input:checked'))
+      .map(function (input) { return input.value; });
+  };
+  $('svGroupSave').onclick = async function () {
+    var groups = Array.prototype.slice.call(document.querySelectorAll('#svGroupBox input:checked'))
+      .map(function (input) { return input.value; });
+    try {
+      await api('/api/settings', { method: 'POST', body: JSON.stringify({ serverInfo: { groups: groups } }) });
+      svState.picked = groups;
+      showAlert(groups.length ? '已保存：只有这 ' + groups.length + ' 个群能查服务器数据' : '已保存：所有群都能查服务器数据');
+    } catch (error) { showAlert(error.message, 'err'); }
+  };
+
+  function setServerSub(open) {
+    var navSub = $('navSubServer');
+    var navBtn = $('navServer');
+    if (navSub) navSub.classList.toggle('open', open);
+    if (navBtn) navBtn.classList.toggle('sub-open', open);
+  }
+
+  var NAV_GROUPS = {
+    messages: 'chat', events: 'chat', ai: 'chat',
+    activity: 'play', schedule: 'play', gallery: 'play', members: 'play', gacha: 'play', favor: 'play', fortune: 'play', fun: 'play', welcome: 'play',
+    commands: 'cfg', custom: 'cfg', rules: 'cfg', usage: 'cfg',
+    data: 'sys', logs: 'sys', settings: 'sys'
+  };
+  function navGroupSave() {
+    var state = {};
+    document.querySelectorAll('.nav-group').forEach(function (group) {
+      if (group.classList.contains('open')) state[group.getAttribute('data-group')] = 1;
+    });
+    try { localStorage.setItem('qqbot.navGroups', JSON.stringify(state)); } catch (error) {}
+  }
+  function navGroupToggle(name, open) {
+    var group = document.querySelector('.nav-group[data-group="' + name + '"]');
+    if (!group) return;
+    group.classList.toggle('open', open === undefined ? !group.classList.contains('open') : !!open);
+    navGroupSave();
+  }
+  function navRevealTab(tab) {
+    var g = NAV_GROUPS[tab];
+    if (g) navGroupToggle(g, true);
+  }
+  function navGroupsInit() {
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem('qqbot.navGroups') || '{}') || {}; } catch (error) {}
+    document.querySelectorAll('.nav-group').forEach(function (group) {
+      var name = group.getAttribute('data-group');
+      group.classList.toggle('open', !!saved[name]);
+      var head = group.querySelector('.nav-group-head');
+      if (head) head.onclick = function () { navGroupToggle(name); };
+    });
+  }
+
   function switchTab(name) {
+    if (name === 'mcbind' || name === 'guild') {
+      pendingServerTab = name;
+      name = 'server';
+    }
     currentTab = name;
     document.querySelectorAll('.nav-item').forEach(function (btn) {
       btn.classList.toggle('active', btn.dataset.tab === name);
     });
+    navRevealTab(name);
+    setServerSub(name === 'server');
     document.querySelectorAll('.tab').forEach(function (tab) {
       tab.classList.toggle('active', tab.id === 'tab-' + name);
     });
@@ -1861,8 +2925,7 @@
     if (name === 'rules') loadChatRules();
     if (name === 'send') loadSendTargets();
     if (name === 'data') loadData();
-    if (name === 'mcbind') loadMcBind();
-    if (name === 'guild') loadGuilds();
+    if (name === 'server') loadServerModule();
     if (name === 'activity') loadActivities();
     if (name === 'schedule') { loadSchGroups(); loadSchedules(); }
     if (name === 'gallery') loadGallery();
@@ -1871,6 +2934,10 @@
     if (name === 'events') { loadEventTypes(); loadEvents(0); }
     if (name === 'members') loadMembers();
     if (name === 'gacha') loadGacha();
+    if (name === 'favor') loadFavor();
+    if (name === 'fortune') loadFortune();
+    if (name === 'fun') loadFun();
+    if (name === 'welcome') loadWelcome();
     if (name === 'usage') loadUsage();
     if (name === 'logs') { loadLogs(0); startLogTimer(); } else { stopLogTimer(); }
     if (name === 'settings') { loadOverview(); loadSettings(); }
@@ -1929,7 +2996,6 @@
   // ---- 可调参数（闲聊 / 大模型 / 小游戏）：改完即时生效，值存 bot_settings ----
   var aiKeyClear = false;
   var aiKeyHintText = '';
-
   function fmtSettingTime(text) {
     if (!text) return '';
     return String(text).replace('T', ' ').replace(/\.\d+/, '').replace('Z', '').trim();
@@ -2063,7 +3129,6 @@
   };
 
   $('settingsReloadBtn').onclick = loadSettings;
-
   $('settingsResetBtn').onclick = async function () {
     if (!confirm('恢复成 .env / 代码里的默认值？当前自定义的参数会被覆盖。')) return;
     try {
@@ -2773,6 +3838,224 @@
   }
 
   var gachaMemberCache = [];
+
+  // ---- 好感度面板：概览 / 榜单 / 流水 ----
+  async function loadFavor() {
+    try {
+      var overview = await api('/api/favor/overview');
+      var stats = overview.stats || {};
+      $('fvStatBotUsers').textContent = String(stats.botUsers ?? 0);
+      $('fvStatBotScore').textContent = String(stats.botScore ?? 0);
+      $('fvStatPairs').textContent = String(stats.pairCount ?? 0);
+      $('fvStatPairScore').textContent = String(stats.pairScore ?? 0);
+      $('fvStatToday').textContent = String(stats.todayCount ?? 0);
+      $('fvStatLogs').textContent = String(stats.totalLogs ?? 0);
+      await loadFavorBoard();
+      await loadFavorLogs();
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadFavorBoard() {
+    try {
+      var kind = $('favorBoardKind').value;
+      var data = await api('/api/favor/boards?kind=' + encodeURIComponent(kind) + '&limit=50');
+      var rows = data.rows || [];
+      var head = '';
+      var body = '';
+      if (kind === 'received') {
+        head = '<tr><th>#</th><th>群友</th><th>收到好感</th><th>来自人数</th></tr>';
+        body = rows.map(function (row, i) {
+          return '<tr><td>' + (i + 1) + '</td><td>' + esc(row.name || '未知群友') + '</td><td>' +
+            esc(String(row.received)) + ' 分</td><td>' + esc(String(row.givers)) + ' 人</td></tr>';
+        }).join('');
+        $('favorBoardHint').textContent = '共 ' + (data.total || 0) + ' 人，展示前 ' + rows.length + ' 名';
+      } else if (kind === 'pairs') {
+        head = '<tr><th>#</th><th>来源 → 对象</th><th>好感</th><th>等级</th><th>送礼次数</th><th>最近</th></tr>';
+        body = rows.map(function (row, i) {
+          return '<tr><td>' + (i + 1) + '</td><td>' + esc((row.fromName || '未知') + ' → ' + (row.toName || '未知')) +
+            '</td><td>' + esc(String(row.score)) + ' 分</td><td>' + esc('Lv.' + row.level + ' ' + row.levelName) +
+            '</td><td>' + esc(String(row.totalGiven || 0)) + '</td><td class="mono">' + esc(row.lastDate || '—') + '</td></tr>';
+        }).join('');
+        $('favorBoardHint').textContent = '共 ' + (data.total || 0) + ' 条单向关系，展示前 ' + rows.length + ' 条';
+      } else {
+        head = '<tr><th>#</th><th>群友</th><th>好感</th><th>等级</th><th>今日已得</th><th>最近获得</th></tr>';
+        body = rows.map(function (row, i) {
+          return '<tr><td>' + (i + 1) + '</td><td>' + esc(row.name || '未知群友') + '</td><td>' + esc(String(row.score)) +
+            ' 分</td><td>' + esc('Lv.' + row.level + ' ' + row.levelName) + '</td><td>' + esc(String(row.todayScore ?? 0)) +
+            '</td><td class="mono">' + esc(row.lastGainAt || '—') + '</td></tr>';
+        }).join('');
+        $('favorBoardHint').textContent = '共 ' + (data.total || 0) + ' 人，展示前 ' + rows.length + ' 名';
+      }
+      $('favorBoardHead').innerHTML = head;
+      $('favorBoardBody').innerHTML = body || '<tr><td colspan="6">还没有数据</td></tr>';
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadFavorLogs() {
+    try {
+      var params = new URLSearchParams();
+      var kind = $('favorLogKind').value;
+      if (kind) params.set('kind', kind);
+      var keyword = $('favorLogKeyword').value.trim();
+      if (keyword) params.set('keyword', keyword);
+      params.set('limit', $('favorLogLimit').value);
+      var data = await api('/api/favor/logs?' + params.toString());
+      $('favorLogBody').innerHTML = (data.rows || []).map(function (row) {
+        var kindLabel = row.kind === 'pair' ? '💞 群友' : '💗 机器人';
+        var target = row.kind === 'pair' ? (row.toName || row.toOpenid || '—') : '机器人';
+        var delta = (Number(row.delta) > 0 ? '+' : '') + row.delta;
+        return '<tr><td>' + kindLabel + '</td><td>' + esc(row.fromName || row.fromOpenid || '—') + '</td><td>' +
+          esc(target) + '</td><td>' + esc(delta) + '</td><td>' + esc(row.reason || '') + '</td><td>' + esc(row.message || '—') +
+          '</td><td class="mono">' + esc(row.createdAt || '') + '</td></tr>';
+      }).join('') || '<tr><td colspan="7">还没有好感记录</td></tr>';
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  // ---- 运势面板：概览 / 等级分布 / 今日运势榜 / 群友查询 / 语料库 ----
+  var FT_LEVEL_CLASS = { 大吉: 'green', 中吉: 'green', 小吉: 'orange', 平: '', 小凶: 'orange', 大凶: 'red' };
+
+  function ftLevelClass(name) {
+    return FT_LEVEL_CLASS[name] || '';
+  }
+
+  async function loadFortune() {
+    try {
+      var data = await api('/api/fortune/overview');
+      var stats = data.stats || {};
+      var library = data.library || {};
+      $('ftDateHint').textContent = '东八区 ' + (data.date || '');
+      $('ftStatMembers').textContent = String(stats.members ?? 0);
+      $('ftStatAvg').textContent = String(stats.avgScore ?? 0);
+      $('ftStatBest').textContent = stats.best ? (stats.best.name + ' · ' + stats.best.score + ' 分') : '—';
+      $('ftStatBestHint').textContent = stats.best ? ('等级 ' + stats.best.level) : '档案为空';
+      $('ftStatWorst').textContent = stats.worst ? (stats.worst.name + ' · ' + stats.worst.score + ' 分') : '—';
+      $('ftStatWorstHint').textContent = stats.worst ? ('等级 ' + stats.worst.level) : '档案为空';
+      $('ftStatGood').textContent = String(stats.goodCount ?? 0);
+      $('ftStatGood').title = '占比 ' + (stats.goodPercent ?? 0) + '%';
+      $('ftStatGood').parentNode.querySelector('.hint').textContent = '占比 ' + (stats.goodPercent ?? 0) + '%';
+      $('ftStatLibrary').textContent = String(library.total ?? 0);
+
+      renderFortuneLevels(data.levels || []);
+      var levelHint = '今日签文：观音灵签 ' + (stats.guanyinCount ?? 0) + ' 人 · 每日三签 ' + (stats.dailySignCount ?? 0) + ' 人';
+      if ((data.colors || []).length) {
+        levelHint += ' · 今日最多人抽到的幸运色：' + data.colors.map(function (c) { return c.color + '（' + c.count + ' 人）'; }).join('、');
+      }
+      $('ftLevelHint').textContent = levelHint;
+      renderFortuneLibrary(library, data.sources || []);
+      await loadFortuneBoard();
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  function renderFortuneLevels(levels) {
+    $('ftLevelBody').innerHTML = levels.map(function (row) {
+      var pct = Math.max(0, Math.min(100, Number(row.percent) || 0));
+      return '<tr><td><span class="tag ' + ftLevelClass(row.name) + '">' + esc(row.name) + '</span></td>' +
+        '<td class="mono">' + esc(row.min + ' ~ ' + row.max) + '</td>' +
+        '<td>' + esc(String(row.count)) + '</td>' +
+        '<td style="min-width:130px">' + esc(String(row.percent)) + '%' +
+        '<div class="gwar-progress" style="margin-top:4px"><i style="width:' + pct + '%"></i></div></td>' +
+        '<td>' + esc(row.comment || '') + '</td></tr>';
+    }).join('') || '<tr><td colspan="5">还没有群友档案</td></tr>';
+  }
+
+  function renderFortuneLibrary(library, sources) {
+    var chips = [
+      ['今日一句（金句）', library.sayings],
+      ['观音灵签', library.guanyinSigns],
+      ['每日三签', library.dailySigns],
+      ['分项运势文案', library.dailyCatTexts],
+      ['黄历宜词', library.almanacYi],
+      ['黄历忌词', library.almanacJi],
+      ['现代宜', library.modernYi],
+      ['现代忌', library.modernJi],
+      ['今日建议', library.advices],
+      ['幸运颜色', library.colors],
+      ['幸运方位', library.directions],
+      ['幸运物', library.items],
+      ['黄金时段', library.hours],
+      ['等级点评', library.levels]
+    ].map(function (pair) {
+      return '<span class="tag" style="margin:2px 4px 2px 0">' + esc(pair[0]) + ' ' + esc(String(pair[1] ?? 0)) + '</span>';
+    }).join('');
+    var rows = (sources || []).map(function (s) {
+      return '<tr><td>' + esc(s.name) + '</td><td>' + esc(s.license || '') + '</td><td>' + esc(s.usage || '') + '</td></tr>';
+    }).join('');
+    $('ftLibraryCard').innerHTML =
+      '<div><b>共 ' + esc(String(library.total ?? 0)) + ' 条</b>（全部来自开源项目，运行时不联网）</div>' +
+      '<div style="margin-top:6px">' + chips + '</div>' +
+      (rows ? '<div class="table-wrap" style="margin-top:10px"><table class="member-table">' +
+        '<thead><tr><th>开源项目</th><th>许可</th><th>用在哪</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '');
+  }
+
+  async function loadFortuneBoard() {
+    try {
+      var params = new URLSearchParams();
+      params.set('limit', $('ftBoardLimit').value);
+      var keyword = $('ftBoardKeyword').value.trim();
+      if (keyword) params.set('q', keyword);
+      var data = await api('/api/fortune/board?' + params.toString());
+      var rows = data.rows || [];
+      $('ftBoardHint').textContent = '匹配 ' + (data.total ?? 0) + ' 人（档案共 ' + (data.overall ?? 0) + ' 人），展示前 ' + rows.length + ' 名';
+      $('ftBoardBody').innerHTML = rows.map(function (row) {
+        return '<tr data-ft-openid="' + esc(row.openid) + '"><td>' + row.rank + '</td><td>' + esc(row.name) + '</td><td>' +
+          esc(String(row.score)) + '</td><td><span class="tag ' + ftLevelClass(row.level) + '">' + esc(row.level) + '</span></td><td>' +
+          esc(row.signLabel + ' · ' + row.signTitle + ' · ' + row.signGrade) + '</td><td>' + esc(row.color || '—') +
+          '</td><td>' + esc(String(row.number ?? '—')) + '</td></tr>';
+      }).join('') || '<tr><td colspan="7">没有匹配的群友</td></tr>';
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadFortuneMember(openid, fallbackName) {
+    try {
+      var data = await api('/api/fortune/member?openid=' + encodeURIComponent(openid));
+      if (!data.name || data.name === '群友') data.name = fallbackName || data.name || '群友';
+      renderFortuneMember(data);
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  function renderFortuneMember(data) {
+    var f = data.fortune || {};
+    var sign = f.sign || {};
+    var lucky = f.lucky || {};
+    var saying = f.saying || {};
+    var cats = f.cats || [];
+    var pct = Math.max(0, Math.min(100, Number(f.score) || 0));
+    var html = '<div class="btn-row" style="justify-content:space-between;align-items:flex-start">' +
+      '<div><b style="font-size:16px">' + esc(data.name || '群友') + '</b> ' +
+      '<span class="tag ' + ftLevelClass(f.level) + '">' + esc(f.level || '') + '</span> ' +
+      '<span class="mono">' + esc(String(f.score ?? '—')) + ' / 100</span></div>' +
+      '<span class="hint">' + esc(data.date || '') + '</span></div>' +
+      '<div class="gwar-progress" style="margin-top:8px"><i style="width:' + pct + '%"></i></div>' +
+      '<div style="margin-top:8px">' + esc(f.levelComment || '') + '</div>';
+
+    html += '<h3 style="margin-top:14px">📜 今日签文 · ' + esc(sign.label || '') + ' · ' + esc(sign.title || '') + ' · ' + esc(sign.grade || '') + '</h3>' +
+      '<blockquote style="margin:6px 0;padding:6px 12px;border-left:2px solid var(--accent);background:var(--surface-2)">' + esc(sign.poem || '') + '</blockquote>' +
+      '<div><b>签意</b>：' + esc(sign.gist || '') + '</div>' +
+      (sign.tip ? '<div><b>提醒</b>：' + esc(sign.tip) + '</div>' : '');
+
+    html += '<h3 style="margin-top:14px">✅ 今日宜 / ⛔ 今日忌</h3>' +
+      '<div><b>宜</b>：' + esc((f.yi || []).join('、')) + '</div>' +
+      '<div><b>忌</b>：' + esc((f.ji || []).join('、')) + '</div>';
+
+    html += '<h3 style="margin-top:14px">🔮 分项运势</h3>';
+    cats.forEach(function (cat) {
+      html += '<div style="margin-top:4px"><span class="tag">' + esc(cat.name) + ' ' + esc(String(cat.score)) + '/5</span> ' + esc(cat.text || '') + '</div>';
+    });
+
+    html += '<h3 style="margin-top:14px">🍀 幸运锦囊</h3>' +
+      '<div>幸运数字：<b>' + esc(String(lucky.number ?? '—')) + '</b> · 幸运颜色：<b>' + esc(lucky.color || '—') + '</b> · 幸运方位：<b>' +
+      esc(lucky.direction || '—') + '</b> · 黄金时段：<b>' + esc(lucky.hour || '—') + '</b></div>' +
+      '<div style="margin-top:4px">幸运物：<b>' + esc(lucky.item || '—') + '</b>' +
+      (lucky.place ? ' · 幸运地点：<b>' + esc(lucky.place) + '</b>' : '') +
+      ' · 幸运行动：' + esc(lucky.action || '—') + '</div>';
+
+    html += '<h3 style="margin-top:14px">✨ 今日一句</h3>' +
+      '<blockquote style="margin:6px 0;padding:6px 12px;border-left:2px solid var(--accent);background:var(--surface-2)">' +
+      esc(saying.text || '') + (saying.source ? '<div class="hint">—— ' + esc(saying.source) + '</div>' : '') + '</blockquote>';
+
+    if (f.advice) html += '<div><b>💡 今日建议</b>：' + esc(f.advice) + '</div>';
+    $('ftLookupCard').innerHTML = html;
+  }
 
   async function loadGachaMembers() {
     if (gachaMemberCache.length) return;
@@ -5130,12 +6413,82 @@
   };
 
   // 事件绑定
+  navGroupsInit();
   document.querySelectorAll('.nav-item').forEach(function (btn) {
-    btn.onclick = function () { switchTab(btn.dataset.tab); };
+    btn.onclick = function () {
+      if (btn.dataset.tab === 'server' && currentTab === 'server') {
+        setServerSub(!$('navSubServer').classList.contains('open'));
+        return;
+      }
+      switchTab(btn.dataset.tab);
+    };
   });
   document.querySelectorAll('[data-go]').forEach(function (btn) {
     btn.onclick = function () { switchTab(btn.dataset.go); };
   });
+
+  var PERM_LABELS = { remove_member: '移出成员', recall_others_message: '撤回他人消息', at_all_members: '@全部成员' };
+  var SCOPE_LABELS = { all: '全部消息', only_mention: '仅 @机器人 消息', mention_and_context: '@机器人 消息及上下文' };
+  function ovShort(v) { var x = String(v || ''); return x ? x.slice(0, 8) + '…' : '接口未返回'; }
+  function ovPerm(list) {
+    if (!Array.isArray(list) || !list.length) return '无权限快照';
+    return list.map(function (p) {
+      var ok = p.group_authorized === undefined ? p.enabled : p.group_authorized;
+      return (PERM_LABELS[p.permission] || p.permission || '未知') + (ok === undefined ? '' : ok ? '（已授权）' : '（未授权）');
+    }).join('、');
+  }
+  function ovGroupId() {
+    var v = $('ovGroupPick').value;
+    if (!v) { showAlert('先在下拉里选个群', 'err'); return ''; }
+    return v;
+  }
+  function ovLoadGroups() {
+    api('/api/groups').then(function (data) {
+      var sel = $('ovGroupPick');
+      var old = sel.value;
+      sel.innerHTML = '<option value="">选择群…</option>';
+      (data.groups || []).forEach(function (g) {
+        var opt = document.createElement('option');
+        opt.value = g.groupOpenid;
+        opt.textContent = g.displayName || ('群 ' + String(g.groupOpenid).slice(-6));
+        sel.appendChild(opt);
+      });
+      sel.value = old;
+    }).catch(function () {});
+  }
+  $('ovGroupStateBtn').onclick = function () {
+    var g = ovGroupId(); if (!g) return;
+    $('ovGroupOut').textContent = '查询中…';
+    api('/api/groups/state?groupOpenid=' + encodeURIComponent(g)).then(function (data) {
+      var info = data.info || {}, state = data.state || {};
+      var lines = [
+        '群名：' + (info.group_name || info.name || '接口未返回'),
+        '群主：' + (info.owner_openid ? ovShort(info.owner_openid) : '接口未返回') + (info.owner_union_openid ? '（union ' + ovShort(info.owner_union_openid) + '）' : ''),
+      ];
+      if (info.union_group_openid) lines.push('群统一标识：' + ovShort(info.union_group_openid));
+      if (state.admin_permissions !== undefined) lines.push('管理员权限：' + ovPerm(state.admin_permissions));
+      if (state.allow_proactive_msg !== undefined) lines.push('主动消息：' + (state.allow_proactive_msg ? '允许' : '关闭'));
+      if (state.recv_msg_setting !== undefined) lines.push('接收范围：' + (SCOPE_LABELS[state.recv_msg_setting] || state.recv_msg_setting));
+      $('ovGroupOut').textContent = lines.join(String.fromCharCode(10));
+    }).catch(function (error) { $('ovGroupOut').textContent = '失败：' + error.message; });
+  };
+  $('ovGroupAnnBtn').onclick = function () {
+    var g = ovGroupId(); if (!g) return;
+    $('ovGroupOut').textContent = '查询中…';
+    api('/api/groups/announces?groupOpenid=' + encodeURIComponent(g) + '&limit=20').then(function (data) {
+      var list = data.announces || [];
+      if (!list.length) { $('ovGroupOut').textContent = '本群没有公告或入群须知'; return; }
+      var lines = list.map(function (a, i) {
+        var kind = a.type === 'instruction' ? '入群须知' : '公告';
+        return (i + 1) + '. [' + kind + ']' + (a.pinned ? ' [置顶]' : '') + ' ' + String(a.content || '').replace(/\s+/g, ' ') +
+          (a.type === 'instruction' ? '' : ' · ' + Number(a.read_count || 0) + ' 人已读') + String.fromCharCode(10) +
+          '   ' + (a.publisher_name || '') + ' · ' + String(a.publish_time || '').replace('T', ' ').slice(0, 16);
+      });
+      if (data.nextCursor) lines.push('还有更多（接口支持游标分页）');
+      $('ovGroupOut').textContent = lines.join(String.fromCharCode(10));
+    }).catch(function (error) { $('ovGroupOut').textContent = '失败：' + error.message; });
+  };
+  ovLoadGroups();
 
   $('refreshBtn').onclick = function () { loadOverview(); showAlert('已刷新'); };
   $('reloadDataBtn').onclick = loadData;
@@ -5560,6 +6913,378 @@
     } catch (error) { showAlert(error.message, 'err'); }
     btn.disabled = false;
   };
+  $('reloadFortuneBtn').onclick = loadFortune;
+  $('ftBoardLimit').onchange = loadFortuneBoard;
+  var ftBoardTimer = 0;
+  $('ftBoardKeyword').oninput = function () {
+    clearTimeout(ftBoardTimer);
+    ftBoardTimer = setTimeout(loadFortuneBoard, 220);
+  };
+  $('ftBoardKeyword').onkeydown = function (event) { if (event.key === 'Enter') loadFortuneBoard(); };
+  $('ftBoardBody').addEventListener('click', function (event) {
+    var tr = event.target.closest('tr[data-ft-openid]');
+    if (tr) loadFortuneMember(tr.getAttribute('data-ft-openid'));
+  });
+  var ftLookupPicker = createMemberPicker({
+    input: $('ftLookupInput'),
+    menu: $('ftLookupMenu'),
+    onPick: function (item) {
+      var name = item.name || item.groupName || item.c2cName || '群友';
+      $('ftLookupInput').value = name;
+      loadFortuneMember(item.openid, name);
+    }
+  });
+  // ---- 趣味玩法：周报 / 成就 / 赛马 / 转盘 / 数字炸弹 / 投票 / 宠物 / 结缘 ----
+  var funConfig = { groups: [], picked: [] };
+
+  function renderFunDigestState(digest) {
+    if (!digest) return;
+    var label = digest.label || '—';
+    if (digest.lastDate) label += ' · 上次发送 ' + digest.lastDate;
+    $('funDigestState').textContent = label;
+  }
+
+  function funDigestNames(list) {
+    return (list || []).map(function (g) { return g.name || ('群 ' + String(g.openid || '').slice(0, 8)); }).join('、');
+  }
+
+  function renderFunDigestGroups() {
+    var box = $('funDigestGroups');
+    if (!funConfig.groups.length) {
+      box.innerHTML = '<span class="hint">还没见到任何群，去「消息记录 / 群目录」刷新一下再试</span>';
+      return;
+    }
+    box.innerHTML = funConfig.groups.map(function (group) {
+      var id = group.groupOpenid;
+      return '<label><input type="checkbox" value="' + esc(id) + '"' +
+        (funConfig.picked.indexOf(id) >= 0 ? ' checked' : '') + '> ' +
+        esc(group.displayName || group.name || ('群 ' + id.slice(-6))) + '</label>';
+    }).join('');
+  }
+
+  async function loadFunDigestConfig() {
+    try {
+      var settingsRes = await api('/api/settings');
+      var cfg = (settingsRes.settings && settingsRes.settings.funDigest) || {};
+      var guide = (settingsRes.settings && settingsRes.settings.guide) || {};
+      $('funDigestEnabled').value = cfg.enabled ? '1' : '0';
+      $('funDigestTime').value = cfg.time || '12:00';
+      $('funGuideTitle').value = guide.title || '';
+      $('funGuideIntro').value = guide.intro || '';
+      funConfig.picked = (cfg.groups || []).slice();
+      var data = await api('/api/groups');
+      funConfig.groups = data.groups || [];
+      if (!funConfig.picked.length && cfg.groups && cfg.groups.length) funConfig.picked = cfg.groups.slice();
+      renderFunDigestGroups();
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  function funConfigPicked() {
+    return Array.prototype.slice.call(document.querySelectorAll('#funDigestGroups input:checked'))
+      .map(function (input) { return input.value; });
+  }
+
+  async function saveFunConfig() {
+    var payload = {
+      funDigest: {
+        enabled: $('funDigestEnabled').value === '1',
+        time: $('funDigestTime').value.trim(),
+        groups: funConfigPicked(),
+      },
+      guide: {
+        title: $('funGuideTitle').value.trim(),
+        intro: $('funGuideIntro').value.trim(),
+      },
+    };
+    try {
+      await api('/api/settings', { method: 'POST', body: JSON.stringify(payload) });
+      funConfig.picked = payload.funDigest.groups;
+      $('funConfigHint').textContent = '已保存：' + (payload.funDigest.enabled
+        ? ('每天 ' + payload.funDigest.time + ' 发到 ' + payload.funDigest.groups.length + ' 个群')
+        : '播报已关闭');
+      loadFun();
+    } catch (error) {
+      $('funConfigHint').textContent = error.message;
+      showAlert(error.message, 'err');
+    }
+  }
+
+  async function sendFunDigestNow() {
+    var picked = funConfigPicked();
+    if (!picked.length) { showAlert('先在下面勾选要发送的群（记得点保存）', 'err'); return; }
+    try {
+      var result = await api('/api/fun/digest/send', { method: 'POST', body: JSON.stringify({ groups: picked }) });
+      $('funConfigHint').textContent = '已发送到 ' + result.sent + ' 个群' + (result.failed && result.failed.length ? '，失败 ' + result.failed.length + ' 个' : '');
+      loadFun();
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadFun() {
+    try {
+      var over = await api('/api/fun/overview');
+      var stats = over.stats || {};
+      $('funDayHint').textContent = over.day || '';
+      $('funStatUnlocked').textContent = String(stats.unlocked ?? 0) + ' 次';
+      $('funStatAchievers').textContent = (stats.achievers ?? 0) + ' 位群友戴过徽章';
+      $('funStatRaceBets').textContent = String(stats.raceBetsToday ?? 0) + ' 注';
+      $('funStatRaceStake').textContent = '总押注 ' + (stats.raceStakeToday ?? 0) + ' 分 · 未结算 ' + (stats.raceUnsettledToday ?? 0) + ' 注 · 已中 ' + (stats.raceWonToday ?? 0) + ' 注';
+      $('funStatWheel').textContent = (stats.wheelToday ?? 0) + ' / ' + (stats.wheelTotal ?? 0);
+      $('funStatVotes').textContent = (stats.openVotes ?? 0) + ' 进行中';
+      $('funStatBallots').textContent = '累计 ' + (stats.totalVotes ?? 0) + ' 场 · ' + (stats.ballots ?? 0) + ' 票';
+      $('funStatPets').textContent = String(stats.pets ?? 0);
+      $('funStatBonds').textContent = String(stats.bonds ?? 0);
+      $('funStatBombs').textContent = '炸弹进行中 ' + (stats.activeBombs ?? 0) + ' 局';
+      renderFunRace(over.race || {});
+      renderFunAchievements(over.achievements || [], over.pet || {});
+      renderFunDigestState(over.digest || {});
+      await Promise.all([loadFunRaceBets(), loadFunVotes(), loadFunPets(), loadFunBonds(), loadFunWheel()]);
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  function renderFunRace(race) {
+    var horses = race.horses || [];
+    var winner = Number(race.winner || 0);
+    var html = '<div class="btn-row" style="justify-content:space-between;padding:0 0 8px">' +
+      '<b>今日共 ' + esc(String(race.bets ?? 0)) + ' 注 · ' + esc(String(race.totalStake ?? 0)) + ' 分</b>' +
+      '<span class="hint">' + (race.bettingOpen ? ('押注中 · ' + esc(String(race.closeHour ?? 20)) + ':00 开奖') : '已开奖') + '</span></div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px">';
+    horses.forEach(function (horse) {
+      html += '<div class="card" style="flex:1 1 150px;margin:0;padding:10px">' +
+        '<div><b>' + esc(horse.emoji + ' ' + horse.name) + '</b>' + (horse.id === winner ? ' <span class="tag green">冠军</span>' : '') + '</div>' +
+        '<div class="hint">赔率 ×' + esc(String(horse.odds)) + ' · ' + esc(String(horse.bets)) + ' 注 / ' + esc(String(horse.stake)) + ' 分</div></div>';
+    });
+    html += '</div>';
+    if (race.line) html += '<div class="hint" style="margin-top:8px">🏁 ' + esc(race.line) + '</div>';
+    $('funRaceCard').innerHTML = html;
+  }
+
+  async function loadFunRaceBets() {
+    try {
+      var data = await api('/api/fun/race');
+      var horses = data.horses || [];
+      var rows = data.bets || [];
+      $('funRaceBody').innerHTML = rows.map(function (row) {
+        var horse = horses.filter(function (h) { return Number(h.id) === Number(row.horse); })[0] || {};
+        var state = !row.settled ? '<span class="tag">待开奖</span>' : (row.won ? '<span class="tag green">赢</span>' : '<span class="tag red">输</span>');
+        return '<tr><td>' + esc(row.name || row.openid) + '</td><td>' + esc((horse.emoji || '') + ' ' + (horse.name || ('#' + row.horse))) +
+          '</td><td>' + esc(String(row.stake)) + '</td><td>×' + esc(String(row.odds)) + '</td><td>' + state +
+          '</td><td>' + esc(String(row.payout || 0)) + '</td><td class="mono">' + esc(row.createdAt || '') + '</td></tr>';
+      }).join('') || '<tr><td colspan="7">今天还没有人押注</td></tr>';
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  function renderFunAchievements(list, pet) {
+    var html = '<div style="display:flex;flex-wrap:wrap;gap:8px">';
+    list.forEach(function (ach) {
+      html += '<div class="card" style="flex:1 1 170px;margin:0;padding:10px">' +
+        '<div><b>' + esc(ach.icon + ' ' + ach.name) + '</b> ' +
+        (ach.unlocked ? '<span class="tag green">' + esc(String(ach.unlocked)) + ' 人</span>' : '<span class="tag">无人</span>') + '</div>' +
+        '<div class="hint">' + esc(ach.desc) + '</div>' +
+        '<div class="hint">奖励 +' + esc(String(ach.reward)) + ' 积分</div></div>';
+    });
+    html += '</div>';
+    if (pet && pet.forms && pet.forms.length) {
+      html += '<div class="hint" style="margin-top:8px">群宠形态：' + esc(pet.forms.join(' → ')) + '；每喂一次 +' + esc(String(pet.feedExp ?? 5)) +
+        ' 经验，冷却 ' + esc(String(pet.cooldownSec ?? 60)) + ' 秒。</div>';
+    }
+    $('funAchCard').innerHTML = html;
+  }
+
+  async function loadFunVotes() {
+    try {
+      var data = await api('/api/fun/votes?limit=10');
+      var rows = data.rows || [];
+      $('funVotesCard').innerHTML = rows.map(function (row) {
+        var opts = (row.options || []).map(function (opt) {
+          return '<div style="margin-top:8px"><div class="btn-row" style="justify-content:space-between"><span>' + esc(opt.label) +
+            '</span><span class="hint">' + esc(String(opt.count)) + ' 票 · ' + esc(String(opt.percent)) + '%</span></div>' +
+            '<div class="gwar-progress"><i style="width:' + esc(String(opt.percent)) + '%"></i></div></div>';
+        }).join('');
+        return '<div style="padding:10px 0;border-bottom:1px solid var(--border)">' +
+          '<div class="btn-row" style="justify-content:space-between"><b>' + esc(row.title) + '</b>' +
+          (row.closed ? '<span class="tag">已结束</span>' : '<span class="tag green">进行中</span>') + '</div>' +
+          '<div class="hint">' + esc(row.group) + ' · 发起人 ' + esc(row.createdBy || '—') + ' · ' + esc(row.createdAt || '') +
+          ' · 共 ' + esc(String(row.total)) + ' 票</div>' + opts + '</div>';
+      }).join('') || '<div class="hint">暂无投票，群里发 /投票 标题 | 选项1 | 选项2 就能开一场</div>';
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadFunPets() {
+    try {
+      var data = await api('/api/fun/pets?limit=100');
+      var rows = data.rows || [];
+      $('funPetsBody').innerHTML = rows.map(function (row) {
+        return '<tr><td>' + esc(row.group) + '</td><td>' + esc(row.name || '—') + '</td><td>Lv.' + esc(String(row.level)) + ' ' + esc(row.form || '') +
+          '</td><td>' + esc(String(row.exp)) + '</td><td>' + esc(String(row.feeds)) + '</td><td>' + esc(row.lastFedBy || '—') +
+          '</td><td class="mono">' + esc(row.lastFedAt || '—') + '</td></tr>';
+      }).join('') || '<tr><td colspan="7">还没有群领养宠物，群里发 /宠物 就能领一只</td></tr>';
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadFunBonds() {
+    try {
+      var data = await api('/api/fun/bonds?limit=100');
+      var rows = data.rows || [];
+      $('funBondsBody').innerHTML = rows.map(function (row, i) {
+        return '<tr><td>' + (i + 1) + '</td><td>' + esc(row.aName) + '</td><td>' + esc(row.bName) + '</td><td class="mono">' + esc(row.createdAt || '—') + '</td></tr>';
+      }).join('') || '<tr><td colspan="4">还没有人结缘，双向好感合计 30 分后发 /结缘 @群友</td></tr>';
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadFunWheel() {
+    try {
+      var data = await api('/api/fun/wheel?limit=50');
+      var rows = data.rows || [];
+      $('funWheelBody').innerHTML = rows.map(function (row) {
+        var delta = Number(row.delta || 0);
+        return '<tr><td>' + esc(row.name || row.openid) + '</td><td>' + esc(row.prize) + '</td><td>' + (delta > 0 ? '+' : '') + esc(String(delta)) +
+          '</td><td class="mono">' + esc(row.day || '') + '</td><td class="mono">' + esc(row.createdAt || '') + '</td></tr>';
+      }).join('') || '<tr><td colspan="5">还没有人转过转盘，群里发 /转盘 试试手气</td></tr>';
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  // ---- 新人入群欢迎：配置 / 预览 / 统计 / 最近入群 ----
+  var wcState = { groups: [], picked: [], testGroups: [] };
+
+  function wcPicked() {
+    return Array.prototype.slice.call(document.querySelectorAll('#wcGroups input:checked'))
+      .map(function (input) { return input.value; });
+  }
+
+  function wcFormValues() {
+    return {
+      enabled: $('wcEnabled').value === '1',
+      buttons: $('wcButtons').value === '1',
+      title: $('wcTitle').value.trim(),
+      greeting: $('wcGreeting').value.trim(),
+      notes: $('wcNotes').value.trim(),
+      image: $('wcImage').value.trim(),
+      groups: wcPicked(),
+    };
+  }
+
+  function wcRenderGroups() {
+    var box = $('wcGroups');
+    if (!wcState.groups.length) {
+      box.innerHTML = '<span class="hint">还没见到任何群，去「消息记录 / 群目录」刷新一下再试</span>';
+    } else {
+      box.innerHTML = wcState.groups.map(function (group) {
+        var id = group.groupOpenid;
+        return '<label><input type="checkbox" value="' + esc(id) + '"' +
+          (wcState.picked.indexOf(id) >= 0 ? ' checked' : '') + '> ' +
+          esc(group.displayName || group.name || ('群 ' + id.slice(-6))) + '</label>';
+      }).join('');
+    }
+    var sel = $('wcTestGroup');
+    var current = sel.value;
+    sel.innerHTML = '<option value="">选个群…</option>' + wcState.groups.map(function (group) {
+      var id = group.groupOpenid;
+      return '<option value="' + esc(id) + '">' + esc(group.displayName || group.name || ('群 ' + id.slice(-6))) + '</option>';
+    }).join('');
+    if (wcState.groups.some(function (g) { return g.groupOpenid === current; })) sel.value = current;
+  }
+
+  function wcFillConfig(settings) {
+    $('wcEnabled').value = settings.enabled ? '1' : '0';
+    $('wcButtons').value = settings.buttons === false ? '0' : '1';
+    $('wcTitle').value = settings.title || '';
+    $('wcGreeting').value = settings.greeting || '';
+    $('wcNotes').value = settings.notes || '';
+    $('wcImage').value = settings.image || '';
+    wcState.picked = (settings.groups || []).slice();
+  }
+
+  function wcShowPreview(preview) {
+    $('wcPreviewBox').textContent = (preview && preview.markdown) || '—';
+    var notes = [];
+    if (preview && preview.buttons === 0) notes.push('当前不发按钮');
+    if (preview && preview.imageNeedsBase) notes.push('配图是本站路径但还没配「媒体基址」：发的时候会自动不带图');
+    else if (preview && preview.imageUrl) notes.push('配图：' + preview.imageUrl);
+    $('wcPreviewHint').textContent = notes.join(' · ');
+  }
+
+  async function loadWelcome() {
+    try {
+      var data = await api('/api/welcome/overview');
+      wcState.groups = data.groups || [];
+      wcFillConfig(data.settings || {});
+      wcRenderGroups();
+      var stats = data.stats || {};
+      $('wcState').textContent = (data.settings && data.settings.enabled)
+        ? ('开启中 · ' + (stats.activeGroups ?? 0) + ' 个群会发')
+        : '已关闭';
+      $('wcStatToday').textContent = String(stats.todayJoins ?? 0);
+      $('wcStatTotal').textContent = String(stats.totalJoins ?? 0);
+      $('wcStatActive').textContent = String(stats.activeGroups ?? 0) + ' / ' + String(stats.groups ?? 0);
+      $('wcStatScope').textContent = stats.scopeAll ? '所有群都发（未指定群）' : '只在勾选的群里发';
+      var recent = data.recent || [];
+      $('wcStatLast').textContent = recent.length ? String(recent[0].receivedAt || '—').slice(5, 16) : '暂无记录';
+      $('wcRecentBody').innerHTML = recent.map(function (row) {
+        return '<tr><td class="mono">' + esc(row.receivedAt || '') + '</td><td>' + esc(row.groupName || '—') +
+          '</td><td>' + esc(row.name || '群友') + ' <span class="hint mono">' + esc(String(row.userOpenid || '').slice(0, 10)) + '…</span></td></tr>';
+      }).join('') || '<tr><td colspan="3">还没有新人进群的记录（或者事件里没收到 GROUP_MEMBER_ADD）</td></tr>';
+      wcShowPreview(data.preview || {});
+      $('wcHint').textContent = '';
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function saveWelcomeConfig() {
+    var payload = { welcome: wcFormValues() };
+    try {
+      var result = await api('/api/settings', { method: 'POST', body: JSON.stringify(payload) });
+      wcState.picked = (result.settings && result.settings.welcome && result.settings.welcome.groups || []).slice();
+      $('wcHint').textContent = '已保存：' + (payload.welcome.enabled ? '开启' : '关闭') + ' · ' +
+        (payload.welcome.groups.length ? (payload.welcome.groups.length + ' 个群') : '所有群');
+      await loadWelcome();
+      $('wcHint').textContent = '已保存 ✅ 新人进群就会按这份发';
+    } catch (error) {
+      $('wcHint').textContent = error.message;
+      showAlert(error.message, 'err');
+    }
+  }
+
+  async function previewWelcome() {
+    try {
+      var data = await api('/api/welcome/preview', { method: 'POST', body: JSON.stringify({ welcome: wcFormValues() }) });
+      wcShowPreview(data);
+      $('wcHint').textContent = '这是预览（还没保存）';
+    } catch (error) {
+      $('wcHint').textContent = error.message;
+      showAlert(error.message, 'err');
+    }
+  }
+
+  async function sendWelcomeTest() {
+    var groupOpenid = $('wcTestGroup').value;
+    if (!groupOpenid) { showAlert('先选一个群', 'err'); return; }
+    try {
+      var data = await api('/api/welcome/test', { method: 'POST', body: JSON.stringify({ groupOpenid: groupOpenid }) });
+      $('wcHint').textContent = '已发示例欢迎卡到群（' + (data.mode === 'markdown' ? 'Markdown + 按钮' : '纯文本') + '）✅';
+    } catch (error) {
+      $('wcHint').textContent = error.message;
+      showAlert(error.message, 'err');
+    }
+  }
+
+  $('reloadWelcomeBtn').onclick = loadWelcome;
+  $('wcSaveBtn').onclick = saveWelcomeConfig;
+  $('wcPreviewBtn').onclick = previewWelcome;
+  $('wcTestBtn').onclick = sendWelcomeTest;
+  $('wcGroups').onchange = function () { wcState.picked = wcPicked(); };
+
+  $('reloadFavorBtn').onclick = loadFavor;
+  $('reloadFunBtn').onclick = function () { loadFun(); loadFunDigestConfig(); };
+  $('funDigestReloadBtn').onclick = loadFunDigestConfig;
+  $('funConfigSaveBtn').onclick = saveFunConfig;
+  $('funDigestSendBtn').onclick = sendFunDigestNow;
+  $('funDigestGroups').onchange = function () {
+    funConfig.picked = funConfigPicked();
+  };
+  loadFunDigestConfig();
+  $('favorBoardKind').onchange = loadFavorBoard;
+  $('favorLogKind').onchange = loadFavorLogs;
+  $('favorLogLimit').onchange = loadFavorLogs;
+  $('favorLogKeyword').onkeydown = function (event) { if (event.key === 'Enter') loadFavorLogs(); };
   $('reloadGachaBtn').onclick = loadGacha;
   $('gachaMember').onchange = function () { $('gachaUser').value = $('gachaMember').value; loadGacha(); };
   $('gachaMember').onkeydown = function (event) {
@@ -5577,6 +7302,7 @@
   $('memberDrawerMask').onclick = closeDrawer;
   document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape' && $('memberDrawer').classList.contains('show')) closeDrawer();
+    if (event.key === 'Escape' && $('mcsmWrap').classList.contains('full')) mcsmSetFull(false);
   });
   $('reloadUsageBtn').onclick = loadUsage;
   $('reloadLogsBtn').onclick = function () { loadLogs(0); };
@@ -5694,8 +7420,10 @@
   function updateSendFields() {
     var msgType = document.querySelector('input[name="msgType"]:checked').value;
     var isImage = msgType === '7';
+    var canSuggest = !isImage && currentSendScene() === 'c2c';
     $('sendImageField').style.display = isImage ? '' : 'none';
     $('sendContentField').style.display = isImage ? 'none' : '';
+    $('sendSuggestField').style.display = canSuggest ? '' : 'none';
     $('sendContent').required = !isImage;
     $('sendImage').required = isImage && !pickedMedia;
   }
@@ -5721,6 +7449,7 @@
       $('sendOpenid').value = '';
       $('sendLabel').value = '';
       loadSendTargets();
+      updateSendFields();
     });
   });
 
@@ -5759,6 +7488,14 @@
       var content = $('sendContent').value;
       if (!content) { showAlert('内容不能为空', 'err'); return; }
       payload.content = content;
+      var suggestions = $('sendSuggest').value.trim();
+      if (suggestions && scene === 'c2c') {
+        var items = suggestions.split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean);
+        if (items.length > 3 || items.some(function (x) { return x.length > 20; })) {
+          showAlert('自动建议最多 3 条、每条最多 20 字', 'err'); return;
+        }
+        payload.suggest_prompt = items.map(function (x) { return { text: x }; });
+      }
     }
     $('sendResult').textContent = '发送中…';
     api('/send', {

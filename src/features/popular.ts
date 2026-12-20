@@ -1,26 +1,11 @@
 import type { Router } from '../router';
 import type { BotDatabase } from '../db';
 import { buildRankResult } from './rankview';
-
-const FORTUNES = ['大吉', '中吉', '小吉', '吉', '半吉', '平', '末吉', '小凶', '凶', '大凶'];
-const YI = ['摸鱼', '吃饭', '早睡', '开会', '表白', '发货', '备份', '健身', '读文档', '发呆'];
-const JI = ['熬夜', '冲动消费', '删库', '空手赴宴', '硬撑', '乱改配置', '拖到明天', '和键盘较劲'];
-const QUOTES = [
-  '今天也要好好吃饭，咕～',
-  '摸鱼不是偷懒，是给大脑放个假。',
-  '能解决的事不叫事，解决不了的就叫明天的事。',
-  '少熬夜，多睡觉，头发要紧。',
-  '别人卷他们的，你按时吃饭就很厉害了。',
-  '先完成，再完美。',
-  '别急，好戏都在后头。',
-  '沉默不是认输，是在攒大招。',
-  '心宽一点，路就宽一点。',
-  '把烦恼交给风，把收获留给自己。',
-  '慢慢来，比较快。',
-  '不在其位，不操其心；在其位，先吃饭。',
-  '认真生活的人，运气都不会太差。',
-  '今日事今日毕，明日事明日愁。',
-];
+import { FAVOR_RULES } from '../favor';
+import { favorGainNote, grantBotFavor } from './favor';
+import {
+  buildDailyFortune, drawRandomSaying, drawRandomSign, formatDailyFortuneMarkdown, formatSignText,
+} from '../fortune';
 
 export function shanghaiDate(date = new Date()): string {
   return new Date(date.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -82,19 +67,24 @@ export function registerPopularFeatures(router: Router, db: BotDatabase): void {
     handler: async ({ ctx }) => {
       const key = `${ctx.scene}:${ctx.userOpenid}`;
       const today = shanghaiDate();
+      const before = await db.getCheckin(key);
       const result = await db.checkin(key, ctx.authorName, today, previousDate(today));
       const record = await db.getCheckin(key);
-      if (!record) return `# 签到\n\n> ${result}`;
-      return [
+      // 只有今天第一次签到才算加分，重复签到不刷好感
+      const favor = before?.last === today ? null : await grantBotFavor(db, ctx, FAVOR_RULES.checkin, 'checkin');
+      const note = favorGainNote(favor);
+      if (!record) return `# 签到\n\n> ${result}${note ? `\n\n${note}` : ''}`;
+      const lines = [
         '# ✅ 今日签到',
         '',
         `**${record.name || ctx.authorName}** 连续 **${record.streak}** 天`,
         '',
         `- 当前积分：**${record.points}**`,
         `- 累计签到：**${record.total}** 次`,
-        '',
-        `> ${result}`,
-      ].join('\n');
+      ];
+      if (note) lines.push('', note);
+      lines.push('', `> ${result}`);
+      return lines.join('\n');
     },
   });
 
@@ -230,32 +220,20 @@ export function registerPopularFeatures(router: Router, db: BotDatabase): void {
   router.register({
     name: '抽签',
     aliases: ['draw'],
-    description: '抽一签看看今日运气',
-    handler: () => {
-      const sign = FORTUNES[randomInt(0, FORTUNES.length - 1)]!;
-      return `这一签是：${sign}`;
-    },
+    description: '抽一签：观音灵签 100 签 + 每日三签 600 组里随机一签',
+    handler: () => formatSignText(drawRandomSign()),
   });
 
   router.register({
     name: '运势',
     aliases: ['fortune'],
-    description: '每日运势（每人每天固定）',
+    description: '每日运势（每人每天固定）：评分/等级 · 今日签文 · 宜忌 · 分项运势 · 幸运锦囊 · 今日一句',
     markdown: true,
     handler: ({ ctx }) => {
-      const seed = dailySeed(`fortune:${ctx.userOpenid}`);
-      const score = seed % 101;
-      const level = score >= 90 ? '大吉' : score >= 70 ? '吉' : score >= 50 ? '平' : score >= 30 ? '小凶' : '凶';
-      return [
-        `# 今日运势 · ${level}`,
-        '',
-        `**${ctx.authorName}** 的运势评分：**${score} / 100**`,
-        '',
-        `- 宜：${YI[seed % YI.length]}`,
-        `- 忌：${JI[(seed >>> 3) % JI.length]}`,
-        '',
-        '> 本运势由大肥鱼现编，概不负责',
-      ].join('\n');
+      const result = buildDailyFortune({
+        key: ctx.userOpenid, name: ctx.authorName, date: shanghaiDate(),
+      });
+      return formatDailyFortuneMarkdown(ctx.authorName, result);
     },
   });
 
@@ -287,7 +265,10 @@ export function registerPopularFeatures(router: Router, db: BotDatabase): void {
   router.register({
     name: '一言',
     aliases: ['hitokoto'],
-    description: '随机来一句话',
-    handler: () => QUOTES[randomInt(0, QUOTES.length - 1)]!,
+    description: '随机来一句金句（开源语料近两万条）',
+    handler: () => {
+      const saying = drawRandomSaying();
+      return saying.source ? `${saying.text} —— ${saying.source}` : saying.text;
+    },
   });
 }

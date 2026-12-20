@@ -1,6 +1,7 @@
 import type { Router } from '../router';
 import type { BotDatabase } from '../db';
 import type { OutgoingMessage } from '../types';
+import { buildDailyFortune, formatDailyFortuneMarkdown } from '../fortune';
 
 /** 把一段 markdown 包成可直接 return 的消息对象，任何命令都能用。 */
 export function markdownMessage(content: string): OutgoingMessage {
@@ -46,10 +47,6 @@ function hash(text: string): number {
 function pick<T>(list: readonly T[], seed: number): T {
   return list[seed % list.length]!;
 }
-
-const LUCK_LEVELS = ['大吉', '中吉', '小吉', '平', '末吉'] as const;
-const LUCK_GOOD = ['挖矿', '钓鱼', '挂机', '抽卡', '早睡', '开麦整活', '找村庄'] as const;
-const LUCK_BAD = ['碰岩浆', '开 TNT', '深夜单排', '信苦力怕', '看攻略说很简单'] as const;
 
 const QUOTES = [
   '我明天一定早睡',
@@ -139,23 +136,10 @@ const LUCK: MarkdownTemplate = {
   key: 'luck',
   aliases: ['运势'],
   title: '今日运势',
-  description: '按昵称+日期算，同一天结果固定',
-  build: ({ name, now }) => {
-    const seed = hash(`${name}:${dateOf(now)}`);
-    const level = pick(LUCK_LEVELS, seed);
-    const score = 55 + (seed % 45);
-    const good = [pick(LUCK_GOOD, seed >> 3), pick(LUCK_GOOD, seed >> 7)];
-    const bad = pick(LUCK_BAD, seed >> 5);
-    return [
-      `# 今日运势 · ${level}`,
-      '',
-      `**${name}** 的运势评分：**${score} / 100**`,
-      '',
-      `- 宜：${good.join('、')}`,
-      `- 忌：${bad}`,
-      '',
-      '> 本运势由大肥鱼现编，概不负责',
-    ].join('\n');
+  description: '按用户+日期算，同一天结果固定（与 /运势 同一套语料）',
+  build: ({ name, key, now }) => {
+    const result = buildDailyFortune({ key: key || name, name, date: dateOf(now) });
+    return formatDailyFortuneMarkdown(name, result);
   },
 };
 

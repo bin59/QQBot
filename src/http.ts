@@ -17,7 +17,14 @@ import { PAGE_SIZE, fetchQunMembers, parseCookieInput, parseCurl, parseQunText }
 import { handleActivityApi } from './features/activityapi';
 import { handleScheduleApi } from './features/scheduleapi';
 import { greetingFilePath, handleGreetingApi } from './features/greetingapi';
+import { handleServerApi } from './features/serverapi';
+import { handleMcBridgeApi } from './features/mcbridgeapi';
+import { handleFavorApi } from './features/favorapi';
+import { handleFortuneApi } from './features/fortuneapi';
+import { handleFunApi } from './features/funapi';
+import { handleWelcomeApi } from './features/welcomeapi';
 import { imageMime } from './imageSize';
+import { normalizeSuggestPrompt } from './official';
 
 function json(res: ServerResponse, status: number, data: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -189,6 +196,8 @@ export class LocalHttpServer {
     this.server = createServer((req, res) => {
       void this.handle(req, res);
     });
+    // 群服互通：EasyBot 插件通过 WebSocket 连到 /bridge
+    this.bot.mcBridgeHub?.attach(this.server);
   }
 
   start(): void {
@@ -282,6 +291,38 @@ export class LocalHttpServer {
           'Content-Type': imageMime(ext),
           'Cache-Control': 'public, max-age=604800',
         });
+        fs.createReadStream(file).pipe(res);
+        return;
+      }
+
+      // 欢迎卡配图：@机器人 卡片与新人入群欢迎共用（QQ 服务器来下载，免鉴权，只此一个固定文件名）。
+      if (method === 'GET' && url.pathname === '/bot-card.png') {
+        const candidates = [
+          path.resolve(process.cwd(), 'public', 'bot-card.png'),
+          path.resolve(__dirname, '..', 'public', 'bot-card.png'),
+        ];
+        const file = candidates.find((item) => fs.existsSync(item));
+        if (!file) {
+          json(res, 404, { ok: false, error: '欢迎卡配图不存在' });
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=604800' });
+        fs.createReadStream(file).pipe(res);
+        return;
+      }
+
+      // 新人入群欢迎卡配图（同上，固定文件名 /welcome-card.png）。
+      if (method === 'GET' && url.pathname === '/welcome-card.png') {
+        const candidates = [
+          path.resolve(process.cwd(), 'public', 'welcome-card.png'),
+          path.resolve(__dirname, '..', 'public', 'welcome-card.png'),
+        ];
+        const file = candidates.find((item) => fs.existsSync(item));
+        if (!file) {
+          json(res, 404, { ok: false, error: '欢迎卡配图不存在' });
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=604800' });
         fs.createReadStream(file).pipe(res);
         return;
       }
@@ -877,6 +918,63 @@ export class LocalHttpServer {
           }
         }
         json(res, 200, { ok: true, updated, failed });
+        return;
+      }
+
+      // 20261211：查询群公告列表（公告 + 入群须知，游标分页；官方 11253 = 需白名单）
+      if (method === 'GET' && url.pathname === '/api/groups/announces') {
+        const groupOpenid = url.searchParams.get('groupOpenid')?.trim() ?? '';
+        if (!groupOpenid) {
+          json(res, 400, { ok: false, error: 'groupOpenid 不能为空' });
+          return;
+        }
+        const cursor = url.searchParams.get('cursor')?.trim() ?? '';
+        const limit = clampLimit(url.searchParams.get('limit'), 10, 50);
+        try {
+          const data = await this.bot.api.getGroupAnnounces(groupOpenid, cursor || undefined, limit);
+          json(res, 200, {
+            ok: true,
+            announces: Array.isArray(data.announces) ? data.announces : [],
+            nextCursor: String(data.next_cursor ?? ''),
+          });
+        } catch (error) {
+          json(res, 502, { ok: false, error: error instanceof Error ? error.message : String(error) });
+        }
+        return;
+      }
+
+      // 20261211：群资料 + 机器人状态（含 owner_openid / union_group_openid / admin_permissions）
+      if (method === 'GET' && url.pathname === '/api/groups/state') {
+        const groupOpenid = url.searchParams.get('groupOpenid')?.trim() ?? '';
+        if (!groupOpenid) {
+          json(res, 400, { ok: false, error: 'groupOpenid 不能为空' });
+          return;
+        }
+        try {
+          const [info, state] = await Promise.all([
+            this.bot.api.getGroupInfo(groupOpenid),
+            this.bot.api.getGroupBotState(groupOpenid),
+          ]);
+          json(res, 200, { ok: true, info, state });
+        } catch (error) {
+          json(res, 502, { ok: false, error: error instanceof Error ? error.message : String(error) });
+        }
+        return;
+      }
+
+      // 20261116：获取用户基本信息（40184001 = 无好友关系）
+      if (method === 'GET' && url.pathname === '/api/users/info') {
+        const openid = url.searchParams.get('openid')?.trim() ?? '';
+        if (!openid) {
+          json(res, 400, { ok: false, error: 'openid 不能为空' });
+          return;
+        }
+        try {
+          const info = await this.bot.api.getUserInfo(openid);
+          json(res, 200, { ok: true, info });
+        } catch (error) {
+          json(res, 502, { ok: false, error: error instanceof Error ? error.message : String(error) });
+        }
         return;
       }
 
@@ -1852,6 +1950,113 @@ export class LocalHttpServer {
         return;
       }
 
+      // 服务器模块：Plan 只读数据的概况 / 玩家 / 排行榜 / 命令清单。
+      if (url.pathname.startsWith('/api/server')) {
+        const handled = await handleServerApi({
+          method,
+          pathname: url.pathname,
+          query: url.searchParams,
+          body: method === 'GET' ? {} : await readJson(req),
+          bot: this.bot,
+          db: this.bot.db,
+          log: this.log,
+        });
+        if (handled) {
+          json(res, handled.status, handled.data);
+          return;
+        }
+      }
+
+      // 群服互通：EasyBot 插件连接状态 / 配置 / 测试消息。
+      if (url.pathname.startsWith('/api/mcbridge')) {
+        const handled = await handleMcBridgeApi({
+          method,
+          pathname: url.pathname,
+          query: url.searchParams,
+          body: method === 'GET' ? {} : await readJson(req),
+          bot: this.bot,
+          log: this.log,
+        });
+        if (handled) {
+          json(res, handled.status, handled.data);
+          return;
+        }
+      }
+
+      // 好感度面板：概览 / 榜单 / 流水，接口都在 features/favorapi.ts。
+      if (url.pathname.startsWith('/api/favor')) {
+        const handled = await handleFavorApi({
+          method,
+          pathname: url.pathname,
+          query: url.searchParams,
+          db: this.bot.db,
+          log: this.log,
+        });
+        if (handled) {
+          json(res, handled.status, handled.data);
+          return;
+        }
+        json(res, 404, { ok: false, error: '接口不存在' });
+        return;
+      }
+
+      // 运势面板（群玩法 → 运势）：概览 / 今日运势榜 / 群友查询，接口都在 features/fortuneapi.ts。
+      if (url.pathname.startsWith('/api/fortune')) {
+        const handled = await handleFortuneApi({
+          method,
+          pathname: url.pathname,
+          query: url.searchParams,
+          db: this.bot.db,
+          log: this.log,
+        });
+        if (handled) {
+          json(res, handled.status, handled.data);
+          return;
+        }
+        json(res, 404, { ok: false, error: '接口不存在' });
+        return;
+      }
+
+      // 趣味玩法面板（群玩法 → 趣味玩法）：概览 / 赛马 / 转盘 / 投票 / 宠物 / 结缘 / 成就，接口在 features/funapi.ts。
+      if (url.pathname.startsWith('/api/fun/')) {
+        const body = method === 'POST' ? await readJson(req) : {};
+        const handled = await handleFunApi({
+          method,
+          pathname: url.pathname,
+          query: url.searchParams,
+          body,
+          bot: this.bot,
+          db: this.bot.db,
+          log: this.log,
+        });
+        if (handled) {
+          json(res, handled.status, handled.data);
+          return;
+        }
+        json(res, 404, { ok: false, error: '接口不存在' });
+        return;
+      }
+
+      // 新人入群欢迎面板（群玩法 → 👋 新人欢迎）：概览 / 预览 / 发测试卡，接口在 features/welcomeapi.ts。
+      if (url.pathname.startsWith('/api/welcome')) {
+        const body = method === 'POST' ? await readJson(req) : {};
+        const handled = await handleWelcomeApi({
+          method,
+          pathname: url.pathname,
+          query: url.searchParams,
+          body,
+          bot: this.bot,
+          db: this.bot.db,
+          log: this.log,
+        });
+        if (handled) {
+          json(res, handled.status, handled.data);
+          return;
+        }
+        json(res, 404, { ok: false, error: '接口不存在' });
+        return;
+      }
+
       // 定时任务面板：接口都在 features/scheduleapi.ts，这里只做分流。
       if (url.pathname.startsWith('/api/schedule')) {
         const handled = await handleScheduleApi({
@@ -1968,6 +2173,18 @@ export class LocalHttpServer {
       return;
     }
 
+    // 20261218 自动建议：只支持单聊文本 / Markdown
+    const suggest = normalizeSuggestPrompt(body.suggest_prompt ?? body.suggestions);
+    if (suggest.error || (suggest.items.length > 0 && scene !== 'c2c')) {
+      json(res, 400, { ok: false, error: suggest.error ?? '自动建议只在单聊场景可用' });
+      return;
+    }
+    const isWakeup = body.is_wakeup === true;
+    if (isWakeup && (scene !== 'c2c' || body.msg_id || body.event_id)) {
+      json(res, 400, { ok: false, error: '互动召回消息只在单聊可用，且与 msg_id / event_id 互斥' });
+      return;
+    }
+
     // 富媒体：直接给 file_info 最快；给 media_*/image_*/video_* 来源则自动上传再发。
     const mediaSource =
       body.media_url ?? body.media_path ?? body.media_base64 ??
@@ -1975,6 +2192,10 @@ export class LocalHttpServer {
       body.video_url ?? body.video_path ?? body.video_base64 ??
       body.base64;
     if (body.msg_type === 7 || body.file_info || mediaSource) {
+      if (suggest.items.length > 0 || isWakeup) {
+        json(res, 400, { ok: false, error: '自动建议 / 互动召回只支持单聊文本或 Markdown 消息' });
+        return;
+      }
       let fileInfo = String(body.file_info ?? '').trim();
       if (!fileInfo) {
         const source = String(mediaSource ?? '').trim();
@@ -2011,6 +2232,10 @@ export class LocalHttpServer {
 
     const message: OutgoingMessage = {};
     if (body.msg_type === 8 || body.card) {
+      if (suggest.items.length > 0 || isWakeup) {
+        json(res, 400, { ok: false, error: '自动建议 / 互动召回只支持单聊文本或 Markdown 消息' });
+        return;
+      }
       const card = body.card ?? {};
       message.msg_type = 8;
       message.card = {
@@ -2025,6 +2250,8 @@ export class LocalHttpServer {
       message.content = String(body.content ?? '');
     }
     if (body.keyboard) message.keyboard = body.keyboard;
+    if (suggest.items.length > 0 && scene === 'c2c') message.suggest_prompt = suggest.items;
+    if (isWakeup) message.is_wakeup = true;
     if (body.msg_id) message.msg_id = String(body.msg_id);
     if (body.event_id) message.event_id = String(body.event_id);
     if (body.msg_seq !== undefined) message.msg_seq = Number(body.msg_seq);

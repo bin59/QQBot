@@ -21,11 +21,16 @@ export interface RichCommandResult {
 
 export type CommandResult = string | OutgoingMessage | RichCommandResult | void;
 
+/** 命令的展示范围标记；具体名单存在 RuntimeSettings 里，改配置不用重启。 */
+export type CommandVisibility = 'serverinfo';
+
 export interface Command {
   name: string;
   aliases?: string[];
   description: string;
   adminOnly?: boolean;
+  /** 只对 serverinfo 生效：受「设置 → 服务器信息展示群」白名单约束。 */
+  visibility?: CommandVisibility;
   cooldownMs?: number;
   /** 返回字符串时改用 markdown 消息发送；失败自动降级为纯文本。 */
   markdown?: boolean;
@@ -139,6 +144,14 @@ export class Router {
     if (command.adminOnly && !bot.isAdmin(ctx)) {
       await bot.reply(ctx, '这条命令只有管理员能用，咕～');
       return true;
+    }
+
+    if (command.visibility === 'serverinfo') {
+      const allowed = bot.settings?.get().serverInfo?.groups ?? [];
+      if (allowed.length && (ctx.scene !== 'group' || !allowed.includes(ctx.targetOpenid))) {
+        await bot.reply(ctx, '服务器信息只在指定的群里展示，这里是看不到的，咕～');
+        return true;
+      }
     }
 
     void bot.db.recordCommand(command.name, ctx).catch(() => {});

@@ -125,10 +125,11 @@ export function registerBuiltinCommands(router: Router): void {
           : (cfg.chatEnabled ? '开' : '关');
         return [
           `群设置（${groupOpenid.slice(0, 12)}…）`,
-          `入群欢迎: ${welcome ? '开' : '关'}`,
+          `入群欢迎: ${welcome ? '开' : '关'}（机器人被拉进群时发的欢迎语）`,
           `欢迎语: ${text}`,
           `闲聊接话: ${chat}`,
           `修改: /config welcome on|off  /config chat on|off  /config text 内容`,
+          `新人进群欢迎（另一套）：/入群欢迎 或网页后台「群玩法 → 👋 新人欢迎」`,
         ].join('\n');
       }
 

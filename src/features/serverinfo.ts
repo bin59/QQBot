@@ -153,6 +153,7 @@ export function registerServerInfoCommands(
 ): void {
   const loadSkin = deps.skinOf ?? ((uuid: string, apiBase: string) => skinPngFor(uuid, { apiBase }));
   router.register({
+    visibility: 'serverinfo',
     name: '南瓜币',
     aliases: ['富豪榜', '金币榜', 'balance', 'pumpkin'],
     description: '南瓜币排行榜：/南瓜币 [页码]',
@@ -194,6 +195,7 @@ export function registerServerInfoCommands(
   });
 
   router.register({
+    visibility: 'serverinfo',
     name: '在线榜',
     aliases: ['时长榜', '在线时长', 'playtime'],
     description: '累计在线时长排行（含挂机）：/在线榜 [页码]',
@@ -234,6 +236,7 @@ export function registerServerInfoCommands(
   });
 
   router.register({
+    visibility: 'serverinfo',
     name: '阵亡榜',
     aliases: ['死亡榜', '阵亡排行', 'deaths'],
     description: '阵亡次数排行：/阵亡榜 [页码]',
@@ -274,6 +277,7 @@ export function registerServerInfoCommands(
   });
 
   router.register({
+    visibility: 'serverinfo',
     name: '击杀榜',
     aliases: ['击杀排行', 'kills'],
     description: '击杀排行（玩家 + 怪物）：/击杀榜 [页码]',
@@ -314,6 +318,7 @@ export function registerServerInfoCommands(
   });
 
   router.register({
+    visibility: 'serverinfo',
     name: '玩家',
     aliases: ['查玩家', '玩家信息', 'player'],
     description: '玩家档案（含皮肤展示）：/玩家 <游戏ID>',
@@ -354,6 +359,7 @@ export function registerServerInfoCommands(
   });
 
   router.register({
+    visibility: 'serverinfo',
     name: '我的南瓜币',
     aliases: ['我的余额', '余额'],
     description: '我的南瓜币余额（需先绑定游戏ID）',
@@ -383,6 +389,7 @@ export function registerServerInfoCommands(
   });
 
   router.register({
+    visibility: 'serverinfo',
     name: '玩家列表',
     aliases: ['列表', '名单', '全部玩家', 'players'],
     description: '服务器玩家列表（按最近在线，累计含挂机）：/玩家列表 [页码]',
@@ -434,6 +441,7 @@ export function registerServerInfoCommands(
   });
 
   router.register({
+    visibility: 'serverinfo',
     name: '在线',
     aliases: ['谁在线', 'online'],
     description: '当前在线的服务器玩家',
@@ -456,6 +464,7 @@ export function registerServerInfoCommands(
   });
 
   router.register({
+    visibility: 'serverinfo',
     name: '服务器',
     aliases: ['服况', '服务器状态', 'tps'],
     description: '服务器概况：TPS / CPU / 内存 / 在线人数',

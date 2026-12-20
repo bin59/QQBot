@@ -134,6 +134,18 @@ export class QQApi {
     return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/bot_state`);
   }
 
+  /** 20261211：查询群公告列表，公告与入群须知合并，支持游标分页；需白名单机器人（11253）。 */
+  getGroupAnnounces(groupOpenid: string, cursor?: string, limit = 10): Promise<Record<string, any>> {
+    const params = new URLSearchParams({ limit: String(Math.min(Math.max(limit, 1), 50)) });
+    if (cursor) params.set('cursor', cursor);
+    return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/announces?${params}`);
+  }
+
+  /** 20261116：获取用户基本信息（昵称、头像、是否接收主动推送），需好友关系（40184001）。 */
+  getUserInfo(userOpenid: string): Promise<Record<string, any>> {
+    return this.request('GET', `/v2/users/${encodeURIComponent(userOpenid)}/info`);
+  }
+
   getGroupMuteSetting(groupOpenid: string): Promise<Record<string, any>> {
     return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/restrict_chat_setting`);
   }

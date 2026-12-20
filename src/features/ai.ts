@@ -5,6 +5,8 @@ import type { Plugin } from '../plugins';
 import type { MessageContext } from '../types';
 import type { AiSettings } from '../settings';
 import { shouldIgnore } from '../text';
+import { FAVOR_RULES, favorPromptFor } from '../favor';
+import { favorGainNote, grantBotFavor } from './favor';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -109,8 +111,17 @@ export async function askWithHistory(
   const started = Date.now();
   const row = await db.getAiHistory(userOpenid);
   const history = parseHistory(row?.historyJson ?? '[]');
+  // 长期好感度注入系统提示词：读不到好感不影响正常对话
+  let favorLine = '';
+  try {
+    if (typeof db.getBotFavor === 'function') {
+      const favor = await db.getBotFavor(userOpenid);
+      if (favor && Number(favor.score) > 0) favorLine = favorPromptFor(Number(favor.score), meta.userName ?? '');
+    }
+  } catch { /* 好感读取失败就按原人设照常聊 */ }
+  const basePrompt = options.systemPrompt?.trim() || ai.systemPrompt;
   const messages: ChatMessage[] = [
-    { role: 'system', content: options.systemPrompt?.trim() || ai.systemPrompt },
+    { role: 'system', content: favorLine ? `${basePrompt}\n\n${favorLine}` : basePrompt },
     ...history,
     { role: 'user', content: question.slice(0, 4000) },
   ];
@@ -165,6 +176,7 @@ export function createAiPlugin(config: AiConfigSource, db: BotDatabase, logger: 
           },
         });
         await bot.reply(ctx, answer);
+        await grantBotFavor(db, ctx, FAVOR_RULES.chat, 'chat');
         return true;
       } catch (error) {
         logger.warn('AI 自动回复失败', { error: String(error) });
@@ -189,7 +201,7 @@ export function registerAiCommands(router: Router, config: AiConfigSource, db: B
       }
       if (!rawArgs) return '用法: /ai <问题>\n例: /ai 用一句话解释空岛服怎么玩';
       try {
-        return await askWithHistory({ ai }, db, ctx.userOpenid, rawArgs, logger, {
+        const answer = await askWithHistory({ ai }, db, ctx.userOpenid, rawArgs, logger, {
           meta: {
             scene: ctx.scene,
             groupOpenid: ctx.scene === 'group' ? ctx.targetOpenid : '',
@@ -197,6 +209,9 @@ export function registerAiCommands(router: Router, config: AiConfigSource, db: B
             source: 'ai',
           },
         });
+        const favor = await grantBotFavor(db, ctx, FAVOR_RULES.ai, 'ai');
+        const note = favorGainNote(favor);
+        return note ? `${answer}\n\n${note}` : answer;
       } catch (error) {
         return `AI 调用失败: ${error instanceof Error ? error.message : String(error)}`;
       }

@@ -35,6 +35,10 @@ const { registerCardCommands } = require(path.join(dist, 'features/cards'));
 const { registerServerInfoCommands } = require(path.join(dist, 'features/serverinfo'));
 const { registerGuildCommands } = require(path.join(dist, 'features/guild'));
 const { registerGuildWarCommands } = require(path.join(dist, 'features/guildwar'));
+const { registerFavorCommands } = require(path.join(dist, 'features/favor'));
+const { registerFunCommands } = require(path.join(dist, 'features/fun'));
+const { registerFunPushCommands } = require(path.join(dist, 'features/funpush'));
+const { registerWelcomeCommands } = require(path.join(dist, 'features/welcome'));
 
 const config = loadConfig({ dryRun: true });
 const logger = new Logger('error');
@@ -59,6 +63,10 @@ registerCardCommands(bot.router);
 registerServerInfoCommands(bot.router, bot.db);
 registerGuildCommands(bot.router, bot.db);
 registerGuildWarCommands(bot.router, bot.db);
+registerFavorCommands(bot.router, bot.db);
+registerFunCommands(bot.router, bot.db);
+registerFunPushCommands(bot.router, bot.db);
+registerWelcomeCommands(bot.router, bot.db);
 
 const commands = new Map(bot.router.list().map((item) => [item.name, item]));
 
@@ -66,7 +74,7 @@ const pages = [
   {
     title: '基础 · 消息',
     groups: [
-      { name: '基础 · 查询', items: ['help', 'menu', 'ping', 'echo', 'fix', 'id', 'search', '搜索', 'status', 'config'] },
+      { name: '基础 · 查询', items: ['help', 'menu', 'ping', 'echo', 'fix', 'id', 'search', '搜索', 'status', 'config', '群公告', '我的资料'] },
       { name: '消息 · 富媒体', items: ['say', '发图', '发视频', '发媒体', '发语音', '发文件', '引用', '撤回', '撤回列表', '按钮', '按钮自检', '卡片', '解析', 'md', 'md模板'] },
     ],
   },
@@ -74,30 +82,32 @@ const pages = [
     title: '积分 · MC · 娱乐',
     groups: [
       { name: '签到 · 积分 · 随机', items: ['签到', '积分榜', '我的积分', '倒计时', '骰子', '猜拳', '硬币', '抽签', '运势', '随机数'] },
+      { name: '娱乐 · 趣味', items: ['赛马', '押注', '转盘', '数字炸弹'] },
       { name: 'MC 角色绑定', items: ['绑定', '解绑', '我的绑定', '绑定列表', '名额', '代绑', '强制解绑'] },
       { name: '服务器数据（Plan）', items: ['南瓜币', '我的南瓜币', '在线榜', '阵亡榜', '击杀榜', '玩家列表', '玩家', '在线', '服务器'] },
       { name: '公会 · 社交', items: ['公会', '公会菜单', '公会战', '公会战菜单'] },
-      { name: '娱乐', items: ['一言', '钓鱼', '抽卡', '成语', '真心话', '我的战绩'] },
     ],
   },
   {
     title: '群管 · 工具',
     groups: [
-      { name: '群管 · 审核', items: ['防刷', '黑名单', '违规记录', '禁言', '解禁', '禁言列表', '禁言记录', '群信息', '入群申请', '审批', '群成员'] },
+      { name: '群管 · 审核', items: ['防刷', '黑名单', '违规记录', '禁言', '解禁', '禁言列表', '禁言记录', '群信息', '入群申请', '审批', '群成员', '入群欢迎'] },
       { name: '定时 · 早安', items: ['早安', '早安开', '早安关', '早安图'] },
       { name: '定时 · 晚安', items: ['晚安', '晚安开', '晚安关', '图库'] },
       { name: '定时 · 其他', items: ['提醒', '每天', '每分', '任务列表', '任务删', '订阅', '订阅列表', '订阅删'] },
-      { name: '工具 · 词库', items: ['天气', '翻译', '群报', '词云'] },
+      { name: '工具 · 词库', items: ['天气', '翻译', '群报', '词云', '词云屏蔽'] },
       { name: 'AI · 对话', items: ['ai', 'ai清空'] },
     ],
   },
   {
-    title: '活动 · 运营',
+    title: '活动 · 好感',
     groups: [
       { name: '活动 · 报名', items: ['活动', '活动发起', '报名', '退报名', '名单'] },
       { name: '活动 · 现场', items: ['活动签到', '活动统计', '活动通知', '活动提醒'] },
       { name: '活动 · 模板', items: ['活动模板', '活动模板用', '活动模板存', '活动模板删'] },
       { name: '活动 · 管理', items: ['活动改', '活动结束', '活动取消'] },
+      { name: '娱乐 · 好感', items: ['一言', '钓鱼', '抽卡', '成语', '真心话', '我的战绩', '好感度', '送好感', '好感榜'] },
+      { name: '趣味 · 养成', items: ['周报', '成就', '宠物', '喂宠物', '结缘', '塔罗', '投票', '玩法', '玩法播报'] },
     ],
   },
 ];

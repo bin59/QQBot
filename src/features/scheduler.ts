@@ -7,6 +7,7 @@ import { TZ_OFFSET, toMysqlDate } from '../timeutil';
 import { MORNING_PREFIX, sendMorning } from './morning';
 import { NIGHT_PREFIX, sendNight } from './night';
 import { isActivitySchedule, sendActivityReminder } from './activity';
+import { runFunDigestTick } from './funpush';
 
 export { toMysqlDate };
 
@@ -142,6 +143,13 @@ export class Scheduler {
         } catch (error) {
           this.log.warn('定时任务执行失败', { id: row.id, error: String(error) });
         }
+      }
+
+      // 每日玩法播报：网页勾了群、到点且今天没发过 → 发一条「今日玩法速报」。
+      try {
+        await runFunDigestTick(this.bot, this.db, this.log);
+      } catch (error) {
+        this.log.warn('每日玩法播报扫描失败', { error: String(error) });
       }
     } catch (error) {
       this.log.warn('定时任务扫描失败', { error: String(error) });

@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Router } from '../router';
 import type { BotDatabase } from '../db';
+import { FAVOR_RULES } from '../favor';
+import { favorGainNote, grantBotFavor } from './favor';
 import { shanghaiDate } from './popular';
 
 interface GameData {
@@ -23,7 +25,7 @@ interface GameData {
   fishCount?: number;
 }
 
-const FISH = [
+export const FISH = [
   { name: '小鲫鱼', rarity: '常见', score: 1 },
   { name: '草鱼', rarity: '常见', score: 2 },
   { name: '锦鲤', rarity: '稀有', score: 10 },
@@ -203,8 +205,11 @@ export function registerGameCommands(router: Router, db: BotDatabase): void {
         fishCount: usedToday,
         lastGameAt: Date.now(),
       });
+      const favor = await grantBotFavor(db, ctx, FAVOR_RULES.fish, 'fish');
+      const note = favorGainNote(favor);
       return `🎣 ${ctx.authorName} 钓到了【${fish.name}】(${fish.rarity}) +${fish.score} 分\n` +
-        `累计 ${(data.fish ?? 0) + 1} 条，当前积分 ${total} · 今日 ${usedToday}/${fishDailyLimit} 次`;
+        `累计 ${(data.fish ?? 0) + 1} 条，当前积分 ${total} · 今日 ${usedToday}/${fishDailyLimit} 次` +
+        (note ? `\n${note}` : '');
     },
   });
 
@@ -257,10 +262,13 @@ export function registerGameCommands(router: Router, db: BotDatabase): void {
         bot.logger?.warn('抽卡流水写入失败', { card: card.id, error: String(error) });
       });
 
+      const favor = await grantBotFavor(db, ctx, FAVOR_RULES.gacha, 'gacha');
+      const note = favorGainNote(favor);
       const celebrate = rarity === 'SSR' ? '\n🎉 传说降临！0.5% 的运气！' : rarity === 'SR' ? '\n✨ 史诗品质！' : '';
       const summary = `🃏 ${ctx.authorName} 抽到【${card.name}】· ${rarity}${celebrate}\n` +
         `该卡已拥有 ${cards[card.name]} 张（卡池共 ${GACHA_CARDS.length} 张）\n` +
-        `-${gachaCost} 积分，剩余 ${leftPoints} 分 · 今日 ${usedToday}/${gachaDailyLimit} 次`;
+        `-${gachaCost} 积分，剩余 ${leftPoints} 分 · 今日 ${usedToday}/${gachaDailyLimit} 次` +
+        (note ? `\n${note}` : '');
       const image = cardImagePath(card.id);
       if (!image) return summary;
       try {
@@ -291,12 +299,16 @@ export function registerGameCommands(router: Router, db: BotDatabase): void {
       );
       if (!next) {
         await writeData(db, ctx.userOpenid, { ...data, lastGameAt: Date.now() });
-        return `「${word}」接不下去了，${ctx.authorName} 赢！`;
+        const favor = await grantBotFavor(db, ctx, FAVOR_RULES.idiom, 'idiom');
+        const note = favorGainNote(favor);
+        return `「${word}」接不下去了，${ctx.authorName} 赢！` + (note ? `\n${note}` : '');
       }
       await writeData(db, ctx.userOpenid, {
         ...data, idiom: next, idiomUser: data.idiomUser ?? ctx.userOpenid, lastGameAt: Date.now(),
       });
-      return `接得好！我接「${next}」，轮到你接「${next.slice(-1)}」`;
+      const favor = await grantBotFavor(db, ctx, FAVOR_RULES.idiom, 'idiom');
+      const note = favorGainNote(favor);
+      return `接得好！我接「${next}」，轮到你接「${next.slice(-1)}」` + (note ? `\n${note}` : '');
     },
   });
 

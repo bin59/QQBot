@@ -7,6 +7,8 @@ import { normalizeText, shouldIgnore } from '../text'
 import type { MessageContext } from '../types'
 import { askWithHistory } from './ai'
 import { compileChatRules, DEFAULT_CHAT_RULES, type ChatRuleSetting } from './chatrules'
+import { FAVOR_RULES } from '../favor'
+import { grantBotFavor } from './favor'
 
 /**
  * 群聊闲聊：让机器人能接普通聊天的话，而不只是回命令。
@@ -169,6 +171,8 @@ export function createChatPlugin(
       const rules = bot.settings?.get().chat.rules ?? DEFAULT_CHAT_RULES
       if (!text) text = ruleReply(clean, Math.random(), rules) ?? fallbackReply()
       await bot.reply(ctx, text.slice(0, 300))
+      // 被机器人搭话也算一次互动；每天上限由好感规则统一管，失败不影响回复
+      await grantBotFavor(db, ctx, FAVOR_RULES.chat, 'chat')
       logger.debug('闲聊已回复', {
         scene: ctx.scene,
         trigger,

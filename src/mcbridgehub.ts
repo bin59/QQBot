@@ -1,0 +1,569 @@
+/**
+ * 自研 EasyBot 主程序侧的桥接网关：让现有的 EasyBot 2.x 服务端插件（Bukkit / Velocity 等）
+ * 直接连到本机器人，复用它的聊天/进退服/死亡上报和游戏内绑定命令。
+ *
+ * 协议来自 easybot-team/easybot-bridge（JSON over WebSocket）：
+ *   服务端先发 Hello(0)，插件回 Identify(1)，服务端回 IdentifySuccess(3)；
+ *   之后双方用 Packet(4) 发请求（带 callback_id），接收方用 CallBack(5) 回结果。
+ */
+import type { Server as HttpServer } from 'node:http';
+import crypto from 'node:crypto';
+import WebSocket, { WebSocketServer, type RawData } from 'ws';
+import type { Logger } from './logger';
+import type { BotDatabase, McBindingRow } from './db';
+import type { McBridgeServerConfig, RuntimeSettings } from './settings';
+
+const OP = {
+  Hello: 0,
+  Identify: 1,
+  HeartBeat: 2,
+  IdentifySuccess: 3,
+  Packet: 4,
+  CallBack: 5,
+} as const;
+
+export type BridgeGameEvent =
+  | { kind: 'chat'; serverId: string; player: string; message: string }
+  | { kind: 'join'; serverId: string; player: string }
+  | { kind: 'leave'; serverId: string; player: string }
+  | { kind: 'death'; serverId: string; player: string; message: string; killer?: string };
+
+export interface PendingBind {
+  code: string;
+  serverId: string;
+  playerName: string;
+  uuid: string;
+  expiresAt: number;
+}
+
+export interface BridgeServerState extends McBridgeServerConfig {
+  connected: boolean;
+  pluginVersion: string;
+  serverDescription: string;
+  players: string[];
+  lastSeen: number;
+  pendingBinds: number;
+}
+
+interface BridgeConn {
+  serverId: string;
+  ws: WebSocket;
+  pluginVersion: string;
+  serverDescription: string;
+  lastSeen: number;
+  players: Map<string, string>;
+  alive: boolean;
+}
+
+export interface McBridgeHubOptions {
+  settings: () => RuntimeSettings;
+  db: BotDatabase;
+  log: Logger;
+  /** 测试用：指定后不校验绑定/成员查询，直接走 db */
+  now?: () => number;
+}
+
+export class McBridgeHub {
+  private wss: WebSocketServer | null = null;
+  private readonly conns = new Map<string, BridgeConn>();
+  private eventHandler: ((event: BridgeGameEvent) => void) | null = null;
+  private readonly pending = new Map<string, PendingBind>();
+  private readonly pendingCalls = new Map<string, { resolve: (value: Record<string, any>) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
+  private pingTimer: NodeJS.Timeout | null = null;
+  private readonly now: () => number;
+
+  constructor(private readonly options: McBridgeHubOptions) {
+    this.now = options.now ?? (() => Date.now());
+  }
+
+  setEventHandler(handler: ((event: BridgeGameEvent) => void) | null): void {
+    this.eventHandler = handler;
+  }
+
+  attach(server: HttpServer): void {
+    if (this.wss) return;
+    const wss = new WebSocketServer({ noServer: true });
+    this.wss = wss;
+    server.on('upgrade', (req, socket, head) => {
+      let pathname = '';
+      try {
+        pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+      } catch {
+        socket.destroy();
+        return;
+      }
+      if (pathname !== '/bridge') {
+        socket.destroy();
+        return;
+      }
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.emit('connection', ws, req);
+      });
+    });
+    wss.on('connection', (ws) => this.onConnection(ws));
+    this.pingTimer = setInterval(() => {
+      for (const conn of this.conns.values()) {
+        if (!conn.alive) {
+          conn.ws.terminate();
+          continue;
+        }
+        conn.alive = false;
+        try {
+          conn.ws.ping();
+        } catch {
+          // ignore
+        }
+      }
+    }, 30000);
+    this.pingTimer.unref?.();
+  }
+
+  stop(): void {
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.pingTimer = null;
+    for (const conn of this.conns.values()) {
+      try {
+        conn.ws.close();
+      } catch {
+        // ignore
+      }
+    }
+    this.conns.clear();
+    for (const [, call] of this.pendingCalls) {
+      clearTimeout(call.timer);
+      call.reject(new Error('网关已关闭'));
+    }
+    this.pendingCalls.clear();
+    try {
+      this.wss?.close();
+    } catch {
+      // ignore
+    }
+    this.wss = null;
+  }
+
+  private serverConfigs(): McBridgeServerConfig[] {
+    return this.options.settings().mcBridge?.servers ?? [];
+  }
+
+  private findConfigByToken(token: string): McBridgeServerConfig | null {
+    if (!token) return null;
+    const found = this.serverConfigs().find((item) => item.token === token);
+    return found ?? null;
+  }
+
+  private findConfig(id: string): McBridgeServerConfig | null {
+    return this.serverConfigs().find((item) => item.id === id) ?? null;
+  }
+
+  /** 后台页面用的实时状态：配置 + 在线情况 + 在线玩家 + 待绑定验证码数量。 */
+  state(): BridgeServerState[] {
+    return this.serverConfigs().map((cfg) => {
+      const conn = this.conns.get(cfg.id);
+      return {
+        ...cfg,
+        connected: Boolean(conn && conn.ws.readyState === WebSocket.OPEN),
+        pluginVersion: conn?.pluginVersion ?? '',
+        serverDescription: conn?.serverDescription ?? '',
+        players: conn ? [...conn.players.keys()] : [],
+        lastSeen: conn?.lastSeen ?? 0,
+        pendingBinds: [...this.pending.values()].filter((item) => item.serverId === cfg.id && item.expiresAt > this.now()).length,
+      };
+    });
+  }
+
+  isConnected(serverId: string): boolean {
+    const conn = this.conns.get(serverId);
+    return Boolean(conn && conn.ws.readyState === WebSocket.OPEN);
+  }
+
+  /** 把 QQ 群消息发到游戏内聊天（EasyBot 插件负责广播给在线玩家）。 */
+  sendToChat(serverId: string, text: string): boolean {
+    const conn = this.conns.get(serverId);
+    if (!conn || conn.ws.readyState !== WebSocket.OPEN) return false;
+    this.sendRaw(conn, { op: OP.Packet, exec_op: 'SEND_TO_CHAT', callback_id: '', text });
+    return true;
+  }
+
+  /** 通知插件绑定成功（插件按配置广播文案 + 执行 bind_success 事件命令）。 */
+  notifyBindSuccess(serverId: string, playerName: string, accountId: string, accountName: string): boolean {
+    const conn = this.conns.get(serverId);
+    if (!conn || conn.ws.readyState !== WebSocket.OPEN) return false;
+    this.sendRaw(conn, {
+      op: OP.Packet,
+      exec_op: 'BIND_SUCCESS_NOTIFY',
+      callback_id: '',
+      player_name: playerName,
+      account_id: accountId,
+      account_name: accountName,
+    });
+    return true;
+  }
+
+  notifyUnbind(serverId: string, playerName: string, kickMessage = ''): boolean {
+    const conn = this.conns.get(serverId);
+    if (!conn || conn.ws.readyState !== WebSocket.OPEN) return false;
+    this.sendRaw(conn, {
+      op: OP.Packet,
+      exec_op: 'UN_BIND_NOTIFY',
+      callback_id: '',
+      player_name: playerName,
+      kick_message: kickMessage,
+    });
+    return true;
+  }
+
+  /** 取出并消费一个绑定验证码（群里发「绑定 #code」时调用）。 */
+  takeBindCode(rawCode: string): PendingBind | null {
+    const code = String(rawCode ?? '').trim().replace(/^#/, '');
+    if (!code) return null;
+    const now = this.now();
+    for (const [key, item] of this.pending) {
+      if (item.expiresAt <= now) {
+        this.pending.delete(key);
+        continue;
+      }
+      if (key === code || key.toLowerCase() === code.toLowerCase()) {
+        this.pending.delete(key);
+        return item;
+      }
+    }
+    return null;
+  }
+
+  /** 服务器上玩家绑定的 UUID 缓存（只读，仅用于给机器人绑定记录补 UUID）。 */
+  playerUuid(serverId: string, playerName: string): string {
+    return this.conns.get(serverId)?.players.get(playerName) ?? '';
+  }
+
+  private onConnection(ws: WebSocket): void {
+    let conn: BridgeConn | null = null;
+    ws.on('message', (data: RawData) => {
+      let msg: Record<string, any>;
+      try {
+        msg = JSON.parse(String(data)) as Record<string, any>;
+      } catch {
+        return;
+      }
+      if (!msg || typeof msg !== 'object') return;
+      if (conn) conn.lastSeen = this.now();
+      const op = Number(msg.op);
+      if (op === OP.Identify) {
+        if (conn) return;
+        const cfg = this.findConfigByToken(String(msg.token ?? '').trim());
+        if (!cfg) {
+          this.options.log.warn('群服互通：插件令牌不匹配，已拒绝连接', { description: String(msg.server_description ?? '').slice(0, 40) });
+          try {
+            ws.close(4001, 'token invalid');
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        const old = this.conns.get(cfg.id);
+        if (old && old.ws !== ws) {
+          try {
+            old.ws.close(4000, 'replaced');
+          } catch {
+            // ignore
+          }
+        }
+        conn = {
+          serverId: cfg.id,
+          ws,
+          pluginVersion: String(msg.plugin_version ?? '').slice(0, 40),
+          serverDescription: String(msg.server_description ?? '').slice(0, 100),
+          lastSeen: this.now(),
+          players: new Map(),
+          alive: true,
+        };
+        this.conns.set(cfg.id, conn);
+        this.sendRaw(conn, {
+          op: OP.IdentifySuccess,
+          server_name: cfg.name,
+          support_get_plugin_list: false,
+        });
+        this.options.log.info('群服互通：服务器插件已连接', {
+          server: cfg.id,
+          pluginVersion: conn.pluginVersion,
+          description: conn.serverDescription,
+        });
+        return;
+      }
+      if (!conn) return;
+      if (op === OP.HeartBeat) {
+        this.sendRaw(conn, { op: OP.HeartBeat });
+        return;
+      }
+      if (op === OP.CallBack) {
+        const id = String(msg.callback_id ?? '');
+        const call = this.pendingCalls.get(id);
+        if (call) {
+          this.pendingCalls.delete(id);
+          clearTimeout(call.timer);
+          call.resolve(msg);
+        }
+        return;
+      }
+      if (op === OP.Packet) {
+        void this.handlePacket(conn, msg).catch((error) => {
+          this.options.log.warn('群服互通：处理插件数据包失败', { server: conn?.serverId, op: msg.exec_op, error: String(error) });
+          this.replyCallback(conn!, msg, {});
+        });
+      }
+    });
+    ws.on('pong', () => {
+      if (conn) conn.alive = true;
+    });
+    ws.on('close', () => {
+      if (conn && this.conns.get(conn.serverId) === conn) {
+        this.conns.delete(conn.serverId);
+        this.options.log.info('群服互通：服务器插件已断开', { server: conn.serverId });
+      }
+    });
+    ws.on('error', () => {
+      // close 事件会收尾
+    });
+    // 服务端先发 Hello，插件收到后才会回 Identify
+    this.sendRaw(null, {
+      op: OP.Hello,
+      version: '2.4.0-qqbot',
+      system: 'qqbot-bridge',
+      dotnet: process.version,
+      session_id: crypto.randomUUID(),
+      token: '',
+      interval: 120,
+    }, ws);
+  }
+
+  private sendRaw(conn: BridgeConn | null, packet: Record<string, unknown>, socket?: WebSocket): void {
+    const ws = socket ?? conn?.ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    try {
+      ws.send(JSON.stringify(packet));
+    } catch {
+      // ignore
+    }
+  }
+
+  private replyCallback(conn: BridgeConn, request: Record<string, any>, fields: Record<string, unknown>): void {
+    const callbackId = String(request.callback_id ?? '');
+    if (!callbackId) return;
+    this.sendRaw(conn, {
+      op: OP.CallBack,
+      callback_id: callbackId,
+      exec_op: String(request.exec_op ?? ''),
+      ...fields,
+    });
+  }
+
+  private async handlePacket(conn: BridgeConn, msg: Record<string, any>): Promise<void> {
+    const cfg = this.findConfig(conn.serverId);
+    if (!cfg) return;
+    const exec = String(msg.exec_op ?? '');
+    switch (exec) {
+      case 'NEED_SYNC_SETTING': {
+        this.sendSyncSettings(conn);
+        this.replyCallback(conn, msg, {});
+        return;
+      }
+      case 'PLAYER_JOIN': {
+        const player = (msg.player && typeof msg.player === 'object' ? msg.player : {}) as Record<string, any>;
+        const name = String(player.player_name ?? '').trim();
+        const uuid = String(player.player_uuid ?? '').trim();
+        if (name) {
+          conn.players.set(name, uuid);
+          if (uuid) conn.lastSeen = this.now();
+        }
+        const bound = name ? await this.findBinding(cfg, name) : null;
+        const kick = cfg.forceBind && !bound;
+        this.replyCallback(conn, msg, {
+          kick,
+          kick_message: kick ? cfg.bindKickMessage : '',
+        });
+        return;
+      }
+      case 'SYNC_MESSAGE': {
+        if (!cfg.relayGameToQQ) return;
+        const player = (msg.player && typeof msg.player === 'object' ? msg.player : {}) as Record<string, any>;
+        const name = String(player.player_name ?? player.player_name_raw ?? '').trim();
+        const message = String(msg.message ?? '').replace(/[\r\n]+/g, ' ').trim();
+        if (name && message) this.emitEvent({ kind: 'chat', serverId: cfg.id, player: name, message });
+        return;
+      }
+      case 'SYNC_ENTER_EXIT_MESSAGE': {
+        const player = (msg.player && typeof msg.player === 'object' ? msg.player : {}) as Record<string, any>;
+        const name = String(player.player_name ?? player.player_name_raw ?? '').trim();
+        const uuid = String(player.player_uuid ?? '').trim();
+        const isEnter = msg.is_enter === true;
+        if (name) {
+          if (isEnter) conn.players.set(name, uuid);
+          else conn.players.delete(name);
+        }
+        if (name && cfg.relayJoinLeave) {
+          this.emitEvent({ kind: isEnter ? 'join' : 'leave', serverId: cfg.id, player: name });
+        }
+        return;
+      }
+      case 'SYNC_DEATH_MESSAGE': {
+        if (!cfg.relayDeath) return;
+        const player = (msg.player && typeof msg.player === 'object' ? msg.player : {}) as Record<string, any>;
+        const name = String(player.player_name ?? player.player_name_raw ?? '').trim();
+        const raw = String(msg.raw ?? '').replace(/[\r\n]+/g, ' ').trim();
+        const killer = String(msg.killer ?? '').trim();
+        if (name) this.emitEvent({ kind: 'death', serverId: cfg.id, player: name, message: raw, killer: killer || undefined });
+        return;
+      }
+      case 'START_BIND': {
+        const player = String(msg.player_name ?? '').trim();
+        if (!player || !cfg.allowBind) {
+          this.replyCallback(conn, msg, { code: '', time: '' });
+          return;
+        }
+        const code = this.createBindCode();
+        const expiresAt = this.now() + cfg.bindMinutes * 60_000;
+        this.pending.set(code, {
+          code,
+          serverId: cfg.id,
+          playerName: player,
+          uuid: conn.players.get(player) ?? '',
+          expiresAt,
+        });
+        const time = new Date(expiresAt);
+        const pad = (value: number): string => String(value).padStart(2, '0');
+        this.replyCallback(conn, msg, {
+          code,
+          time: `${pad(time.getHours())}:${pad(time.getMinutes())}`,
+        });
+        this.options.log.info('群服互通：玩家发起绑定', { server: cfg.id, player });
+        return;
+      }
+      case 'CONFIRM_BIND': {
+        this.replyCallback(conn, msg, {
+          success: false,
+          message: '暂不支持跨平台绑定，请在 QQ 群发送「绑定 #code」',
+          bound_platforms: '',
+        });
+        return;
+      }
+      case 'QUERY_BIND_STATUS': {
+        const player = String(msg.player_name ?? '').trim();
+        const rows = await this.findBindings(cfg, player);
+        const accounts: Array<{ platform: string; name: string; uuid: string }> = [];
+        for (const row of rows) {
+          accounts.push({
+            platform: 'qq',
+            name: await this.memberName(row.qqOpenid),
+            uuid: row.qqOpenid,
+          });
+        }
+        this.replyCallback(conn, msg, { is_bound: rows.length > 0, social_accounts: accounts });
+        return;
+      }
+      case 'GET_SOCIAL_ACCOUNT':
+      case 'GET_BIND_INFO': {
+        const player = String(msg.player_name ?? '').trim();
+        const rows = await this.findBindings(cfg, player);
+        const row = rows[0];
+        if (!row) {
+          this.replyCallback(conn, msg, { name: '', platform: 'qq', uuid: '', id: '', bind_names: '', time: '' });
+          return;
+        }
+        const name = await this.memberName(row.qqOpenid);
+        this.replyCallback(conn, msg, {
+          name,
+          platform: 'qq',
+          uuid: row.qqOpenid,
+          id: row.qqOpenid,
+          bind_names: name,
+          time: row.boundAt ?? '',
+        });
+        return;
+      }
+      case 'IS_AUTHENTICATED': {
+        const player = String(msg.player_name ?? '').trim();
+        const rows = await this.findBindings(cfg, player);
+        this.replyCallback(conn, msg, { authenticated: rows.length > 0 });
+        return;
+      }
+      case 'SERVER_STATE_CHANGED': {
+        const raw = String(msg.players ?? '').trim();
+        const names = raw
+          .split(/[,，;；|\s]+/)
+          .map((item) => item.trim())
+          .filter(Boolean)
+          .slice(0, 200);
+        conn.players = new Map(names.map((name) => [name, conn.players.get(name) ?? '']));
+        return;
+      }
+      case 'REPORT_PLAYER': {
+        const name = String(msg.player_name ?? '').trim();
+        const uuid = String(msg.player_uuid ?? '').trim();
+        if (name && uuid) conn.players.set(name, uuid);
+        return;
+      }
+      case 'DATA_RECORD':
+        return;
+      default: {
+        this.replyCallback(conn, msg, {});
+      }
+    }
+  }
+
+  private sendSyncSettings(conn: BridgeConn): void {
+    // sync_mode / sync_money 由 EasyBot 主程序控制金币换算显示，这里保持 0（不显示金币）
+    this.sendRaw(conn, {
+      op: OP.Packet,
+      exec_op: 'SYNC_SETTINGS_UPDATED',
+      callback_id: '',
+      sync_mode: 0,
+      sync_money: 0,
+    });
+  }
+
+  private createBindCode(): string {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      if (!this.pending.has(code)) return code;
+    }
+    return String(this.now()).slice(-6);
+  }
+
+  private async findBinding(cfg: McBridgeServerConfig, playerName: string): Promise<McBindingRow | null> {
+    const rows = await this.findBindings(cfg, playerName);
+    return rows[0] ?? null;
+  }
+
+  /** 绑定记录按配置平台优先查，兼容同一角色在另一平台也登记过的情况。 */
+  private async findBindings(cfg: McBridgeServerConfig, playerName: string): Promise<McBindingRow[]> {
+    if (!playerName) return [];
+    const out: McBindingRow[] = [];
+    try {
+      const primary = await this.options.db.getMcBindingByPlayer(cfg.platform, playerName);
+      if (primary) out.push(primary);
+      const other = cfg.platform === 'java' ? 'bedrock' : 'java';
+      const second = await this.options.db.getMcBindingByPlayer(other, playerName);
+      if (second) out.push(second);
+    } catch {
+      // 数据库不可用时按未绑定处理
+    }
+    return out;
+  }
+
+  private async memberName(openid: string): Promise<string> {
+    try {
+      const member = await this.options.db.getMember(openid, 'group');
+      return member?.groupName || member?.name || openid;
+    } catch {
+      return openid;
+    }
+  }
+
+  private emitEvent(event: BridgeGameEvent): void {
+    try {
+      this.eventHandler?.(event);
+    } catch (error) {
+      this.options.log.warn('群服互通：事件处理失败', { error: String(error) });
+    }
+  }
+}

@@ -1,5 +1,181 @@
 # 变更记录
 
+## 2.55.0 (2026-12-20)
+
+- **新人入群欢迎**（有人进群 `GROUP_MEMBER_ADD` → 自动发一张 Markdown 欢迎卡，网页可配）：
+  - `src/welcome.ts` 纯规则：默认标题 `🎉 欢迎入群`、欢迎语 `{at} 欢迎加入本群～`、提示行 `🎉 欢迎加入本群
+💬 请遵守本群规则，玩得开心～`、配图 `/welcome-card.png`；占位符 `{at}`（Markdown 用官方 `<qqbot-at-user id="…" />` 真 @ 新人，纯文本退 `@昵称`）`{name}` `{group}` `{time}`；`welcomeActiveFor`（总开关 + 开启群名单 + 机器人群白名单）；`resolveWelcomeImage`（https 原样 / 本站路径拼媒体基址 / 没基址返回空）。
+  - **卡片按钮**（指令按钮）：第一行 `菜单`→`/menu`、`今日运势`→`/运势`、`猫咪指南`→`/玩法`；第二行 `关闭提示`→`/入群欢迎 关`（4 字以内，避免 QQ 截断）；`buttons=false` 时整行不发。
+  - `src/features/welcome.ts`：`buildMemberWelcome` / `sendMemberWelcome`（Markdown + 按钮 → 纯文本 + 按钮 → 纯文本 三级降级）、`welcomeImageUrl`、`createWelcomePlugin`（`src/index.ts` 注册，同一人同群 60 秒去重，跳过 appId，先查事件昵称再回档案、最后「新朋友」）、`registerWelcomeCommands`。
+  - 配置 `RuntimeSettings.welcome = { enabled(true), title, greeting, notes, image, buttons(true), groups[] }`（`settings.ts` 默认 + `applySettingsPatch` 校验：标题≤40 / 欢迎语≤200 / 提示≤400 / 配图≤500 且只能 https 或 `/xxx` / groups 去重）；`groups` 空 = 所有群都发。
+  - 命令 `/入群欢迎`（管理员，别名 `/新人欢迎`、`/新成员欢迎`）：状态 / `关`（名单空时自动转成「指定群」名单 = 已知群除去本群）/ `开`（并打开总开关）/ `测试`（立刻发示例卡到本群）。`/config` 状态里补了说明：`/config welcome` 是机器人进群欢迎，新人进群欢迎走 `/入群欢迎` 或网页。
+  - 配图：`scripts/gen-welcomecard.cjs` 生成 `public/welcome-card.png`（1200×600 粉色欢迎卡），`/welcome-card.png` HTTP 路由免鉴权（同 `/bot-card.png`）。
+  - 后台接口 `src/features/welcomeapi.ts`：GET `/api/welcome/overview`（配置 + 群列表含 `active` + 预览 + 今日/累计入群 + 最近入群）、POST `/api/welcome/preview`（按请求体文案预览不保存）、POST `/api/welcome/test`（选群发示例卡）、GET `/api/welcome/recent`；DB 未启用回 503。数据**不新增表**（最近入群读 `bot_events` 的 `GROUP_MEMBER_ADD`）。
+  - 网页后台左侧「群玩法 → 👋 新人欢迎」（`?tab=welcome`）：欢迎卡配置卡（总开关 / 按钮开关 / 标题 / 配图 / 欢迎语 / 提示文字 / 在哪些群发 multi-select / 保存 / 预览当前文案 / 选群发示例卡）、4 张统计卡、**卡片预览**（Markdown 原文 + 配图提示）、**最近入群** 表。
+  - 菜单图重生成：130 命令 4 页（`入群欢迎` 进群管·审核组）。
+  - 测试 `tests/welcome.test.ts` 11 条（模板/按钮/生效范围/校验、插件发送与 60 秒去重、白名单与关开关、三级降级、命令、接口概览/预览/测试/503、配图解析）；全量 **440/440**。真实库无头 Edge 截图确认「新人欢迎」页正常（4 群、预览带 `https://qqbot.mchappyhut.club/welcome-card.png`），`/welcome-card.png` 200。
+- 出 `dist-deploy/qqbot-patch-20261220-1553-update.tar.gz` / `-full.tar.gz`；改后端 TS + 前端页面 + 静态资源，必须重启；无需数据库迁移（无新表、无新列）。
+
+## 2.54.0 (2026-12-20)
+
+- **每日玩法播报（定时推送 + 可选群 + 网页配置）**：
+  - 新配置 `RuntimeSettings.funDigest = { enabled, time(默认 12:00, HH:MM 东八区), groups[] }`，存在 `bot_settings.runtime`；空 groups = 不发。
+  - `Scheduler` 的 30 秒 tick 调用 `runFunDigestTick`（`src/features/funpush.ts`）：到点且当天没发过 → 给每个勾选的群发一条「今日玩法速报」（今日推荐 3 个按日期轮换 + 今日赛马 6 匹马 + 玩法一览，带欢迎卡同款分类按钮；Markdown 失败退纯文本+按钮，再退纯文本）。发完把日期写进 `bot_settings.fun_digest_last`，同一天只发一次、重启不重复。
+  - 网页后台「群玩法 → 🎮 趣味玩法」顶部新增**每日玩法播报配置卡**：开关 / 每天时间 / 要发到哪些群（多选勾群）/ 保存 / 立即发送播报 / 重新读取；同时可改 **@机器人 欢迎卡标题与介绍**（`RuntimeSettings.guide`，默认 `🎃猫娘机器人` / 用户给的那句介绍），改完立即生效。
+  - 新命令 `/玩法播报`（管理员，别名 `玩法日报`、`每日玩法`）：`开 [HH:MM]` 把本群加入名单并开启 / `关` 移出本群 / `现在` 立刻发本群 / 不带参数看状态（含群名列表、今天发没发）。
+  - 新接口：`GET /api/fun/overview` 多了 `digest`（状态/时间/群名单/今天待发·到点·已发）；`POST /api/fun/digest/send`（立即发送，可传 `groups` 覆盖；发到已保存名单时记当天已发）。`handleFunApi` 入参多了 `bot` / `body`。
+  - `settings.ts`：`applySettingsPatch` 校验 funDigest（时间 HH:MM 归一化、群名单去重）与 guide（标题 ≤40、介绍 ≤300，空拒绝）；`defaultSettings` 默认 `funDigest` 关闭、`guide` 为新文案。
+- **@猫娘 信息更新**：欢迎卡标题 → `# 🎃猫娘机器人`，介绍 → `> 南瓜国际服ai助手，陪你玩转群聊的猫娘助手～签到、抽卡、钓鱼、运势、好感、养成、小游戏都在这儿。`；纯文本降级版同步；图片 alt 用标题；重生成配图 `public/bot-card.png`（🎃标题 + 南瓜副标题 + 南瓜图案，`scripts/gen-botcard.cjs`）；后台侧边栏/页面标题品牌也改成 🎃猫娘机器人。
+- 菜单生成器加 `/玩法播报`（129 条命令上菜单，4 页重生成）。
+- 新增 `tests/funpush.test.ts` 5 条（状态机 / 内容轮换 / tick 到点发送与同日去重、次日再发 / 参数校验 / `/玩法播报` 命令）；`tests/funapi.test.ts` 加 1 条（overview 带播报状态 + POST 立即发送 + 记日期 + 空名单 400）；`tests/fun.test.ts` 欢迎卡断言改成新文案。全量 **429/429**。
+- 验证：`npm run check` / `build` 通过；真实库无头 Edge 截图 `logs/shot-digest-254.png` 看板正常（开关/时间/4 个群勾选/欢迎卡标题介绍都在）；用真实服务 POST /api/settings 存播报配置→ overview 显示 `waiting 今天 12:00 发送` → 再还原为关闭（已还原，apiKey 保留）。
+- 无新表、无数据库结构变更；出 `dist-deploy/qqbot-patch-20261220-0014-update.tar.gz` 与 `-full.tar.gz`，解压覆盖后 `systemctl restart qqbot`。
+
+# 变更记录
+
+## 2.53.0 (2026-12-19)
+
+- **后台左侧菜单补上「群玩法 → 🎮 趣味玩法」**（之前 2.52.0 只做了群内命令，后台没入口，这次补齐）：
+  - 左侧群玩法分组新增一项（深链 `?tab=fun`）；「群玩法」组自动展开。
+  - 页面：6 张统计卡（成就解锁次数 & 人数 / 今日赛马押注 & 总押注·未结算·已中 / 转盘今日·累计 / 投票进行中 / 群宠物 / 结缘 + 炸弹进行中）；**今日赛马** 6 匹马赔率·冠军·开奖状态 + 今日押注明细（押的马、下注、赔率、待开奖/赢/输、派奖）；**群投票** 实时计票进度条（分组名、发起人、票数、百分比）；**群宠物** 列表（群、宠物、等级形态、经验、被喂次数、最近喂的人）；**结缘** 列表；**成就徽章墙**（14 个徽章 + 全网解锁人数 + 奖励）；**转盘流水**。
+  - 新增 `src/features/funapi.ts`：GET `/api/fun/overview` `/api/fun/race?day=` `/api/fun/wheel` `/api/fun/votes` `/api/fun/pets` `/api/fun/bonds` `/api/fun/achievements` `/api/fun/bombs`；`src/http.ts` 在 `/api/fortune` 后分流；数据库未启用时明确回 503（不出假数据）。
+  - `db.ts` 新增聚合/列表：`funOverviewStats(day)`、`achievementUnlockCounts()`、`listWheelLogs()`、`listRecentVotes()`、`listAllPets()`、`listRecentBonds()`、`listActiveBombs()`（NullDatabase 同步补齐）。
+  - 新增 `tests/funapi.test.ts` 4 条（概览 / 赛马明细 / 投票计票 / 宠物等级 / 结缘 / 405·404 / 503）；全量 **423/423**。真实库灌了临时数据无头 Edge 截图确认 `logs/shot-fun-253.png`，截图后已清掉测试数据。
+  - 出 `dist-deploy/qqbot-patch-20261219-2352-update.tar.gz` / `-full.tar.gz`：改了后端 TS（新增接口）与 index.html，必须重启，无数据库结构变更。
+
+## 2.52.0 (2026-12-19)
+
+- **趣味玩法一次加齐**（「全部添加」）：群周报 / 成就徽章 / 赛马押注 / 幸运转盘 / 数字炸弹 / 群投票 / 群宠物 / 结缘 / 每日塔罗，共 12 条新命令（周报、成就、赛马、押注、转盘、数字炸弹、投票、宠物、喂宠物、结缘、塔罗、玩法）。
+  - `src/fun.ts` 纯规则：赛马 6 匹马/赔率/冠军按日期哈希（同一天固定，不落库）、转盘权重奖池、数字炸弹猜数、宠物 8 级形态、22 张大阿尔卡那塔罗、14 个成就定义、欢迎卡 8 个分类。
+  - `src/features/fun.ts` 命令（全部走签到积分账户，和 /签到 /抽卡 同一份）：
+    - **赛马 / 押注**：`/押注 马号 积分`（5~200，每人每天一注）扣积分下注，20:00 后 `/赛马` 自动结算按赔率派奖；`bot_race_bets`。
+    - **转盘**：花 5 积分转一次每天 3 次，奖池 积分 2/5/10/20/50、群宠经验 +5、谢谢参与；`bot_wheel_logs`。
+    - **数字炸弹**：`/数字炸弹 [上限]` 开局，猜错缩范围、猜中 BOOM 结束；`bot_bombs`（每会话一条）。
+    - **群投票**：`/投票 标题 | 选项1 | 选项2` 发起，`/投票 编号 选项号` 投票（可改票）、`/投票 编号` 看结果（进度条）、`/投票 结束 编号`、`/投票 列表`；`bot_votes` + `bot_vote_ballots`。
+    - **群宠物**：`/喂宠物` 领养并 +5 经验（全群 60 秒冷却），8 级形态蛋蛋→…→传说，`/宠物` 看状态与 `/宠物 改名`；`bot_pets`。
+    - **结缘**：双向好感合计 ≥30 才能 `/结缘 @群友`，`/结缘 解除 @群友`；`bot_bonds`（按 openid 排序）。
+    - **成就**：看 `/成就` 时按 14 个条件自动解锁并奖积分（10~50，不重复发），`bot_achievements`；`@群友` 只看不开。
+    - **周报**：`db.weekReportStats` 聚合最近 7 天消息（条数/字数/时段/每天）与命令使用、签到、好感、钓鱼/图鉴。
+    - **每日塔罗**：`/塔罗` 按 openid+日期哈希，同一天固定，正/逆位牌意与今日指引。
+    - **玩法导航** `/玩法 [分类]`：不带分类再发一次欢迎卡；带分类列出该分类的命令。
+  - DB：新增 8 张表（`achievements` / `race_bets` / `wheel_logs` / `bombs` / `votes` / `vote_ballots` / `pets` / `bonds`，共 52 张），`deploy/migrations/015-fun.sql` + `deploy/schema.sql` 同步；table 总表数 44→52。
+- **@机器人 欢迎卡**（`src/features/guide.ts` + 新插件）：群里只 @机器人 时回 Markdown 卡片——介绍 + 配图（`![猫娘机器人 #640px #320px](media_base/bot-card.png)`）+ **8 个功能分类按钮一排两个**（🎮娱乐 / 💗互动 / 🐾养成 / 🏆排行 / 🎉活动 / 🖥服务器 / 🔧工具 / 📖全部，点击自动发 `/玩法 <分类>`）。
+  - 配图 `public/bot-card.png`（1200×600，`scripts/gen-botcard.cjs` 生成），本机 HTTP 新增免鉴权路由 `/bot-card.png`，URL 走 `media_base` 设置（未配置时不带图、按钮照常）。
+  - 插件排在闲聊/AI 之前；只拦截「只有 @ 没有别的文字」的情况，带文字/带命令照旧；同人 5 秒冷却避免连点刷屏；markdown 发不出降级纯文本+按钮再降级纯文本。
+- 菜单图重新生成（128 条命令 / 4 页）：第 2 页新增「娱乐 · 趣味」（赛马/押注/转盘/数字炸弹），第 4 页新增「趣味 · 养成」（周报/成就/宠物/喂宠物/结缘/塔罗/投票/玩法）。
+- 新增 `tests/fun.test.ts` 12 条（纯规则 + 每个新命令 + 欢迎卡插件 + 玩法导航），全部通过；真实 MySQL 建表/读写自检通过；`/bot-card.png` 路由本地 200 验证。
+- 出 `dist-deploy/qqbot-patch-20261219-2315-update.tar.gz`（1.9M，完整 dist + public/index.html + 菜单图 + bot-card.png + 文档 + UPDATE.md）与 `-full.tar.gz`（10M+）。解压覆盖到 /opt/qqbot 后 `systemctl restart qqbot`；启动自动建 8 张新表，无需手工迁移。
+
+## 2.51.0 (2026-12-19)
+
+- **好感度防刷：短时间不能一直加**（需求：「每个好感度都不能短时间一直加要有限制」）：
+  - **同来源冷却**（`FAVOR_RULES.cooldownSec`）：聊天 / AI 对话 180 秒、成语接龙 120 秒、钓鱼 / 抽卡 60 秒（签到本来一天一次，0）；冷却内同一来源不再加分。
+  - **滚动 1 小时上限** `botHourlyCap = 15`：不管用哪种来源，最近 60 分钟对机器人的好感最多 +15 分（轮流刷也封顶）。
+  - **每天上限** `botDailyCap = 50` 保留（东八区 0 点重置）。
+  - **送好感冷却** `giftGapSec = 600`：两次 `/送好感` 至少间隔 10 分钟（换对象也算），不可能一口气把每天 3 次全送出去；同一人每天一次、每天 3 次不变。
+  - 限流数据用 `bot_favor_logs` 的 `created_at` 算（新增 `db.getBotFavorLimit` / `db.getLastFavorGiftAgo`，重启不丢）；流水写入改为 `await`（上次是异步 fire-and-forget，下一条消息看不到）；同一用户的加分加进程内串行队列 `withFavorLock`，并发消息不会同时过冷却。
+  - 没加到分时命令回复会说明原因：`好感冷却中，X 分钟后再互动才会计分` / `这一小时的好感已经拿满 15 分啦` / `今天的好感已经拿满 50 分啦`（`favorGainNote` 新增 `limited`/`waitSec`）。聊天静默不加，不刷屏。
+  - `/好感度` 面板新增「本小时 X/15 分」、送好感间隔说明与一行防刷规则；后台「群玩法 → 好感度」底部规则说明同步；`/api/favor/overview` 的 `rules` 带 `botHourlyCap`/`cooldownSec`/`giftGapSec`/`limitText`。
+  - 新增 `tests/favor.test.ts` 2 条（机器人好感同来源冷却 + 小时上限 + 每天上限；/送好感 10 分钟间隔），原有送礼用例补 `clock.advance` 跳冷却；全量 **407/407**。
+  - 出 `dist-deploy/qqbot-patch-20261219-2154-update.tar.gz` / `-full.tar.gz`；本次只改后端逻辑与前端文案，无数据库结构变更、无需迁移。
+
+## 2.50.0 (2026-12-19)
+
+- **后台「群玩法 → 🔮 运势」页**（左侧群玩法分组新增一项，深链 `?tab=fortune`）：
+  - 6 张概览卡：今日运势人数 / 平均分 / 今日最旺 / 今日最需要小心 / 大吉+中吉占比 / 语料条数；6 档等级分布表（人数、占比、今日点评）+ 今日签文构成（观音灵签 / 每日三签各几人）与热门幸运色。
+  - **今日运势榜**：按分数倒序，支持搜名字 / OpenID、切换前 30/50/100 名；点行直接看 TA 今天的完整运势。
+  - **群友运势查询**：复用公共选群友组件（搜名字 / OpenID，↑↓ 选、回车看），展示和群里 `/运势` 完全一致的那一份（评分、签文、宜忌、7 项分运、幸运锦囊、今日一句）。
+  - **语料库**：列出总条数与 6 个开源项目及许可。
+- 新增 `src/features/fortuneapi.ts` 3 个 GET 接口（`/api/fortune/overview`、`/api/fortune/board?limit=&q=`、`/api/fortune/member?openid=`），`src/http.ts` 统一分流；运势纯函数计算，**不落库、不加表**。
+- 榜单口径：只算**发过言**的群友（`messageCount > 0`）——Q群导入的占位行名字可能是乱码（32 位哈希 / QQ 号），进榜会把统计带偏；概览卡提示也改成「只算发过言的群友」。
+- 顺手修：`/api/fortune/member` 与好感度 `memberNameOf` 调 `db.getMember(openid)` 没传 `scene` 永远查不到人（档案分 group / c2c 两条），现在先 group 再 c2c 兜底。
+- 新增 `tests/fortuneapi.test.ts` 4 条（概览统计与逐人对账、榜排序/搜索/成员结果与 `/运势` 一致、占位行不计、无档案不出假数据）；全量 **405/405**。无头 Edge 看板截图确认：概览卡 24 人 / 平均 45.8、24 行榜、语料库 24974 条与 6 个来源正常。
+- 出 `dist-deploy/qqbot-patch-20261219-2105-update.tar.gz`（完整 dist + index.html + 菜单图 + 文档 + UPDATE.md）与 `-full.tar.gz`。增量按 /opt/qqbot 相对路径打包，解压覆盖后 `systemctl restart qqbot`；必须重启、无需改 `.env`、无需数据库迁移。
+
+## 2.49.0 (2026-12-19)
+
+- **每日运势 v2：接入开源语料，扩到约 2.55 万条**（`/运势`、`/md模板 运势`、`/抽签`、`/一言` 共用）：
+  - 新增 `src/fortune.ts`（纯函数，按「用户 + 东八区日期」确定性生成）与 `src/data/fortune.ts`（约 2.4MB 自动生成语料），构建脚本 `scripts/build-fortune-data.mjs` 可重复跑。
+  - 语料来源（全部开源，许可与条数见 README）：ruanyf/fortunes（BSD，19,426 条金句 + 99 条建议）、mmlong818/daily-fortune（MIT，600 组每日三签 / 4,176 条分项运势）、hhym/guanyinlingqian（数据 CC BY 4.0，100 签观音灵签）、10XuQ/astrbot_plugin_goodluck（MIT）、16bh/dsh-pc-almanac（MIT）、6tail/lunar-javascript 1.7.9（MIT，黄历宜 109 / 忌 85 词）。
+  - `/运势` 输出升级：评分与 6 档等级点评 + 进度条、今日签文（观音灵签 / 每日三签按等级匹配等第）、黄历宜忌 + 现代宜忌各 2 条、7 项分项运势（恋爱/事业/财运/健康/人际/干饭/摸鱼）、幸运数字/颜色/方位/物/地点/行动/黄金时段、今日一句（带出处）、今日建议。
+  - `/抽签` 从 700 签里随机抽（观音灵签 35% / 每日三签 65%）带签诗与签意；`/一言` 换成 19,426 条金句池；`/md模板 运势` 与 `/运势` 共用同一套结果（以前是另一套少量示例）。
+  - 旧内置 FORTUNES / YI / JI / QUOTES 常量移除（`dailySeed` 等导出保留）；菜单描述随新指令说明重新生成。
+  - 新增 `tests/fortune.test.ts` 7 条；验证：`npm run check` / `npm run build` 通过，全量测试 **401/401**。
+- 出 `dist-deploy/qqbot-patch-20261219-1943-update.tar.gz`（1.9M，完整 dist + index.html + 4 页菜单图 + 文档 + UPDATE.md，149 项）与 `-full.tar.gz`（9.7M，200 项）。增量按 /opt/qqbot 相对路径打包，`tar -xzf … -C /opt/qqbot` 覆盖后 `systemctl restart qqbot`；本次改了后端 TS 必须重启，无需数据库迁移。
+
+## 2.48.0 (2026-12-19)
+
+- **好感度系统**（三套好感共用一份规则 `src/favor.ts`）：
+  - **群友 ↔ 机器人**：签到 +5、钓鱼 +3、抽卡 +2、成语接龙 +2、群聊 / AI 对话 +1，每天最多 +50（跨天重置）；等级 Lv.1「陌生」→ Lv.8「羁绊」（0/10/30/60/100/200/400/800 分）。`/好感度` 看自己（等级、进度条、今日已得、收到群友好感），`/好感榜` 看排行。
+  - **群友 ↔ 群友**：`/送好感 @群友 [留言]` 每次 +3，每天 3 次、同一人每天一次，不能送自己；`/好感度 @群友` 看双向好感与合计；`/好感榜 群友` 人气榜、`/好感榜 CP` 关系榜；榜单统一 markdown + 翻页 / 跳榜按钮。
+  - **AI 对话好感**：`askWithHistory` 把长期好感等级注入系统提示词，按 Lv.1~Lv.8 给不同语气要求（0 分不注入、要求模型不报分数、不编造关系）；闲聊与 `/ai` 都累计好感。
+  - **数据库**：新增 `bot_favor_bot` / `bot_favor_pairs` / `bot_favor_logs` 三张表，启动自动建表；`deploy/schema.sql`、`deploy/migrations/014-favor.sql` 同步，`counts()` 纳入这三张表。
+  - **网页后台**：群玩法分组新增「💗 好感度」页——6 张概览卡、机器人榜 / 人气榜 / CP 榜切换、好感流水筛选；接口 `GET /api/favor/overview`、`GET /api/favor/boards?kind=bot|received|pairs`、`GET /api/favor/logs?kind=&keyword=&openid=&limit=&offset=`。
+  - **菜单**：`scripts/gen-menu.cjs` 补登之前漏掉的 `群公告` / `我的资料` / `词云屏蔽`，新增「娱乐 · 好感」分组（共 116 条命令），重新生成 4 页菜单图并调整分页避免第 2 页溢出被裁。
+  - 新增 `src/favor.ts`、`src/features/favor.ts`、`src/features/favorapi.ts`、`tests/favor.test.ts`（13 条）；改动 `src/db.ts`、`src/features/{popular,games,chat,ai}.ts`、`src/registry.ts`、`src/http.ts`、`public/index.html`、`scripts/gen-menu.cjs`。
+  - 验证：`npm run check` / `npm run build` 通过，全量测试 **394/394**（新增 13 条）；菜单图 4 页目测无裁切。
+- 出 `dist-deploy/qqbot-patch-20261219-1926-update.tar.gz`（1.1M，完整 dist + public/index.html + 4 页菜单图 + 文档 + UPDATE.md + 014 迁移，148 项）与 `-full.tar.gz`（8.9M，195 项）。增量按 /opt/qqbot 根目录相对路径打包，`tar -xzf … -C /opt/qqbot` 覆盖后 `systemctl restart qqbot`；本次改了后端 TS 必须重启，3 张新表启动自动建（或手动执行 `deploy/migrations/014-favor.sql`）。
+
+## 2.47.0 (2026-12-18)
+
+- **对照官方最新变更记录补齐增量能力**（`bot.q.qq.com/wiki/develop/api-v2/changelog.html`，最新一条就是今天 20261218）：
+  - **20261211 四类新事件**：`GROUP_BOT_PROACTIVE_MSG_CHANGE` / `GROUP_BOT_RECV_SCOPE_CHANGE` / `GROUP_MEMBER_ROLE_CHANGE` / `GROUP_BOT_PERMISSION_CHANGE` 纳入事件识别并写成人话摘要（含开关前后值、角色、权限项与授权状态），自动进 `bot_events` 和插件 `onEvent`；Intent 都是默认已订阅的 `GROUP_AND_C2C_EVENT`，无需改 `.env`。
+  - **20261218 事件下线兼容**：`GROUP_MSG_RECEIVE` / `GROUP_MSG_REJECT` 已合并到 `GROUP_BOT_RECV_SCOPE_CHANGE`，老事件仍认但摘要里标注已下线。
+  - **新接口**：`GET /v2/groups/{openid}/announces`（公告 + 入群须知，游标分页）、`GET /v2/users/{openid}/info`（昵称/头像/主动推送开关）。后台新增 `/api/groups/state`、`/api/groups/announces`、`/api/users/info`；概览页加「官方群资料与公告」卡片（选群查状态/公告）；群命令加 `/群公告`、`/我的资料`，`/群信息` 从裸 JSON 改为人话展示 `owner_openid` / `union_group_openid` / `admin_permissions`。
+  - **20261218 自动建议 `suggest_prompt`**：单聊文本 / Markdown 最多 3 条、每条 ≤20 字，`POST /send` 与后台「发消息」页都支持；同时接入 `is_wakeup` 互动召回与 `msg_type=6` 输入中状态类型，富媒体/卡片带建议会被拦下。
+  - **新字段类型**：`union_openid` / `union_group_openid`，events 与群资料展示带统一标识；权限项统一翻译成人话。
+- 新增 `src/official.ts`（纯函数：事件描述、权限/公告/群状态格式化、自动建议校验）与 `tests/official-latest.test.ts`；改动 `src/types.ts`、`src/api.ts`、`src/bot.ts`、`src/http.ts`、`src/features/moderation.ts`、`public/index.html`。
+- 验证：`npm run check` / `npm run build` 通过，全量测试 **381/381**（新增 4 个用例含 HTTP 接口集成）。群公告接口需平台白名单（11253），用户基本信息需好友关系（40184001），未开通时后台会显示官方错误码。
+
+## 2.46.2 (2026-12-18)
+
+- **左侧菜单分组折叠**：原来 18 个一级项 + 9 个服务器子项全平铺，现在只保留「概览 / 发消息 / 服务器」三项常驻，其余收进 4 个可折叠分组——消息互动（消息记录、事件记录、AI 对话）、群玩法（活动、定时、图库、群友档案、抽卡图鉴）、命令配置（命令列表、自定义命令、本地台词、命令统计）、系统（数据管理、运行日志、设置）。默认收起，首屏 3 行 + 4 个组标题；展开状态存 localStorage，切到组内页面或深链进页时自动展开对应分组。
+- 只改 `public/index.html`，无后端 / 数据库改动；测试 **377/377**。
+
+## 2.46.1 (2026-12-18)
+
+- **修 MCSM 面板混合内容**：线上后台是 HTTPS 时嵌 `http://IP:端口` 会被浏览器直接拦掉（`Mixed Content ... must be served over HTTPS`）。前端现在提前拦截并提示：HTTPS 后台保存 `http://` 地址时直接拒绝并说明要换 `https://`；已有旧配置是 http 的也不再硬加载，空态里说明原因并保留「新窗口打开」。
+- 实际改法不用改代码：把后台「服务器 → MCSM 面板」的地址从 `http://123.207.3.73:10873/mcm/...` 换成已有的 HTTPS 入口 `https://mcsm.mchappyhut.club`（已验证该入口返回同一个 MCSM 前端、`/api/auth/status` 正常、没有 `X-Frame-Options` 限制），需要直达某实例可填 `https://mcsm.mchappyhut.club/#/instances/terminal?daemonId=…&instanceId=…`。
+- 只改 `public/index.html`，无后端 / 数据库改动；测试 **377/377**。无头 Edge 在自签 HTTPS 页面上实测：填 http 地址保存被拒并弹说明、遗留 http 配置显示拦截空态且仅「新窗口打开」可用、改成 https 地址后正常保存加载。
+
+## 2.46.0 (2026-12-18)
+
+- **后台「服务器 → MCSM 面板」**：把已经部署好的 MCSManager 网页用 iframe 直接嵌进后台（左侧子菜单 + 顶部页签都有入口，深链 `?tab=server&svtab=mcsm`）。支持填面板地址保存（去掉结尾斜杠、只收 `http(s)://`、最多 500 字）、刷新、新窗口打开、全屏（Esc 退出）；同地址在页签间切来切去**不重载**，保住面板登录态；切到别的子页自动退出全屏；未配置时显示引导空态。
+- 设置：`RuntimeSettings.serverInfo.mcsmUrl`（默认空串，空即不嵌），存在 `bot_settings.runtime`，保存立即生效不用重启；不动数据库、不动原 MCSM 部署。
+- 页面里给了排查提示：MCSM 若返回 `X-Frame-Options` / `CSP frame-ancestors` 拒绝被嵌会白屏，可先用「新窗口打开」，长期方案是给 MCSM 反代同主域子域名（Cookie 仍第一方）或在反代里去掉这两个响应头。
+- 新增 `tests/mcsm.test.ts`（合法/清空/非法地址校验、不动其他设置）；测试 **377/377**。无头 Edge（CDP）实测 9 步：空态 → 非法地址被拒 → 保存假 MCSM 地址后 iframe 实际加载出子页面 → 全屏 / Esc → 切概况再回来不重载 → 左侧服务器菜单点击收回 → 清空地址恢复空态；截图 `logs/shot-server-246-mcsm.png`。
+
+## 2.45.0 (2026-12-18)
+
+- **自研群服互通（替代 EasyBot 主程序）**：机器人 HTTP 服务在 `/bridge` 暴露 EasyBot 2.x 桥接协议（WebSocket + JSON），现成的 EasyBot 服务端插件（Bukkit / Velocity 等）直接连过来即可，不用再跑 EasyBot 主程序：
+  - 游戏聊天 ↔ QQ 群双向转发（群消息以 `[QQ] 群名片：内容` 进游戏，`/命令` 不转；游戏聊天格式 `【服务器名】玩家：内容`）；
+  - 进退服 / 死亡播报独立开关；在线玩家列表实时可见；
+  - **游戏内绑定**：玩家 `/easybot bind` 拿 6 位验证码 → 对应 QQ 群发 `绑定 #验证码` → 写入 `bot_mc_bindings`（沿用现有绑定表与 `/名额` 限制，UUID 取插件上报的真实值，只读不写），并通知插件播报绑定成功；
+  - 可选「强制绑定」：登录校验时未绑定玩家由插件按其配置踢出；
+  - 后台「服务器 → 群服互通」（`?tab=server&svtab=bridge`）：增删服务器、编辑 token / 对应 QQ 群 / 平台 / 各开关、查看插件版本、在线玩家与待绑定验证码数、发测试消息到游戏。
+  - 接口：`GET /api/mcbridge/state`、`POST /api/mcbridge/settings`、`POST /api/mcbridge/send`；配置存 `bot_settings.runtime.mcBridge.servers`，保存立即生效不用重启。
+  - 新增 `src/mcbridgehub.ts`（协议网关）、`src/features/mcbridge.ts`（群消息/绑定/播报）、`src/features/mcbridgeapi.ts`（后台接口）；`src/settings.ts` 增 `mcBridge` 运行时设置；`src/index.ts`/`src/http.ts` 接线；`public/index.html` 加页面。
+  - 验证：build 通过，测试 **375/375**（新增 `tests/mcbridge.test.ts`：握手/鉴权/START_BIND/绑定入库/强制绑定放行/绑定状态查询/双向聊天/命令不转发/状态接口）；无头 Edge 截图确认后台页面（`logs/shot-server-245-bridge.png`，用模拟插件连的本地预览服务，未连真服）。
+
+## 2.44.0 (2026-12-18)
+
+- **修「服务器」菜单点不回去**：已经在服务器模块时，再点左侧「服务器」只开关子菜单——展开时收回、收起时重新展开，**停在当前子页**（比如公会），不跳回概况也不重新加载；切到别的模块照旧自动收起，从别的模块点进来会展开并进概况。小三角 ▾ 的朝向改成跟子菜单实际开合状态走，不再只看父项是否高亮。
+- 只改 `public/index.html`，无后端 / 数据库 / 命令改动。验证：测试 **371/371**；无头 Edge（CDP）实测 10 步：默认收起 → 点服务器展开 → 点公会 → 再点服务器收回（仍在公会，标题/页签/高亮不动）→ 再点展开仍停在公会 → 切活动自动收起 → 从活动点服务器展开回概况 → 再点收回；`?tab=guild`、`?tab=server&svtab=mcbind` 深链均正常。
+
+## 2.43.0 (2026-12-18)
+
+- **「公会」和「MC 绑定」并入服务器模块**：左侧一级导航去掉这两项，成为服务器子页（`svtab=guild` / `svtab=mcbind`）；原来的两块独立面板搬进 `tab-server`，顶部页签同步增加「🏰 公会」「⬡ MC 绑定」。旧深链 `?tab=guild`（含 `wtab=roster` 公会战子页）、`?tab=mcbind`、`?tab=server&svtab=groups` 全部兼容，自动落到对应子页。
+- **左侧「服务器」下有子菜单**：概况 / 玩家 / 排行榜 / 展示群 / 群内命令 / 公会 / MC 绑定。点服务器进入并展开，切到别的模块自动收起；左侧子菜单与顶部页签**双向同步高亮**，顶栏标题跟着变成「服务器 · 公会」等。只改 `public/index.html`，无后端、无数据库、无命令改动。
+- 验证：build 通过，测试 **371/371**；无头 Edge（CDP）实测：默认页子菜单收起 → 点服务器展开到概况 → 点左侧「公会」切到公会面板并同步高亮 → 点顶部「MC 绑定」切页并同步左侧高亮 → 切到活动后子菜单收起；`?tab=guild`、`?tab=server&svtab=groups` 深链均正常；另截图确认概况 / 公会 / MC 绑定三页布局（`logs/shot-server-243-*.png`，用假 bot + 本地预览服务，未启动真机器人）。
+
+## 2.42.0 (2026-12-18)
+
+- **服务器信息按群展示**：`RuntimeSettings.serverInfo.groups` 存白名单（写 `bot_settings.runtime`），**空 = 所有群可见**，非空 = 只有名单里的群能查。9 条服务器命令统一打 `visibility:'serverinfo'`，Router 分发前统一拦截，其它群和私聊给明确提示；名单改动即时生效。
+- **后台新增独立「服务器」模块**：左侧导航单列一项，点击后**页签和菜单都在页面顶部**（概况 / 玩家 / 排行榜 / 展示群 / 群内命令；刷新数据 / 改展示群 / 群内命令速查）。概况卡片 + 在线表、玩家搜索与列表翻页、四类榜单翻页、展示群勾选保存、9 条命令速查；深链 `?tab=server&svtab=groups`。
+- 新增 `src/features/serverapi.ts` 五个 GET 接口：`/api/server/overview|players|ranks|player|commands`，全部走 Plan 只读库，Plan 未连上返回 `available:false` 与原因，不造假数据。
+- 验证：build 通过，测试 **371/371**（新增 `tests/serverinfo-groups.test.ts` 4 条 + `tests/serverapi.test.ts` 6 条）；真实库写入 2 个展示群并重载读回后恢复默认 0 个；真实 Plan 库概况可读；无头 Edge 截图确认模块布局、顶部页签/菜单与展示群勾选正常。
+- 注意：这次用「假 bot + 真 HTTP 服务」做 UI 预览，**没有启动真机器人**，不会触发 scheduler 发消息。
+
 ## 2.41.0 (2026-12-13)
 
 - **词云屏蔽词去掉数量上限**：`asWordList` 增加 `maxCount` / `maxWordLength` 参数，触发关键词仍限 50 个 / 每个 50 字；词云屏蔽词传 `Infinity`，**数量和单个词长度都不限**，只去空、去重、忽略大小写地过滤。

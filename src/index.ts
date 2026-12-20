@@ -8,12 +8,16 @@ import { createGuildActivityPlugin } from './features/guild';
 import { createGuildWarPlugin } from './features/guildwar';
 import { createAiPlugin } from './features/ai';
 import { createChatPlugin } from './features/chat';
+import { createGuidePlugin } from './features/guide';
+import { createWelcomePlugin } from './features/welcome';
 import { createModerationPlugin } from './features/moderation';
 import { createCardPlugin } from './features/cards';
 import { Scheduler } from './features/scheduler';
 import { registerAllCommands } from './registry';
 import { Database, NullDatabase, type BotDatabase } from './db';
 import { PlanReader, NullPlanReader } from './plan';
+import { McBridgeHub } from './mcbridgehub';
+import { createMcBridgePlugin } from './features/mcbridge';
 import { loadPlugins } from './plugins';
 
 async function main(): Promise<void> {
@@ -66,6 +70,7 @@ async function main(): Promise<void> {
   const plan = config.plan.enabled && !config.dryRun ? new PlanReader(config, logger) : new NullPlanReader();
   const plugins = await loadPlugins(config, logger);
   const bots: QQBot[] = [];
+  let mcBridgeHub: McBridgeHub | null = null;
 
   for (const account of accounts) {
     const bot = new QQBot(account.config, logger);
@@ -75,10 +80,20 @@ async function main(): Promise<void> {
     // 网页后台改过的参数存在库里，启动时覆盖 .env 默认值（没改过就还是默认值）
     await bot.settings.load(database, logger);
 
+    if (!mcBridgeHub) {
+      mcBridgeHub = new McBridgeHub({ settings: () => bot.settings.get(), db: database, log: logger });
+    }
+    bot.mcBridgeHub = mcBridgeHub;
+
     registerAllCommands(bot, account.config, database, logger);
     bot.plugins.push(
+      createMcBridgePlugin(mcBridgeHub, database, logger),
       createCustomCommandPlugin(database, logger),
       createModerationPlugin(database, logger),
+      // 只 @机器人 没写别的 → 发欢迎卡（介绍 + 图 + 分类按钮），要排在闲聊 / AI 前面
+      createGuidePlugin(database, logger),
+      // 新人进群 → 发 Markdown 欢迎卡（Switch 都在网页后台「新人欢迎」）
+      createWelcomePlugin(database, logger),
       // 闲聊要排在 AI 自动回复之前：它先判断要不要接话，接了就不会重复回
       createChatPlugin(account.config, database, logger),
       createAiPlugin(account.config, database, logger),
@@ -117,6 +132,7 @@ async function main(): Promise<void> {
   const shutdown = (signal: string): void => {
     logger.info(`收到 ${signal}，正在停止`);
     scheduler.stop();
+    mcBridgeHub?.stop();
     for (const bot of bots) bot.stop();
     void Promise.all([database.close(), plan.close()]).finally(() => process.exit(0));
   };
