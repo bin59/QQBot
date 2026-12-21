@@ -710,6 +710,7 @@
           <button class="nav-item" data-tab="favor"><span class="ico">💗</span>好感度</button>
           <button class="nav-item" data-tab="fortune"><span class="ico">🔮</span>运势</button>
           <button class="nav-item" data-tab="fun"><span class="ico">🎮</span>趣味玩法</button>
+          <button class="nav-item" data-tab="love"><span class="ico">💞</span>恋爱模拟</button>
           <button class="nav-item" data-tab="welcome"><span class="ico">👋</span>新人欢迎</button>
         </div>
       </div>
@@ -1988,6 +1989,46 @@
       </div>
     </section>
 
+    <!-- 恋爱模拟 · 心动物语 -->
+    <section class="tab" id="tab-love">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">💞 恋爱模拟 · 心动物语</h2>
+          <span class="hint">群里发 /恋爱 开始游玩</span>
+        </div>
+        <div class="hint" style="margin-top:8px">
+          4 位可攻略角色，每人 3 章分支剧情。选项改变「好感 / 信任 / 心动」三项数值，三章走完按数值判 <b>真结局 / 普通结局 / BAD END</b>。
+          剧情中还能 <code>/恋爱 说 &lt;任意文字&gt;</code> 自由对话，命中角色关键词额外加分。进度按玩家存档，可随时查看、重开刷不同结局。
+        </div>
+
+        <div class="settings-grid" style="margin-top:14px">
+          <div class="card"><h3>🌌 星野</h3><div class="stat">沉默的观星者</div><div class="hint">塔罗与流星雨的夜晚。真结局「流星为你停留」。</div></div>
+          <div class="card"><h3>🎃 南瓜酱</h3><div class="stat">元气吃货</div><div class="hint">心形南瓜派与美食节。真结局「每天的南瓜派」。</div></div>
+          <div class="card"><h3>🐱 墨璃</h3><div class="stat">傲娇猫系押注高手</div><div class="hint">赛马场与温热的奶茶。真结局「猫的专属座位」。</div></div>
+          <div class="card"><h3>🌿 小满</h3><div class="stat">温柔治愈系</div><div class="hint">湖边、钓鱼与流浪猫。真结局「温柔的归处」。</div></div>
+        </div>
+
+        <h3 style="margin:20px 0 8px">群内命令</h3>
+        <table class="member-table">
+          <thead><tr><th>命令</th><th>作用</th></tr></thead>
+          <tbody>
+            <tr><td><code>/恋爱</code></td><td>入口卡片，带角色与继续按钮</td></tr>
+            <tr><td><code>/恋爱 角色</code></td><td>查看 4 位可攻略角色</td></tr>
+            <tr><td><code>/恋爱 开始 &lt;角色&gt;</code></td><td>开始攻略某角色（重开清空该角色进度）</td></tr>
+            <tr><td><code>/恋爱 选 &lt;序号&gt;</code></td><td>剧情选项，点按钮即可</td></tr>
+            <tr><td><code>/恋爱 说 &lt;文字&gt;</code></td><td>自由对话，命中关键词加分</td></tr>
+            <tr><td><code>/恋爱 状态</code></td><td>当前章节与三项数值</td></tr>
+            <tr><td><code>/恋爱 结局</code></td><td>已解锁的结局图鉴</td></tr>
+            <tr><td><code>/恋爱 结束</code></td><td>结束当前攻略</td></tr>
+          </tbody>
+        </table>
+        <div class="hint" style="margin-top:10px">
+          存档保存在 MySQL 的 <code>love_saves</code> 表（玩家 × 角色），服务启动时自动建表，无需手动迁移。
+          剧情文案、选项数值与结局门槛集中在 <code>src/love.ts</code>，改起来很方便。
+        </div>
+      </div>
+    </section>
+
     <!-- 新人欢迎 -->
     <section class="tab" id="tab-welcome">
       <div class="section">
@@ -2377,6 +2418,7 @@
     gacha: ['抽卡图鉴', '20 张卡面收集进度、抽卡流水与实际出货率'],
     favor: ['好感度', '群友 ↔ 机器人 / 群友之间的好感、等级与流水'],
     fun: ['趣味玩法', '每日玩法播报 / 群周报 / 成就徽章 / 赛马押注 / 幸运转盘 / 数字炸弹 / 群投票 / 群宠物 / 结缘'],
+    love: ['恋爱模拟', '心动物语：4 位可攻略角色 × 3 章剧情 × 多结局，群里发 /恋爱 开始游玩'],
     welcome: ['新人欢迎', '新人进群自动发欢迎卡：标题 / 欢迎语 / 配图 / 按钮 / 在哪些群发'],
     fortune: ['运势', '每日运势：等级分布、今日运势榜、群友运势查询与语料库'],
     usage: ['命令统计', '每条命令的调用记录'],

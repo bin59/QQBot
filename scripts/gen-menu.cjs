@@ -39,6 +39,7 @@ const { registerFavorCommands } = require(path.join(dist, 'features/favor'));
 const { registerFunCommands } = require(path.join(dist, 'features/fun'));
 const { registerFunPushCommands } = require(path.join(dist, 'features/funpush'));
 const { registerWelcomeCommands } = require(path.join(dist, 'features/welcome'));
+const { registerLoveCommands } = require(path.join(dist, 'features/love'));
 
 const config = loadConfig({ dryRun: true });
 const logger = new Logger('error');
@@ -67,6 +68,7 @@ registerFavorCommands(bot.router, bot.db);
 registerFunCommands(bot.router, bot.db);
 registerFunPushCommands(bot.router, bot.db);
 registerWelcomeCommands(bot.router, bot.db);
+registerLoveCommands(bot.router, bot.db);
 
 const commands = new Map(bot.router.list().map((item) => [item.name, item]));
 
@@ -107,7 +109,7 @@ const pages = [
       { name: '活动 · 模板', items: ['活动模板', '活动模板用', '活动模板存', '活动模板删'] },
       { name: '活动 · 管理', items: ['活动改', '活动结束', '活动取消'] },
       { name: '娱乐 · 好感', items: ['一言', '钓鱼', '抽卡', '成语', '真心话', '我的战绩', '好感度', '送好感', '好感榜'] },
-      { name: '趣味 · 养成', items: ['周报', '成就', '宠物', '喂宠物', '结缘', '塔罗', '投票', '玩法', '玩法播报'] },
+      { name: '趣味 · 养成', items: ['周报', '成就', '宠物', '喂宠物', '结缘', '塔罗', '投票', '玩法', '玩法播报', '恋爱'] },
     ],
   },
 ];

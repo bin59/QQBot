@@ -7,7 +7,7 @@ import type { BotDatabase } from '../src/db';
 import type { MessageContext } from '../src/types';
 import type { QQBot } from '../src/bot';
 import {
-  ACHIEVEMENTS, PET_FORM_NAMES, RACE_CLOSE_HOUR, RACE_STAKE_MIN, WHEEL_DAILY_LIMIT, WHEEL_PRIZES,
+  ACHIEVEMENTS, GUIDE_CATEGORIES, PET_FORM_NAMES, RACE_CLOSE_HOUR, RACE_STAKE_MIN, WHEEL_DAILY_LIMIT, WHEEL_PRIZES,
   bombGuess, buildGuideButtons, buildGuideMarkdown, petLevelOf, pickBombSecret, raceOfDay, racePayout,
   shDay, shHour, spinWheel, tarotOfDay, wheelTotalWeight,
 } from '../src/fun';
@@ -557,18 +557,19 @@ test('@机器人欢迎卡：介绍 + 图片 + 分类按钮一排两个；带文�
   assert.match(result.markdown, /南瓜国际服ai助手，陪你玩转群聊的猫娘助手～签到、抽卡、钓鱼、运势、好感、养成、小游戏都在这儿。/);
   assert.match(result.markdown, /!\[🎃猫娘机器人 #640px #320px\]\(https:\/\/bot\.example\.com\/bot-card\.png\)/);
   const rows = result.buttons;
-  assert.equal(rows.length, Math.ceil(8 / 2));
-  assert.ok(rows.every((row) => row.length === 2), '一排两个按钮');
+  const categoryCount = GUIDE_CATEGORIES.length;
+  assert.equal(rows.length, Math.ceil(categoryCount / 2));
+  // 一排两个，最后一行可能只有一个（分类数为奇数时）
+  assert.ok(rows.slice(0, -1).every((row) => row.length === 2), '前几排每排两个按钮');
   rows.forEach((row) => row.forEach((button) => {
     assert.equal(button.actionType, 2);
     assert.match(button.data ?? '', /^\/玩法 /);
   }));
-  assert.deepEqual(rows.flat().map((button) => button.data), [
-    '/玩法 娱乐', '/玩法 互动', '/玩法 养成', '/玩法 排行', '/玩法 活动', '/玩法 服务器', '/玩法 工具', '/玩法 全部',
-  ]);
+  assert.ok(rows.length <= 5, '官方 keyboard 最多 5 行');
+  assert.deepEqual(rows.flat().map((button) => button.data), GUIDE_CATEGORIES.map((category) => `/玩法 ${category.key}`));
   // 没配媒体基址时不出图
   assert.doesNotMatch(buildGuideMarkdown(''), /!\[/);
-  assert.equal(buildGuideButtons().length, 4);
+  assert.equal(buildGuideButtons().length, Math.ceil(categoryCount / 2));
 
   let captured: { content?: string; rows?: unknown; options?: unknown } = {};
   const bot = {
@@ -588,7 +589,7 @@ test('@机器人欢迎卡：介绍 + 图片 + 分类按钮一排两个；带文�
   assert.equal(handled, true);
   assert.match(String(captured.content), /🎃猫娘机器人/);
   assert.match(String(captured.content), /bot-card\.png/);
-  assert.equal((captured.rows as unknown[][]).length, 4);
+  assert.equal((captured.rows as unknown[][]).length, Math.ceil(GUIDE_CATEGORIES.length / 2));
   assert.deepEqual(captured.options, { markdown: true });
 
   // 频道风格的 <@!BOT> 也算「只 @」
@@ -625,7 +626,7 @@ test('/玩法：不带分类出欢迎卡（带按钮），带分类列出该分�
 
   const card = await runCommand('玩法', context('/玩法'), mem.db, router, bot) as { markdown: string; buttons: any[][] };
   assert.match(card.markdown, /🎃猫娘机器人/);
-  assert.equal(card.buttons.length, 4);
+  assert.equal(card.buttons.length, Math.ceil(GUIDE_CATEGORIES.length / 2));
 
   const entertainment = String(await runCommand('玩法', context('/玩法 娱乐'), mem.db, router, bot));
   assert.match(entertainment, /娱乐玩法/);

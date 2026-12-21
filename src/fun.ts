@@ -326,6 +326,11 @@ export const GUIDE_CATEGORIES: GuideCategory[] = [
     commands: ['好感度', '送好感', '好感榜', '结缘', '塔罗', '运势', '抽签'],
   },
   {
+    key: '恋爱', label: '💞恋爱', title: '💞 恋爱模拟 · 心动物语',
+    desc: '4 位可攻略角色，3 章剧情多结局，你的选择决定结局',
+    commands: ['恋爱'],
+  },
+  {
     key: '养成', label: '🐾养成', title: '🐾 养成收集',
     desc: '本群宠物、成就徽章、个人群周报',
     commands: ['宠物', '喂宠物', '成就', '周报'],
