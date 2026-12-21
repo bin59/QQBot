@@ -51,16 +51,29 @@ export const DIGEST_FEATURES: DigestFeature[] = [
   { emoji: '💗', name: '好感度', desc: '聊天签到都涨好感，等级不同 AI 语气也不同', command: '/好感度 · /好感榜' },
 ];
 
+/** 最大公约数，用于挑一个与推荐池大小互素的步长。 */
+function gcd(a: number, b: number): number {
+  while (b !== 0) {
+    [a, b] = [b, a % b];
+  }
+  return a;
+}
+
 /** 按日期挑 `count` 个不重复的推荐（同一天固定，换天换一批）。 */
 export function pickDigestFeatures(date: string, count = 3): DigestFeature[] {
   const total = DIGEST_FEATURES.length;
   const want = Math.max(1, Math.min(count, total));
   const seed = hash32(`fun-digest|${date}`);
-  const step = 1 + (seed % (total - 1));
+  // 步长必须与 total 互素：否则只能访问 total/gcd(step,total) 个下标，
+  // want 大于可达下标数时循环永不退出（2026-12-21 的 step=5、total=10 就踩了这个坑）。
+  const span = Math.max(1, total - 1);
+  let step = 1 + (seed % span);
+  while (gcd(step, total) !== 1) step = (step % span) + 1;
   const picked: DigestFeature[] = [];
   const used = new Set<number>();
   let index = seed % total;
-  while (picked.length < want && used.size < total) {
+  // 互素步长保证能遍历全部下标，再用 total 次硬上限兜底，杜绝任何死循环。
+  for (let tries = 0; tries < total && picked.length < want; tries += 1) {
     if (!used.has(index)) {
       used.add(index);
       picked.push(DIGEST_FEATURES[index]!);

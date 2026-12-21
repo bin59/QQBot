@@ -124,6 +124,24 @@ test('播报内容：每天 3 个推荐按日期轮换，同一天固定；带�
   assert.match(digest.plain, /今日玩法速报/);
 });
 
+test('回归：pickDigestFeatures 步长与池大小不互素时不死循环（2026-12-21 step=5/total=10）', () => {
+  // 原实现 step=5、total=10，gcd=5，只能访问 2 个下标，凑不够 3 个 → while 永不退出。
+  // 这里若仍死循环，整个测试进程会挂住；能跑完即证明循环有界。
+  for (const date of ['2026-12-18', '2026-12-21', '2027-01-01', '2026-02-29', '2030-12-31']) {
+    const picked = pickDigestFeatures(date);
+    assert.equal(picked.length, 3, `${date} 应取满 3 个`);
+    assert.equal(new Set(picked.map((f) => f.name)).size, 3, `${date} 不应重复`);
+  }
+  // 覆盖一整年：任何一天都必须取满且不重复
+  const start = Date.UTC(2026, 0, 1);
+  for (let d = 0; d < 366; d += 1) {
+    const date = new Date(start + d * 86400_000).toISOString().slice(0, 10);
+    const picked = pickDigestFeatures(date);
+    assert.equal(picked.length, 3, `${date} 应取满 3 个`);
+    assert.equal(new Set(picked.map((f) => f.name)).size, 3, `${date} 不应重复`);
+  }
+});
+
 test('定时 tick：到点发给每个勾选的群并记日期，同一天不重发；没到点 / 关闭 / 没群都不发', async () => {
   const db = pushDb();
   const settings = settingsStub({ enabled: true, time: '12:00', groups: ['G1', 'G2'] });
