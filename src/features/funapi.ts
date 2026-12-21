@@ -15,6 +15,7 @@ import type { BotDatabase, VoteRow } from '../db';
 import type { QQBot } from '../bot';
 import type { Logger } from '../logger';
 import { FUN_DIGEST_LAST_KEY, funDigestState, sendFunDigest } from './funpush';
+import { formatLocal } from '../timeutil';
 import {
   ACHIEVEMENTS, GUIDE_CATEGORIES, PET_FEED_COOLDOWN_SEC, PET_FEED_EXP, PET_FORM_NAMES, PET_LEVEL_EXP,
   RACE_CLOSE_HOUR, RACE_STAKE_MAX, RACE_STAKE_MIN, WHEEL_COST, WHEEL_DAILY_LIMIT, WHEEL_PRIZES,
@@ -127,9 +128,10 @@ async function sendDigestNow(input: FunApiInput): Promise<FunApiResult> {
       failed.push({ group, error: error instanceof Error ? error.message : String(error) });
     }
   }
-  // 发到已保存的名单 = 今天的排期已用掉，记下日期避免定时器再发一遍
+  // 发到已保存的名单 = 今天的排期已用掉，记下真实发送时刻避免定时器再发一遍。
+  // 只在真发出去至少一条时记；全失败不记，交给定时器下个 tick 重试。
   if (!override.length && sent > 0 && typeof input.db.saveSetting === 'function') {
-    await input.db.saveSetting(FUN_DIGEST_LAST_KEY, day).catch(() => '');
+    await input.db.saveSetting(FUN_DIGEST_LAST_KEY, formatLocal(Date.now(), true)).catch(() => '');
   }
   return ok({ day, sent, failed, targets: targets.length });
 }

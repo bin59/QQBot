@@ -3,8 +3,9 @@
  *
  * 配置在 `RuntimeSettings.funDigest`（网页后台「群玩法 → 趣味玩法 → 每日玩法播报」）：
  *   enabled 开关 · time 每天 HH:MM（东八区）· groups 发到哪些群（OpenID 列表，空 = 不发）
- * 发送由 Scheduler 的 30 秒 tick 驱动：到点后当天第一次扫描发送，发完把日期写进
- * `bot_settings` 的 `fun_digest_last`，同一天不会再发（重启也不重复）。
+ * 发送由 Scheduler 的 30 秒 tick 驱动：到点后当天第一次扫描发送，只有真的发出去
+ * 至少一条，才把「YYYY-MM-DD HH:mm:ss」真实发送时刻写进 `bot_settings` 的
+ * `fun_digest_last`；全部发送失败则不写，下个 tick 会重试，同一天也都不会重复发。
  *
  * 群里也可以用 `/玩法播报` 开关本群（管理员）：它只是往 groups 里加 / 删本群。
  *
@@ -18,11 +19,15 @@ import type { Router } from '../router';
 import type { FunDigestSettings } from '../settings';
 import type { Scene } from '../types';
 import { buildGuideButtons, DEFAULT_GUIDE_TITLE, hash32, raceOfDay, shDay } from '../fun';
+import { formatLocal } from '../timeutil';
 import { guideImageUrl } from './guide';
 import { withKeyboard } from '../messages';
 
 export const FUN_DIGEST_DEFAULT_TIME = '12:00';
-/** 上次成功播报的日期（YYYY-MM-DD），存在 bot_settings 表里，重启不重复发。 */
+/**
+ * 上次成功播报的时刻，存在 bot_settings 表里，重启不重复发。
+ * 新值为 'YYYY-MM-DD HH:mm:ss'（东八区真实发送时刻）；兼容旧版纯日期 'YYYY-MM-DD'。
+ */
 export const FUN_DIGEST_LAST_KEY = 'fun_digest_last';
 
 export interface DigestFeature {
@@ -178,12 +183,18 @@ export function funDigestState(config: FunDigestSettings | undefined | null, las
   const time = String(config?.time ?? FUN_DIGEST_DEFAULT_TIME);
   const groups = config?.groups ?? [];
   const target = parseHHMM(time);
+  // 新值带时刻（'YYYY-MM-DD HH:mm:ss'），旧值只有日期（'YYYY-MM-DD'）：统一取前 10 位比日期。
+  const lastDay = last.slice(0, 10);
   const base = { date, lastDate: last };
 
   if (!enabled) return { ...base, status: 'disabled', label: '未开启', nextAt: '—' };
   if (groups.length === 0) return { ...base, status: 'no-groups', label: '还没勾选要发送的群', nextAt: '—' };
   if (target === null) return { ...base, status: 'bad-time', label: '发送时间格式不对', nextAt: '—' };
-  if (last === date) return { ...base, status: 'sent', label: `今天 ${time} 已发送`, nextAt: `明天 ${time}` };
+  if (lastDay === date) {
+    // 用真实发送时刻展示，别拿配置时间冒充（用户可能刚改过时间）。
+    const sentAt = last.length >= 16 ? last.slice(11, 16) : time;
+    return { ...base, status: 'sent', label: `今天 ${sentAt} 已发送`, nextAt: `明天 ${time}` };
+  }
 
   const nowLocal = new Date(nowMs + 8 * 3600_000);
   const nowMin = nowLocal.getUTCHours() * 60 + nowLocal.getUTCMinutes();
@@ -199,7 +210,8 @@ let digestRunning = false;
 
 /**
  * Scheduler tick 调用：到点且今天还没发 → 给每个勾选的群发一条播报。
- * 先把「今天的日期」记下再发送（避免多个群发得慢，下个 tick 又重发一遍）；返回发送的群数。
+ * 全部发完后再记「今天已发」（且至少成功一条才记），避免发送失败却占位、当天不补发；
+ * 并发由 digestRunning 挡住，不会重发。返回成功发送的群数。
  */
 export async function runFunDigestTick(
   bot: QQBot,
@@ -215,7 +227,6 @@ export async function runFunDigestTick(
     const row = typeof db.getSetting === 'function' ? await db.getSetting(FUN_DIGEST_LAST_KEY).catch(() => null) : null;
     const state = funDigestState(config, row?.value ?? '', nowMs);
     if (state.status !== 'due') return 0;
-    await db.saveSetting(FUN_DIGEST_LAST_KEY, state.date).catch(() => '');
     let sent = 0;
     for (const group of config.groups) {
       try {
@@ -225,7 +236,14 @@ export async function runFunDigestTick(
         log?.warn('玩法播报发送失败', { group, error: String(error) });
       }
     }
-    log?.info('每日玩法播报已发送', { date: state.date, groups: config.groups.length, sent });
+    // 只有真发出去至少一条才记「今天已发」：全失败就留空，下个 tick 会重试，
+    // 避免"显示已发送、群里却啥也没收到"还当天不再补发。写真实发送时刻，便于展示核对。
+    if (sent > 0) {
+      await db.saveSetting(FUN_DIGEST_LAST_KEY, formatLocal(nowMs, true)).catch(() => '');
+    } else {
+      log?.warn('每日玩法播报全部发送失败，今天尚未记为已发，下个 tick 会重试', { date: state.date, groups: config.groups.length });
+    }
+    log?.info('每日玩法播报扫描完成', { date: state.date, groups: config.groups.length, sent });
     return sent;
   } catch (error) {
     log?.warn('每日玩法播报扫描失败', { error: String(error) });
@@ -252,7 +270,7 @@ export function registerFunPushCommands(router: Router, db: BotDatabase): void {
   router.register({
     name: '玩法播报',
     aliases: ['玩法日报', '每日玩法'],
-    description: '每日玩法播报（管理员）：/玩法播报 开 [HH:MM] · 关 · 现在 · 状态；网页后台可勾选发到哪些群',
+    description: '每日玩法播报（管理员）：/玩法播报 开 [HH:MM] · 关 · 现在 · 重置 · 状态；网页后台可勾选发到哪些群',
     adminOnly: true,
     cooldownMs: 1000,
     handler: async ({ ctx, bot, rawArgs }) => {
@@ -265,12 +283,14 @@ export function registerFunPushCommands(router: Router, db: BotDatabase): void {
       const isOpen = action === '开' || action === 'on' || action === '开启';
       const isClose = action === '关' || action === 'off' || action === '关闭';
       const isNow = action === '现在' || action === '发' || action === 'now' || action === 'send';
+      const isReset = action === '重置' || action === 'reset' || action === '重发';
       const timeOnly = /^\d{1,2}:\d{2}$/.test(action);
       const usage = [
         '用法（都是管理员）：',
         `/玩法播报 开 [HH:MM]  把本群加入播报名单并开启（默认 ${FUN_DIGEST_DEFAULT_TIME}）`,
         '/玩法播报 关          把本群从播报名单里去掉',
         '/玩法播报 现在        立刻给本群发一条今日玩法速报',
+        '/玩法播报 重置        清除"今天已发"记录，让到点的定时播报重新发一次',
         '/玩法播报             看当前状态',
         '发到哪些群、发到几点，也可以在网页后台「群玩法 → 趣味玩法 → 每日玩法播报」勾选。',
       ].join('\n');
@@ -302,6 +322,12 @@ export function registerFunPushCommands(router: Router, db: BotDatabase): void {
         if (ctx.scene !== 'group') return '玩法播报只能发到群里';
         await sendFunDigest(bot, db, ctx.scene, ctx.targetOpenid);
         return '已发送今日玩法速报 ✅';
+      }
+
+      if (isReset) {
+        if (typeof db.saveSetting !== 'function') return '当前环境不支持重置';
+        await db.saveSetting(FUN_DIGEST_LAST_KEY, '').catch(() => '');
+        return '已清除今天的发送记录。到点后（或当前已过发送时间，下个 30 秒扫描）会重新发一条；也可发 /玩法播报 现在 立刻补发。';
       }
 
       if (!arg) {
