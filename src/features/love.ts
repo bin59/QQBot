@@ -2,14 +2,14 @@
  * 恋爱模拟「心动物语」命令层：选角色 → 逐章互动 → 多结局，进度落 MySQL。
  *
  * 命令（前缀默认 /）：
- *   /恋爱                 打开入口（角色列表 + 当前存档）
- *   /恋爱 角色            列出可攻略角色
- *   /恋爱 开始 <角色>     开始/重开某角色（重开会清掉该角色旧存档）
- *   /恋爱 互动 [文字]     推进剧情；带文字则是自由互动（命中关键词加分）
- *   /恋爱 选 <序号>       选择当前章节的一个选项
- *   /恋爱 状态            查看当前存档的三项数值与进度
- *   /恋爱 结局            查看已解锁的结局
- *   /恋爱 结束            结算当前进行中的剧情（按数值判结局）
+ *   /心动物语                 打开入口（角色列表 + 当前存档）
+ *   /心动物语 角色            列出可攻略角色
+ *   /心动物语 开始 <角色>     开始/重开某角色（重开会清掉该角色旧存档）
+ *   /心动物语 互动 [文字]     推进剧情；带文字则是自由互动（命中关键词加分）
+ *   /心动物语 选 <序号>       选择当前章节的一个选项
+ *   /心动物语 状态            查看当前存档的三项数值与进度
+ *   /心动物语 结局            查看已解锁的结局
+ *   /心动物语 结束            结算当前进行中的剧情（按数值判结局）
  *
  * 剧情纯规则在 src/love.ts；存档在 db 的 love_saves 表。
  */
@@ -45,11 +45,11 @@ function renderScene(character: LoveCharacter, chapter: number, stats: LoveStats
         '',
         `> 最终数值：${formatLoveStats(stats)}`,
         '',
-        '发 `/恋爱 开始 ' + character.name + '` 可以重开这条线，试试别的结局。',
+        '发 `/心动物语 开始 ' + character.name + '` 可以重开这条线，试试别的结局。',
       ].join('\n'),
       buttons: [
-        [{ id: 'love_restart', label: '🔄 再攻略一次', actionType: 2, data: `/恋爱 开始 ${character.name}`, enter: true, reply: true, style: 1 }],
-        [{ id: 'love_chars', label: '📖 换个角色', actionType: 2, data: '/恋爱 角色', enter: true, reply: true, style: 3 }],
+        [{ id: 'love_restart', label: '🔄 再攻略一次', actionType: 2, data: `/心动物语 开始 ${character.name}`, enter: true, reply: true, style: 1 }],
+        [{ id: 'love_chars', label: '📖 换个角色', actionType: 2, data: '/心动物语 角色', enter: true, reply: true, style: 3 }],
       ],
     };
   }
@@ -57,12 +57,12 @@ function renderScene(character: LoveCharacter, chapter: number, stats: LoveStats
     id: `love_choice_${index}`,
     label: `${index + 1}. ${choice.label}`,
     actionType: 2 as const,
-    data: `/恋爱 选 ${index + 1}`,
+    data: `/心动物语 选 ${index + 1}`,
     enter: true,
     reply: true,
     style: index === 0 ? 1 as const : 3 as const,
   }))];
-  buttons.push([{ id: 'love_talk', label: '💬 说点别的', actionType: 2, data: '/恋爱 说 ', enter: true, reply: true, style: 3 }]);
+  buttons.push([{ id: 'love_talk', label: '💬 说点别的', actionType: 2, data: '/心动物语 说 ', enter: true, reply: true, style: 3 }]);
   return {
     markdown: [
       `## ${character.emoji} ${character.name} · ${scene.title}`,
@@ -71,10 +71,10 @@ function renderScene(character: LoveCharacter, chapter: number, stats: LoveStats
       '',
       `> 当前：${formatLoveStats(stats)}`,
       '',
-      '**选一个回应**（点按钮或发 `/恋爱 选 序号`）：',
+      '**选一个回应**（点按钮或发 `/心动物语 选 序号`）：',
       ...scene.choices.map((choice, i) => `${i + 1}. ${choice.label}`),
       '',
-      '也可以发 `/恋爱 说 <你想说的话>` 自由互动。',
+      '也可以发 `/心动物语 说 <你想说的话>` 自由互动。',
     ].join('\n'),
     buttons,
   };
@@ -84,21 +84,21 @@ function characterListMarkdown(): string {
   const lines = [
     '## 💞 心动物语 · 可攻略角色',
     '',
-    '选一个开始你的故事（发 `/恋爱 开始 角色名`）：',
+    '选一个开始你的故事（发 `/心动物语 开始 角色名`）：',
     '',
   ];
   for (const c of listLoveCharacters()) {
     lines.push(`- ${c.emoji} **${c.name}** · ${c.tagline}`);
   }
-  lines.push('', '> 每章做出选择，三项数值会变化，三章后按心意解锁不同结局。', '> 输入 `/恋爱 状态` 查看进度，`/恋爱 结局` 查看已解锁结局。');
+  lines.push('', '> 每章做出选择，三项数值会变化，三章后按心意解锁不同结局。', '> 输入 `/心动物语 状态` 查看进度，`/心动物语 结局` 查看已解锁结局。');
   return lines.join('\n');
 }
 
 export function registerLoveCommands(router: Router, db: BotDatabase): void {
   router.register({
-    name: '恋爱',
-    aliases: ['心动物语', 'love', 'dating'],
-    description: '恋爱模拟：/恋爱 开始 角色 · 互动 · 选 序号 · 状态 · 结局 · 结束',
+    name: '心动物语',
+    aliases: ['恋爱', 'love', 'dating'],
+    description: '心动物语（恋爱模拟）：/心动物语 开始 角色 · 互动 · 选 序号 · 状态 · 结局 · 结束',
     cooldownMs: 1000,
     handler: async ({ ctx, args, rawArgs }) => {
       const action = (args[0] ?? '').trim();
@@ -117,10 +117,10 @@ export function registerLoveCommands(router: Router, db: BotDatabase): void {
         }
         return {
           markdown: lines.join('\n'),
-          plain: '心动物语 · 发 /恋爱 开始 角色名 开始，/恋爱 角色 看列表。',
+          plain: '心动物语 · 发 /心动物语 开始 角色名 开始，/心动物语 角色 看列表。',
           buttons: [listLoveCharacters().slice(0, 2).map((c, i) => ({
             id: `love_start_${i}`, label: `${c.emoji} ${c.name}`, actionType: 2 as const,
-            data: `/恋爱 开始 ${c.name}`, enter: true, reply: true, style: 1 as const,
+            data: `/心动物语 开始 ${c.name}`, enter: true, reply: true, style: 1 as const,
           }))],
         };
       }
@@ -134,7 +134,7 @@ export function registerLoveCommands(router: Router, db: BotDatabase): void {
       if (action === '开始' || action === 'start' || action === '开') {
         const name = rawArgs.replace(/^(开始|start|开)\s*/, '').trim();
         const character = getLoveCharacter(name);
-        if (!character) return '没找到这个角色～发 `/恋爱 角色` 看看有哪些人。';
+        if (!character) return '没找到这个角色～发 `/心动物语 角色` 看看有哪些人。';
         await db.deleteLoveSave(ctx.userOpenid, character.id).catch(() => 0);
         const save: LoveSaveRow = {
           openid: ctx.userOpenid, characterId: character.id, chapter: 0,
@@ -149,9 +149,9 @@ export function registerLoveCommands(router: Router, db: BotDatabase): void {
       // 读取当前存档（取最近更新的一个进行中存档）
       const saves = await db.listLoveSaves(ctx.userOpenid).catch(() => []);
       const active = saves.find((s) => !s.ending) ?? saves[0];
-      if (!active) return '你还没有开始哦～发 `/恋爱 角色` 选一个人，再 `/恋爱 开始 角色名`。';
+      if (!active) return '你还没有开始哦～发 `/心动物语 角色` 选一个人，再 `/心动物语 开始 角色名`。';
       const character = getLoveCharacter(active.characterId);
-      if (!character) return '存档里的角色不存在了，发 `/恋爱 开始 角色名` 重新选一个吧。';
+      if (!character) return '存档里的角色不存在了，发 `/心动物语 开始 角色名` 重新选一个吧。';
 
       // 状态
       if (action === '状态' || action === 'status' || action === 'stat') {
@@ -163,7 +163,7 @@ export function registerLoveCommands(router: Router, db: BotDatabase): void {
           `- 进度：${state}`,
           `- 数值：${formatLoveStats(saveRowToStats(active))}`,
           '',
-          active.ending ? '这条线已结束，发 `/恋爱 开始 角色名` 可以重开。' : '发 `/恋爱 互动` 继续剧情。',
+          active.ending ? '这条线已结束，发 `/心动物语 开始 角色名` 可以重开。' : '发 `/心动物语 互动` 继续剧情。',
         ].join('\n');
       }
 
@@ -180,7 +180,7 @@ export function registerLoveCommands(router: Router, db: BotDatabase): void {
 
       // 结束当前剧情 → 按当前数值结算
       if (action === '结束' || action === '结算' || action === 'finish') {
-        if (active.ending) return `这条线已经结束啦（${ENDING_LABEL[active.ending] ?? active.ending}），发 /恋爱 开始 角色名 重开。`;
+        if (active.ending) return `这条线已经结束啦（${ENDING_LABEL[active.ending] ?? active.ending}），发 /心动物语 开始 角色名 重开。`;
         const tier = judgeLoveEnding(saveRowToStats(active));
         const ending = character.endings[tier];
         await db.saveLoveSave({ ...active, ending: tier }).catch(() => null);
@@ -190,12 +190,12 @@ export function registerLoveCommands(router: Router, db: BotDatabase): void {
 
       // 选择
       if (action === '选' || action === 'choose' || action === 'select') {
-        if (active.ending) return '这条线已结束，发 `/恋爱 开始 角色名` 重开后再选。';
+        if (active.ending) return '这条线已结束，发 `/心动物语 开始 角色名` 重开后再选。';
         const scene = loveScene(character, active.chapter);
-        if (!scene) return '剧情已走完，发 `/恋爱 结束` 结算吧。';
+        if (!scene) return '剧情已走完，发 `/心动物语 结束` 结算吧。';
         const idx = Number.parseInt((args[1] ?? '').trim(), 10) - 1;
         if (!Number.isFinite(idx) || idx < 0 || idx >= scene.choices.length) {
-          return `请输入有效序号（1~${scene.choices.length}），例如 /恋爱 选 1。`;
+          return `请输入有效序号（1~${scene.choices.length}），例如 /心动物语 选 1。`;
         }
         const choice = scene.choices[idx]!;
         const stats = applyLoveChoice(saveRowToStats(active), choice);
@@ -213,9 +213,9 @@ export function registerLoveCommands(router: Router, db: BotDatabase): void {
 
       // 自由互动（说）
       if (action === '说' || action === 'talk' || action === 'say') {
-        if (active.ending) return '这条线已结束，发 `/恋爱 开始 角色名` 重开。';
+        if (active.ending) return '这条线已结束，发 `/心动物语 开始 角色名` 重开。';
         const text = rawArgs.replace(/^(说|talk|say)\s*/, '').trim();
-        if (!text) return `想对 ${character.name} 说什么？例如 /恋爱 说 今天过得怎么样`;
+        if (!text) return `想对 ${character.name} 说什么？例如 /心动物语 说 今天过得怎么样`;
         const { reply, bonus } = loveFreeTalk(character, text);
         const stats = applyLoveChoice(saveRowToStats(active), { label: '', effects: bonus, reply: '' });
         await db.saveLoveSave({ ...active, ...stats }).catch(() => null);
@@ -229,12 +229,12 @@ export function registerLoveCommands(router: Router, db: BotDatabase): void {
 
       // 互动：推进到当前章的场景视图（重复展示，方便点了按钮后回看）
       if (action === '互动' || action === 'interact' || action === '继续' || action === 'next') {
-        if (active.ending) return '这条线已结束，发 `/恋爱 开始 角色名` 重开。';
+        if (active.ending) return '这条线已结束，发 `/心动物语 开始 角色名` 重开。';
         const view = renderScene(character, active.chapter, saveRowToStats(active));
         return view;
       }
 
-      return '看不懂这个指令～发 `/恋爱` 看玩法，或 `/恋爱 角色` 选人。';
+      return '看不懂这个指令～发 `/心动物语` 看玩法，或 `/心动物语 角色` 选人。';
     },
   });
 }

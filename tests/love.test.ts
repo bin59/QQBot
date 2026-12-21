@@ -47,7 +47,7 @@ function setup() {
   // 直接捕获 handler 调用，绕过 router.handle 的冷却与 bot.db 依赖
   let handler: ((c: any) => unknown) | null = null;
   registerLoveCommands(
-    { register: (cmd: any) => { if (cmd.name === '恋爱') handler = cmd.handler; } } as any,
+    { register: (cmd: any) => { if (cmd.name === '心动物语') handler = cmd.handler; } } as any,
     db as unknown as BotDatabase,
   );
   async function run(content: string) {
@@ -61,9 +61,9 @@ function setup() {
 
 // ============ 纯规则测试 ============
 
-test('角色数据：4 个角色，每人 3 章、每章 2~3 个选项、三种结局齐全', () => {
+test('角色数据：6 个角色，每人 3 章、每章 2~3 个选项、三种结局齐全', () => {
   const chars = listLoveCharacters();
-  assert.equal(chars.length, 4);
+  assert.equal(chars.length, 6);
   for (const c of chars) {
     assert.equal(c.scenes.length, 3, `${c.name} 应有 3 章`);
     assert.ok(c.endings.true && c.endings.good && c.endings.bad, `${c.name} 缺结局`);
@@ -81,6 +81,9 @@ test('角色解析：id / 中文名 / 大小写都能找到，找不到返回 nu
   assert.equal(getLoveCharacter('xingye')?.name, '星野');
   assert.equal(getLoveCharacter('星野')?.id, 'xingye');
   assert.equal(getLoveCharacter('XINGYE')?.id, 'xingye');
+  assert.equal(getLoveCharacter('栗子')?.id, 'lizi');
+  assert.equal(getLoveCharacter('白桃')?.id, 'baitao');
+  assert.equal(getLoveCharacter('铃音')?.id, 'lingyin');
   assert.equal(getLoveCharacter('不存在'), null);
 });
 
@@ -99,8 +102,8 @@ test('结局判定：高分 TRUE / 中分 GOOD / 低分与负心数 BAD', () => 
 });
 
 test('自由对话：命中关键词 +1 心动，否则无加分', () => {
-  const c = getLoveCharacter('nangua')!;
-  const hit = loveFreeTalk(c, '我最爱吃南瓜派了');
+  const c = getLoveCharacter('lizi')!;
+  const hit = loveFreeTalk(c, '我最爱吃栗子蛋糕了');
   assert.deepEqual(hit.bonus, { heart: 1 });
   const miss = loveFreeTalk(c, '今天天气一般');
   assert.deepEqual(miss.bonus, {});
@@ -116,23 +119,23 @@ test('数值格式化包含三项与合计', () => {
 test('命令流程：开始 → 选满三章 → 达成结局，存档与数值正确', async () => {
   const { db, run } = setup();
 
-  await run('/恋爱 开始 墨璃');
+  await run('/心动物语 开始 墨璃');
   const save = await db.getLoveSave('U1', 'moli');
   assert.ok(save, '应创建存档');
   assert.equal(save!.chapter, 0);
   assert.deepEqual({ a: save!.affection, t: save!.trust, h: save!.heart }, { a: 0, t: 0, h: 0 });
 
   // 三章都选第 1 个（墨璃第 1 项都是加心动的较优解）
-  await run('/恋爱 选 1');
-  await run('/恋爱 选 1');
-  await run('/恋爱 选 1');
+  await run('/心动物语 选 1');
+  await run('/心动物语 选 1');
+  await run('/心动物语 选 1');
   const done = await db.getLoveSave('U1', 'moli');
   assert.equal(done!.chapter, 3, '三章走完');
   assert.ok(done!.ending, '应自动判出结局');
   assert.equal(done!.ending, 'true', '全选最优解应 TRUE END');
 
   // 结束后存档带结局，重开可清掉
-  await run('/恋爱 开始 墨璃');
+  await run('/心动物语 开始 墨璃');
   const restarted = await db.getLoveSave('U1', 'moli');
   assert.equal(restarted!.chapter, 0);
   assert.equal(restarted!.ending, '');
@@ -141,39 +144,39 @@ test('命令流程：开始 → 选满三章 → 达成结局，存档与数值�
 
 test('命令流程：BAD 结局路径（全选最差项）', async () => {
   const { db, run } = setup();
-  await run('/恋爱 开始 南瓜酱');
+  await run('/心动物语 开始 栗子');
   // 每章最后一个选项是踩雷项
-  await run('/恋爱 选 3');
-  await run('/恋爱 选 3');
-  await run('/恋爱 选 3');
-  const done = await db.getLoveSave('U1', 'nangua');
+  await run('/心动物语 选 3');
+  await run('/心动物语 选 3');
+  await run('/心动物语 选 3');
+  const done = await db.getLoveSave('U1', 'lizi');
   assert.equal(done!.ending, 'bad');
 });
 
 test('命令流程：自由对话命中关键词加分', async () => {
   const { db, run } = setup();
-  await run('/恋爱 开始 星野');
-  await run('/恋爱 说 我喜欢看星星和塔罗');
+  await run('/心动物语 开始 星野');
+  await run('/心动物语 说 我喜欢看星星和塔罗');
   const after = await db.getLoveSave('U1', 'xingye');
   assert.equal(after!.heart, 1, '命中关键词 +1 心动');
 });
 
 test('命令流程：状态 / 结局 / 无参数入口 / 角色列表 / 互动都不报错', async () => {
   const { run } = setup();
-  await run('/恋爱 开始 小满');
-  assert.ok(await run('/恋爱 状态'));
-  assert.ok(await run('/恋爱 结局'));
-  assert.ok(await run('/恋爱'));
-  assert.ok(await run('/恋爱 角色'));
-  assert.ok(await run('/恋爱 互动'));
+  await run('/心动物语 开始 小满');
+  assert.ok(await run('/心动物语 状态'));
+  assert.ok(await run('/心动物语 结局'));
+  assert.ok(await run('/心动物语'));
+  assert.ok(await run('/心动物语 角色'));
+  assert.ok(await run('/心动物语 互动'));
 });
 
 test('命令流程：无效角色 / 无效序号给出提示且不写档', async () => {
   const { db, run } = setup();
-  await run('/恋爱 开始 查无此人');
+  await run('/心动物语 开始 查无此人');
   assert.equal(db.saves.size, 0, '无效角色不建存档');
-  await run('/恋爱 开始 星野');
-  await run('/恋爱 选 99');
+  await run('/心动物语 开始 星野');
+  await run('/心动物语 选 99');
   const s = await db.getLoveSave('U1', 'xingye');
   assert.equal(s!.chapter, 0, '无效序号不推进');
 });
