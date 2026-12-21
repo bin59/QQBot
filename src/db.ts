@@ -221,6 +221,18 @@ export interface BondRow {
   createdAt: string;
 }
 
+/** 恋爱模拟存档：每个玩家每个角色一份进度。 */
+export interface LoveSaveRow {
+  openid: string;
+  characterId: string;
+  chapter: number;
+  affection: number;
+  trust: number;
+  heart: number;
+  ending: string;
+  updatedAt: string;
+}
+
 export interface MessageRow {
   id: string;
   scene: string;
@@ -1816,6 +1828,17 @@ export class Database {
           \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
           PRIMARY KEY (\`a_openid\`, \`b_openid\`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+        `CREATE TABLE IF NOT EXISTS ${this.t('love_saves')} (
+          \`openid\` VARCHAR(255) NOT NULL,
+          \`character_id\` VARCHAR(64) NOT NULL,
+          \`chapter\` INT NOT NULL DEFAULT 0,
+          \`affection\` INT NOT NULL DEFAULT 0,
+          \`trust\` INT NOT NULL DEFAULT 0,
+          \`heart\` INT NOT NULL DEFAULT 0,
+          \`ending\` VARCHAR(32) NOT NULL DEFAULT '',
+          \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`openid\`, \`character_id\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
       ];
       for (const statement of ddl) await conn.query(statement);
       this.log.info('数据库表已就绪', { database: this.dbName, prefix: this.prefix, tables: ddl.length });
@@ -2859,6 +2882,59 @@ export class Database {
   async removeBond(aOpenid: string, bOpenid: string): Promise<number> {
     const result = await this.q<ResultSetHeader>(
       `DELETE FROM ${this.t('bonds')} WHERE \`a_openid\` = ? AND \`b_openid\` = ?`, [aOpenid, bOpenid],
+    );
+    return result.affectedRows;
+  }
+
+  // ---- 恋爱模拟「心动物语」 ----
+
+  private loveSaveFromRow(row: RowDataPacket): LoveSaveRow {
+    return {
+      openid: String(row.openid ?? ''),
+      characterId: String(row.character_id ?? ''),
+      chapter: Math.max(0, Number(row.chapter ?? 0)),
+      affection: Number(row.affection ?? 0),
+      trust: Number(row.trust ?? 0),
+      heart: Number(row.heart ?? 0),
+      ending: String(row.ending ?? ''),
+      updatedAt: String(row.updated_at ?? ''),
+    };
+  }
+
+  async getLoveSave(openid: string, characterId: string): Promise<LoveSaveRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT * FROM ${this.t('love_saves')} WHERE \`openid\` = ? AND \`character_id\` = ? LIMIT 1`,
+      [openid, characterId],
+    );
+    const row = rows[0];
+    return row ? this.loveSaveFromRow(row) : null;
+  }
+
+  async listLoveSaves(openid: string): Promise<LoveSaveRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT * FROM ${this.t('love_saves')} WHERE \`openid\` = ? ORDER BY \`updated_at\` DESC`,
+      [openid],
+    );
+    return rows.map((row) => this.loveSaveFromRow(row));
+  }
+
+  /** 新建或更新存档（整行 upsert）。 */
+  async saveLoveSave(save: LoveSaveRow): Promise<boolean> {
+    const result = await this.q<ResultSetHeader>(
+      `INSERT INTO ${this.t('love_saves')}
+        (\`openid\`, \`character_id\`, \`chapter\`, \`affection\`, \`trust\`, \`heart\`, \`ending\`)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+        \`chapter\` = VALUES(\`chapter\`), \`affection\` = VALUES(\`affection\`),
+        \`trust\` = VALUES(\`trust\`), \`heart\` = VALUES(\`heart\`), \`ending\` = VALUES(\`ending\`)`,
+      [save.openid, save.characterId, save.chapter, save.affection, save.trust, save.heart, save.ending],
+    );
+    return result.affectedRows > 0;
+  }
+
+  async deleteLoveSave(openid: string, characterId: string): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      `DELETE FROM ${this.t('love_saves')} WHERE \`openid\` = ? AND \`character_id\` = ?`, [openid, characterId],
     );
     return result.affectedRows;
   }
@@ -7519,7 +7595,7 @@ export class Database {
   }
 
   async counts(): Promise<Record<string, number>> {
-    const names = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'member_groups', 'groups', 'command_usage', 'mc_bindings', 'mc_quota', 'group_config', 'send_targets', 'events', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'activities', 'activity_signups', 'activity_templates', 'greeting_images', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'guild_wars', 'settings', 'meta', 'favor_bot', 'favor_pairs', 'favor_logs', 'achievements', 'race_bets', 'wheel_logs', 'bombs', 'votes', 'vote_ballots', 'pets', 'bonds'];
+    const names = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'member_groups', 'groups', 'command_usage', 'mc_bindings', 'mc_quota', 'group_config', 'send_targets', 'events', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'activities', 'activity_signups', 'activity_templates', 'greeting_images', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'guild_wars', 'settings', 'meta', 'favor_bot', 'favor_pairs', 'favor_logs', 'achievements', 'race_bets', 'wheel_logs', 'bombs', 'votes', 'vote_ballots', 'pets', 'bonds', 'love_saves'];
     const output: Record<string, number> = {};
     for (const name of names) {
       const rows = await this.q<RowDataPacket[]>(`SELECT COUNT(*) AS \`n\` FROM ${this.t(name)}`);
@@ -7603,6 +7679,10 @@ export class NullDatabase {
   async getPetFeedAgo(): Promise<number | null> { return null; }
   async getBondBetween(): Promise<BondRow | null> { return null; }
   async listBondsOf(): Promise<BondRow[]> { return []; }
+  async getLoveSave(): Promise<LoveSaveRow | null> { return null; }
+  async listLoveSaves(): Promise<LoveSaveRow[]> { return []; }
+  async saveLoveSave(): Promise<boolean> { return false; }
+  async deleteLoveSave(): Promise<number> { return 0; }
   async funOverviewStats(): Promise<{
     unlocked: number; achievers: number; raceBetsToday: number; raceStakeToday: number; raceUnsettledToday: number;
     raceWonToday: number; wheelToday: number; wheelTotal: number; openVotes: number; totalVotes: number;

@@ -98,6 +98,12 @@ test('播报状态机：关 / 没选群 / 待发 / 到点 / 当天已发 / 时�
   assert.equal(sent.status, 'sent');
   assert.equal(sent.nextAt, '明天 12:00');
 
+  // 新值带真实发送时刻：日期比对不受影响，label 显示真实时刻而非配置时间
+  const sentWithTime = funDigestState(base, '2026-12-19 11:02:33', NOON);
+  assert.equal(sentWithTime.status, 'sent');
+  assert.match(sentWithTime.label, /今天 11:02 已发送/);
+  assert.doesNotMatch(sentWithTime.label, /今天 12:00 已发送/);
+
   // 昨天发过不算今天发过
   assert.equal(funDigestState(base, '2026-12-18', NOON).status, 'due');
 });
@@ -133,7 +139,7 @@ test('定时 tick：到点发给每个勾选的群并记日期，同一天不重
   assert.equal(sent[0]!.scene, 'group');
   assert.match(sent[0]!.message.markdown.content, /今日玩法速报/);
   assert.ok(sent[0]!.message.keyboard, '带分类按钮');
-  assert.equal(db.settings.get(FUN_DIGEST_LAST_KEY), '2026-12-19');
+  assert.equal(db.settings.get(FUN_DIGEST_LAST_KEY), '2026-12-19 12:30:00');
 
   // 同一天再 tick 不重发
   assert.equal(await runFunDigestTick(bot, db as unknown as BotDatabase, logger, NOON + 60_000), 0);
@@ -154,6 +160,29 @@ test('定时 tick：到点发给每个勾选的群并记日期，同一天不重
   settings.peek().groups = ['G1'];
   settings.peek().time = '99:99';
   assert.equal(await runFunDigestTick(bot, db2 as unknown as BotDatabase, logger, NOON), 0);
+});
+
+test('回归：全部群发送失败时不记日期，下个 tick 会重试直到成功才记', async () => {
+  const db = pushDb();
+  const settings = settingsStub({ enabled: true, time: '12:00', groups: ['G1', 'G2'] });
+  const { bot, sent } = botStub(settings);
+  // 让 sendTo 抛错，模拟机器人被移出群 / API 失败
+  (bot as any).sendTo = async () => { throw new Error('mock api error'); };
+
+  assert.equal(await runFunDigestTick(bot, db as unknown as BotDatabase, logger, NOON), 0);
+  assert.equal(sent.length, 0);
+  assert.equal(db.settings.get(FUN_DIGEST_LAST_KEY), undefined, '全失败不能记「今天已发」');
+  // 状态仍是 due，而不是 sent
+  assert.equal(funDigestState(settings.peek(), db.settings.get(FUN_DIGEST_LAST_KEY) ?? '', NOON).status, 'due');
+
+  // 恢复发送后，同一天再 tick 能补发成功并记日期
+  (bot as any).sendTo = async (scene: string, openid: string, message: any) => {
+    sent.push({ scene, openid, message });
+    return {};
+  };
+  assert.equal(await runFunDigestTick(bot, db as unknown as BotDatabase, logger, NOON + 60_000), 2);
+  assert.equal(sent.length, 2);
+  assert.equal(db.settings.get(FUN_DIGEST_LAST_KEY), '2026-12-19 12:31:00');
 });
 
 test('参数校验：funDigest 时间 / 群名单、guide 标题 / 介绍（空与超长拒绝）', () => {
@@ -218,6 +247,12 @@ test('/玩法播报：开（加入本群+设时间）、状态、关（移出本
   assert.equal(sent.length, 1);
   assert.equal(sent[0]!.openid, 'G1');
   assert.match(sent[0]!.message.markdown.content, /今日玩法速报/);
+
+  // 重置：清掉"今天已发"记录，让定时播报能重新发
+  db.settings.set(FUN_DIGEST_LAST_KEY, '2026-12-19 09:30:00');
+  const reset = await run('重置');
+  assert.match(reset, /已清除今天的发送记录/);
+  assert.equal(db.settings.get(FUN_DIGEST_LAST_KEY), '');
 
   // 关：移出本群；最后一个关掉后自动关闭开关
   const closed = await run('关');

@@ -170,7 +170,7 @@ test('接口：每日玩法播报 —— 概览带播报状态，POST 立即发�
     // 发到已保存名单 = 今天的排期用掉
     const after = await (await fetch(`${base}/api/fun/overview`, { headers })).json();
     assert.equal(after.digest.status, 'sent');
-    assert.equal(db.settingsMap.get('fun_digest_last'), shDay());
+    assert.match(String(db.settingsMap.get('fun_digest_last')), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/, '记的是真实发送时刻');
 
     // 没勾群又没传 groups → 400
     await bot.settings.update({ funDigest: { groups: [] } });
