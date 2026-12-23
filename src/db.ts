@@ -4630,9 +4630,9 @@ export class Database {
       const chunk = planIds.slice(i, i + 200);
       const marks = chunk.map(() => '?').join(',');
       const memRows = await this.q<RowDataPacket[]>(
-        `SELECT @@openid@@, COALESCE(@@qq_uin@@, '') AS @@qqUin@@, COALESCE(@@group_name@@, '') AS @@groupName@@,
-                COALESCE(@@name@@, '') AS @@name@@
-         FROM ${this.t('members')} WHERE @@openid@@ IN (${marks})`,
+        `SELECT \`openid\`, COALESCE(\`qq_uin\`, '') AS \`qqUin\`, COALESCE(\`group_name\`, '') AS \`groupName\`,
+                COALESCE(\`name\`, '') AS \`name\`
+         FROM ${this.t('members')} WHERE \`openid\` IN (${marks})`,
         chunk,
       );
       for (const row of memRows) {
@@ -4641,12 +4641,12 @@ export class Database {
         });
       }
       const grpRows = await this.q<RowDataPacket[]>(
-        `SELECT @@openid@@, COALESCE(@@qq_uin@@, '') AS @@qqUin@@, @@in_group@@ AS @@inGroup@@,
-                COALESCE(@@leave_kind@@, '') AS @@leaveKind@@,
-                COALESCE(DATE_FORMAT(@@join_at@@, '%Y-%m-%d %H:%i:%s'), '') AS @@joinAt@@,
-                COALESCE(DATE_FORMAT(@@last_speak_at@@, '%Y-%m-%d %H:%i:%s'), '') AS @@lastSpeakAt@@,
-                COALESCE(@@qun_role@@, 0) AS @@qunRole@@
-         FROM ${this.t('member_groups')} WHERE @@group_openid@@ = ? AND @@openid@@ IN (${marks})`,
+        `SELECT \`openid\`, COALESCE(\`qq_uin\`, '') AS \`qqUin\`, \`in_group\` AS \`inGroup\`,
+                COALESCE(\`leave_kind\`, '') AS \`leaveKind\`,
+                COALESCE(DATE_FORMAT(\`join_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`joinAt\`,
+                COALESCE(DATE_FORMAT(\`last_speak_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`lastSpeakAt\`,
+                COALESCE(\`qun_role\`, 0) AS \`qunRole\`
+         FROM ${this.t('member_groups')} WHERE \`group_openid\` = ? AND \`openid\` IN (${marks})`,
         [group, ...chunk],
       );
       for (const row of grpRows) {
@@ -4675,41 +4675,41 @@ export class Database {
       if (isNew) {
         await this.q(
           `INSERT INTO ${this.t('members')}
-             (@@openid@@, @@qq_uin@@, @@name@@, @@scene@@, @@group_name@@, @@c2c_name@@, @@last_group_openid@@, @@message_count@@)
+             (\`openid\`, \`qq_uin\`, \`name\`, \`scene\`, \`group_name\`, \`c2c_name\`, \`last_group_openid\`, \`message_count\`)
            VALUES (?, ?, ?, 'group', ?, '', ?, 0)
            ON DUPLICATE KEY UPDATE
-             @@qq_uin@@ = VALUES(@@qq_uin@@),
-             @@name@@ = IF(@@name@@ = '', VALUES(@@name@@), @@name@@),
-             @@group_name@@ = IF(@@group_name@@ = '', VALUES(@@group_name@@), @@group_name@@),
-             @@last_group_openid@@ = VALUES(@@last_group_openid@@)`,
+             \`qq_uin\` = VALUES(\`qq_uin\`),
+             \`name\` = IF(\`name\` = '', VALUES(\`name\`), \`name\`),
+             \`group_name\` = IF(\`group_name\` = '', VALUES(\`group_name\`), \`group_name\`),
+             \`last_group_openid\` = VALUES(\`last_group_openid\`)`,
           [openid, row.uin, nickname || card, card, group],
         );
       } else {
         await this.q(
           `UPDATE ${this.t('members')} SET
-             @@qq_uin@@ = ?,
-             @@name@@ = IF(@@name@@ = '', ?, @@name@@),
-             @@group_name@@ = CASE WHEN ? = '' THEN @@group_name@@ ELSE ? END
-           WHERE @@openid@@ = ?`,
+             \`qq_uin\` = ?,
+             \`name\` = IF(\`name\` = '', ?, \`name\`),
+             \`group_name\` = CASE WHEN ? = '' THEN \`group_name\` ELSE ? END
+           WHERE \`openid\` = ?`,
           [row.uin, nickname || card, card, card, openid],
         );
       }
 
       await this.q(
         `INSERT INTO ${this.t('member_groups')}
-           (@@openid@@, @@group_openid@@, @@message_count@@, @@in_group@@, @@qq_uin@@, @@join_at@@, @@last_speak_at@@, @@qun_role@@, @@qun_synced_at@@)
+           (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`qq_uin\`, \`join_at\`, \`last_speak_at\`, \`qun_role\`, \`qun_synced_at\`)
          VALUES (?, ?, 0, 1, ?, ?, ?, ?, NOW(3))
          ON DUPLICATE KEY UPDATE
-           @@qq_uin@@ = VALUES(@@qq_uin@@),
-           @@join_at@@ = COALESCE(VALUES(@@join_at@@), @@join_at@@),
-           @@last_speak_at@@ = COALESCE(VALUES(@@last_speak_at@@), @@last_speak_at@@),
-           @@qun_role@@ = VALUES(@@qun_role@@),
-           @@qun_synced_at@@ = NOW(3),
-           @@in_group@@ = 1,
-           @@left_at@@ = NULL,
-           @@leave_kind@@ = '',
-           @@kicked_by@@ = '',
-           @@kicked_at@@ = NULL`,
+           \`qq_uin\` = VALUES(\`qq_uin\`),
+           \`join_at\` = COALESCE(VALUES(\`join_at\`), \`join_at\`),
+           \`last_speak_at\` = COALESCE(VALUES(\`last_speak_at\`), \`last_speak_at\`),
+           \`qun_role\` = VALUES(\`qun_role\`),
+           \`qun_synced_at\` = NOW(3),
+           \`in_group\` = 1,
+           \`left_at\` = NULL,
+           \`leave_kind\` = '',
+           \`kicked_by\` = '',
+           \`kicked_at\` = NULL`,
         [openid, group, row.uin, row.joinAt, row.lastSpeakAt, role],
       );
 
@@ -4754,16 +4754,16 @@ export class Database {
         const chunk = ids.slice(i, i + 500);
         const marks = chunk.map(() => '?').join(',');
         const goneRows = await this.q<RowDataPacket[]>(
-          `SELECT @@openid@@ FROM ${this.t('member_groups')}
-           WHERE @@group_openid@@ = ? AND @@in_group@@ = 1 AND @@openid@@ NOT IN (${marks})`,
+          `SELECT \`openid\` FROM ${this.t('member_groups')}
+           WHERE \`group_openid\` = ? AND \`in_group\` = 1 AND \`openid\` NOT IN (${marks})`,
           [group, ...chunk],
         );
         const updated = await this.q<ResultSetHeader>(
           `UPDATE ${this.t('member_groups')}
-           SET @@in_group@@ = 0, @@left_at@@ = COALESCE(@@left_at@@, NOW(3)),
-               @@leave_kind@@ = 'left', @@kicked_by@@ = '', @@kicked_at@@ = NULL
-           WHERE @@group_openid@@ = ? AND @@in_group@@ = 1
-             AND @@openid@@ NOT IN (${marks})`,
+           SET \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3)),
+               \`leave_kind\` = 'left', \`kicked_by\` = '', \`kicked_at\` = NULL
+           WHERE \`group_openid\` = ? AND \`in_group\` = 1
+             AND \`openid\` NOT IN (${marks})`,
           [group, ...chunk],
         );
         result.left += Number(updated.affectedRows ?? 0);

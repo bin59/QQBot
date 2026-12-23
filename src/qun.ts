@@ -408,6 +408,9 @@ export async function fetchQunMembers(options: {
   const sizes = [...new Set([pageSize, 20, 10].map((n) => Math.max(10, Math.min(100, n))))];
   let first: QunPage | null = null;
   let activeSize = pageSize;
+  // 第一页试出来的「能用的 bkn」要记住：带不带 @ 算出来的 bkn 不一样，写错就 ec=4 空页；
+  // 以前翻页固定用 bkns[0]，第一页靠后面的 bkn 才过的话第二页就全空 → 永远只有第一页。
+  let activeBkn = bkns[0]!;
   let lastError = '';
   let lastDebug = '';
   for (const size of sizes) {
@@ -421,6 +424,7 @@ export async function fetchQunMembers(options: {
       if (attempt.members.length || attempt.total === 0) {
         first = attempt;
         activeSize = size;
+        activeBkn = bkn;
         break;
       }
       // 记下「有人却没给成员」的那一页，后面好把接口原话带出去
@@ -444,12 +448,19 @@ export async function fetchQunMembers(options: {
   // 一直要到底：**只认空页**。接口的 count 有时是当前页条数（41），
   // 拿它当总数会第一页就收工——正是「只拉前 41 个」的原因。
   while (members.length < max) {
-    let page = await request(bkns[0]!, start, activeSize);
+    let page = await request(activeBkn, start, activeSize);
     if (!page.members.length) {
-      // 这一页空了但还不信邪：换小一点的跨度再要一次
+      // 这一页空了：先换别的 bkn 写法试（带不带 @ 的 bkn 不一样），再换小一点的跨度
+      for (const bkn of bkns) {
+        if (bkn === activeBkn) continue;
+        const retry = await request(bkn, start, activeSize);
+        if (retry.members.length) { page = retry; activeBkn = bkn; break; }
+      }
+    }
+    if (!page.members.length) {
       for (const size of sizes) {
         if (size >= activeSize) continue;
-        const retry = await request(bkns[0]!, start, size);
+        const retry = await request(activeBkn, start, size);
         if (retry.members.length) { page = retry; activeSize = size; break; }
       }
     }

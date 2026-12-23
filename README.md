@@ -288,6 +288,7 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 - 只补空字段，**不覆盖**已有发言数、签到积分、备注、标签；`bot_member_groups` 里的 `in_group=1` 会把「已退群」改回在群（`rejoined`）。
 - 勾「名单里没有的标成已退群」才会对账删人；直连模式下只有真拉到完整名单（`complete`）才生效，半截名单不会误标。
 - 默认勾「只预览不写库」，先看新增 / 认领 / 更新各多少，确认了再取消勾选跑一次。
+- 拉全员：`POST /cgi-bin/qun_mgr/search_group_members`，`st=0&end=40` 一页 41 人（`end` 闭区间、跨度不能超过 40），一直拉到空页；bkn 由 `skey` 算（带不带 `@` 两个都试，首页哪个通用哪个翻页）。
 
 ### 给本地程序发消息（HTTP）
 

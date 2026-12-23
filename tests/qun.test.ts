@@ -338,3 +338,38 @@ test('Q 群管家：接口 count 只报当前页条数时也要一直拉到底',
   assert.equal(bodies.length, 6);
   assert.match(bodies[3]!, /st=120&end=160/);
 });
+
+test('Q 群管家：第一页靠「带 @ 的 bkn」才过时，翻页继续用它（不再永远只有第一页）', async () => {
+  const goodBkn = qunBkn('@abc');
+  const badBkn = qunBkn('abc');
+  assert.notEqual(goodBkn, badBkn);
+  const log: string[] = [];
+  const impl = fakeFetch((body) => {
+    const bkn = Number(/bkn=(\d+)/.exec(body)?.[1] ?? 0);
+    const st = Number(/st=(\d+)/.exec(body)?.[1] ?? 0);
+    const end = Number(/end=(\d+)/.exec(body)?.[1] ?? 0);
+    const kind = bkn === goodBkn ? 'good' : (bkn === badBkn ? 'bad' : `other:${bkn}`);
+    log.push(`${st}|${kind}`);
+    if (bkn !== goodBkn) return { ec: 4 };  // 不带 @ 的 bkn 被接口拒
+    const members = [];
+    for (let i = st; i <= Math.min(end, 24); i += 1) members.push({ uin: 80000 + i });
+    return { ec: 0, count: 25, members };
+  });
+  const pulled = await fetchQunMembers({
+    groupCode: '1105621074', cookie: 'uin=o1; skey=@abc', pageSize: 10, fetchImpl: impl.impl,
+  });
+  assert.equal(pulled.members.length, 25, '后面几页都要拉回来');
+  // 第一页试过 bad → good；之后真正拉到人的页（st=10、20）只能是 good
+  // （以前固定用 bkns[0]=bad，第二页拿到 ec=4 空页就收工，永远只出第一页）
+  const later = log.filter((item) => item.startsWith('10|') || item.startsWith('20|'));
+  assert.equal(later.length, 2);
+  assert.ok(later.every((item) => item.endsWith('|good')), '翻页沿用第一页试出来的 bkn：' + log.join(','));
+});
+
+test('Q 群导入写库的 SQL 里不能残留 @@ 占位符（否则 MySQL 报 Unknown system variable）', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const src = fs.readFileSync(path.resolve(process.cwd(), 'src/db.ts'), 'utf8');
+  const leftovers = src.split('\n').map((line, i) => ({ line: i + 1, text: line })).filter((item) => item.text.includes('@@'));
+  assert.deepEqual(leftovers.slice(0, 3), [], '还有 @@ 占位符没换成反引号：' + leftovers.slice(0, 3).map((x) => x.line).join(','));
+});

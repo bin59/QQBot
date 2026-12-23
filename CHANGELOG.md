@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2.66.0 (2026-12-23)
+
+- **修 Q群导入（「从 Q群 导入」）两个 bug**（用户：不勾「只预览不写库」报 `Unknown system variable 'openid'`；每次只有第一页）：
+  - **写库报 `Unknown system variable 'openid'`**：`src/db.ts` `importQunMembers` 里的 SQL 残留了 87 处 `@@openid@@` 之类的占位符（以前打补丁时没替换成反引号）—— `SELECT @@openid` 被 MySQL 当成系统变量。全部替换成 `\`openid\`` 等；`/只预览不写库` 勾着时只跑 SELECT 没暴露，取消勾选真写库就炸。新增测试：`src/db.ts` 里不许再出现 `@@` 占位符。
+  - **每次只有第一页（41 人）**：`src/qun.ts` `fetchQunMembers` 首页会依次试 bkn 变体（skey 带不带 `@` 算出的 bkn 不一样，不带 `@` 的那个会 `ec=4`），首页靠后面的 bkn 才成功时，翻页循环却固定用 `bkns[0]`（错的那个）→ 第二页拿到空页就收工。现在**记住首页试出来的那个可用 bkn**（`activeBkn`）翻页继续用；某页空了先换其它 bkn 写法再试，再换小一点的页跨度。新增测试：首页 bad→good、之后 st=10/20 页都用 good、共 25 人全拉回来。
+  - 实测：用用户提供的 Cookie 拉群 1105621074（264 人）—— 修前 `total 264 members 41`，修后 `total 264 members 264`；另在临时库 `qqbot_qun_smoke` 跑了 `importQunMembers`（dryRun + 真写 + 二次导入 marker 对账）OK 后已删库，未碰正式数据。
+  - 测试：全量 **493/493** 通过。
+
 ## 2.65.0 (2026-12-23)
 
 - **修正：一键获取群成员只用官方 QQ 机器人接口**（用户澄清「我是让你用官方QQ一键获取，和获取QQ号是两种」）：
