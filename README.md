@@ -119,7 +119,7 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | 命令列表 | **命令控制台**：选场景/目标、输入 `/命令` 回车执行，回复显示在页面里（不发到群里）；下方列出全部命令的别名、说明、权限和冷却 |
 | 数据管理 | 查看积分榜和倒计时、删除倒计时、清空全部数据（需二次确认） |
 | MC 绑定 | **服务器 → MC 绑定**（子页）：查看/添加/解绑 Java 与基岩角色，按群友/角色名筛选，给任意 QQ 配置名额 |
-| **服务器** | **独立模块**：左侧导航有子菜单、页签在顶部，两边同步——概况（在线玩家 / 今日活跃 / 总玩家 三张独立卡 + TPS/MSPT/CPU/内存/实体/区块 + **每台服务器一张卡片**：运行状态 / 在线 / 今日活跃 / 总玩家 / TPS / 在线玩家名单 / 今日活跃玩家名 / 最近采样时间 + 跨服在线玩家表；多服时同名服务器用 `名称 @ host` 区分）、玩家（搜索档案 + 列表翻页）、排行榜（南瓜币/时长/阵亡/击杀）、展示群、群内命令速查、**公会**、**MC 绑定**、**群服互通**、**MCSM 面板**；概况/玩家/排行榜/展示群/群内命令的数据来自 Plan 只读库，公会与绑定走本地 MySQL，群服互通走 `/bridge` WebSocket（自研 EasyBot 替代），MCSM 面板用 iframe 嵌入已有 MCSManager 网页。深链：`?tab=server&svtab=groups`（旧链 `?tab=guild`、`?tab=mcbind` 会自动跳到对应子页） |
+| **服务器** | **独立模块**：左侧导航有子菜单、页签在顶部，两边同步——概况（在线玩家 / 今日活跃 / 总玩家 三张独立卡 + TPS/MSPT/CPU/内存/实体/区块 + **🟢 群服互通 · 实时在线（EasyBot）** 每台服务器一张卡片：插件连接状态 / 在线玩家名单（**在线人数与名单优先走 EasyBot 插件 `PLAYER_LIST` 实时查询**，不支持就退回插件进退服事件，插件没连上才显示 Plan 采样）/ 服务器名与版本 / Geyser 互通标记 + **📊 Plan 数据 · 服务器** 每台一张卡：今日活跃 / 总玩家 / TPS / 活跃玩家名单 / 最近采样 + 当前在线玩家表（玩家 / 服务器 / 平台 / 在线时长 / 延迟，标「来自 EasyBot 实时查询」或「来自 Plan 采样」）；多服时同名服务器用 `名称 @ host` 区分）、玩家（搜索档案 + 列表翻页）、排行榜（南瓜币/时长/阵亡/击杀）、展示群、群内命令速查、**公会**、**MC 绑定**、**群服互通**、**MCSM 面板**；概况/玩家/排行榜/展示群/群内命令的数据来自 Plan 只读库，公会与绑定走本地 MySQL，群服互通走 `/bridge` WebSocket（自研 EasyBot 替代），MCSM 面板用 iframe 嵌入已有 MCSManager 网页。深链：`?tab=server&svtab=groups`（旧链 `?tab=guild`、`?tab=mcbind` 会自动跳到对应子页） |
 | 公会 | **服务器 → 公会**（子页）：公会总览与详情：统计卡 + 列表搜索，点开看会长/加入方式/公告、成员贡献排行（发言 + 捐献分拆、进度条、游戏角色）、公告历史时间线（@全员标记）与待审批；**资料可直接改**（名字、介绍、公告、加入方式，公告可同时记进历史），成员可设/撤副会长、转让会长、移出，申请可一键同意/拒绝，公会可解散（要输全名确认）；**拉人进会**带一个可模糊搜索的群友下拉（群昵称 / 游戏角色 / OpenID 都认），能一键把官方群成员名单同步进本地库；详情下方是**公会战面板**（战况 / 阵容 / 战报 / 赛季排行 / 历史 五个子页，可开战、约战、换路、补分、提前结算，深链 `?tab=guild&wtab=roster`） |
 | 定时 | 定时任务面板：统计卡（总数 / 启用停用 / 24 小时内待执行）+ 按场景、类型、状态筛选与关键词搜索；列表每行显示**内容类型标签**（☀️ 早安 / 🌙 晚安 / 📅 活动提醒 / 💬 普通消息）、时间规则、下次与上次执行、OpenID，右侧可**立即发一条 / 停用启用 / 编辑 / 删除**；新建表单支持群聊或私聊、一次性 / 每天 / 每隔、「📋 从最近会话选」自动填 OpenID、「填早安 / 填晚安」一键套内置内容 |
 | 活动 | 活动面板：统计卡（报名中 / 进行中 / 已结束 / 报名与到场）+ 按群与状态筛选；左侧列表点开看详情（时间、名额、报名/候补/到场、@全体 标记），可**群发通知 / 改时间名额 / 结束 / 取消 / 删除 / 存为模板**；报名名单表格里能代签到、转正、记缺席、移除、补录；底部列未来提醒计划；「🧩 模板」页内置 6 个模板 + 本群自存，点一下就发起并群发 |
@@ -170,8 +170,8 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | POST | `/api/guild/war/settle` | 提前结算 `{"guildId":7}` |
 | POST | `/api/guild/war/season` | 开启新赛季 `{"name":"第 2 赛季"}`，当前赛季结束 |
 | GET | `/api/settings` | 当前生效的玩法参数（闲聊 / 小游戏 / 自动禁言：重复刷屏 + 触发关键词 / 词云屏蔽词 / 服务器信息展示群）、`.env` 默认值、是否已自定义、最后修改时间 |
-| GET | `/api/server/overview` | 服务器概况：`summary`（总玩家 / 在线 = 各服之和 / 今日活跃去重 / 7 天新增 / 主服务器 TPS/MSPT/CPU/内存/实体/区块 / `serverCount`）+ `servers[]`（每台 plan_servers 一条：`live`、`online`、`onlinePlayers[]`、`todayActive`、`todayPlayers[]`、`totalPlayers`、`tps/mspt/cpu/ramMb/entities/chunks`、`lastSampleAt`、`sampledOnline`）+ `online[]`（跨服在线名单，带 `serverId/serverName`）+ `onlineCount`；Plan 没连上时返回 `available:false` 和原因 |
-| GET | `/api/server/players?limit=&offset=` | 玩家列表（按最近在线）+ 注册总数 + 在线人数 |
+| GET | `/api/server/overview` | 服务器概况：`bridge`（群服互通实时在线：每台 `source=live|events|none`、`players[]` 名字/UUID/基岩标记、`serverInfo` 名字版本是否 Geyser）、`onlineSource=bridge|plan`、`onlineCount`（bridge 优先）、`planOnlineCount`、`online[]`（bridge 在线玩家带 `serverId/serverName/platform`；Plan 时带秒数/延迟）；`summary`（总玩家 / 在线 = 各服之和 / 今日活跃去重 / 7 天新增 / 主服务器 TPS/MSPT/CPU/内存/实体/区块 / `serverCount`）+ `servers[]`（每台 plan_servers 一条：`live`、`online`、`onlinePlayers[]`、`todayActive`、`todayPlayers[]`、`totalPlayers`、`tps/mspt/cpu/ramMb/entities/chunks`、`lastSampleAt`、`sampledOnline`）+ `online[]`（跨服在线名单，带 `serverId/serverName`）+ `onlineCount`；Plan 没连上时返回 `available:false` 和原因 |
+| GET | `/api/server/players?limit=&offset=` | 玩家列表（按最近在线）+ 注册总数 + 在线人数（`onlineCount` / `onlineSource` / `onlineNames[]`：群服互通连着时用 EasyBot 实时在线名单，玩家的「状态」列也会标在线） |
 | GET | `/api/server/ranks?kind=&limit=&offset=` | 排行榜：`balance` / `playtime` / `deaths` / `kills`，非法值回落南瓜币 |
 | GET | `/api/server/player?keyword=` | 按游戏 ID / 中文昵称 / UUID 查单个玩家档案 |
 | GET | `/api/server/psearch?q=` | 玩家候选（后台填「角色名」的输入框聚焦时用）：按游戏 ID / 中文昵称 / UUID 模糊找，最多 8 条；Plan 没开时 `available:false` |
@@ -209,7 +209,7 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | GET | `/api/groups/announces?groupOpenid=&cursor=&limit=` | 查询群公告列表（公告 + 入群须知，游标分页，返回 `nextCursor`）；官方 11253 表示需平台白名单 |
 | GET | `/api/users/info?openid=` | 获取用户基本信息（昵称 / 头像 / 是否接收主动推送 / union_openid）；官方 40184001 表示无好友关系 |
 | GET | `/api/members/search?q=&limit=&offset=&group=&scene=&status=` | 公共选人组件的数据源（就是群友档案）：群昵称 / QQ 名字 / 游戏角色 / 群名 / OpenID 都认，返回带公会归属与所在群的精简成员 + `total` / `hasMore`（`offset` 翻页）；`status` 默认 `active`（不含已退群），`all` 全要，`left` 只看已退群 |
-| POST | `/api/members/sync` | 按官方 `GET /v2/groups/{group_openid}/members` 名单**对账**：新人补档、官方没有的人标成已退群。传 `{"groupOpenid":"…"}` 同步单个群，传 `{"allGroups":true}` 对齐全部群（最多 20 个），都不传默认取最近有消息的群；返回 `fetched` / `added` / `left` |
+| POST | `/api/members/sync` | 按官方 `GET /v2/groups/{group_openid}/members` 名单**对账**：新人补档、官方没有的人标成已退群。传 `{"groupOpenid":"…"}` 同步单个群，传 `{"allGroups":true}` 对齐全部群（最多 20 个），都不传默认取最近有消息的群；返回 `fetched` / `added` / `left`。**官方接口报 `40012010 应用无接口访问权限`（白名单能力）时**：请求里带 `qunCookie`（qun.qq.com 的 Cookie 整行或 cURL）→ 自动改用 Q群管家逐群拉全员并进档案，返回 `via:"qun"` + `fetched` / `added` / `updated` / `left` / `failed[]`；没带 Cookie → 502 并给 `permissionDenied:true` 与白名单/替代办法提示 |
 | POST | `/api/members/kick/candidates` | body `{"groupOpenid","criteria":{neverSpoke,lastSpeakDays,lastSeenDays,joinedBeforeDays,maxMessages,maxPoints,lastMcOnlineDays,activityId,activityMode,protectAdmins,includeLeft}}` → 按维度筛候选人（含 `activities` 可选项、`protectedCount`、`warnings`、`passwordRequired`） |
 | POST | `/api/members/kick` | body `{"groupOpenid","openids":[…],"confirm":"确认踢出","password":"…"}` → 批量踢出（官方 `POST /v2/groups/{group_openid}/batch_remove_members`，每批 ≤20 自动分批）；成功写 `member_groups.leave_kind='kicked'` 并记变更历史；返回 `removed` / `failed[{openid,error}]` / `batches` |
 | POST | `/api/members/qun/probe` | **检查登录态**：`{"groupOpenid":"…","groupCode":"1105621074","cookie":"uin=o…; skey=@…"}`，只拉 1 页 10 人，返回 `uin` / `groupCode` / `total` / `sample`，不写库 |
@@ -260,6 +260,7 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 ### 群友档案：资料变更历史与批量踢出（2.61）
 
 - **⚡ 一键获取群成员**：按当前筛选的群（或全部群）调官方 `GET /v2/groups/{group_openid}/members` 名单存进 MySQL——新人补档、官方名单里没有的标「已退出」；官方名单里的名字变了也会更新（`group_name` / `name` 写回）。
+  - **官方接口没权限（`40012010 应用无接口访问权限`，QQ 开放平台白名单能力）怎么办**：「从 Q群 导入」里贴一次 qun.qq.com 的 Cookie 并勾「记住 Cookie」（或给每个群记一次群号），再点「⚡ 一键获取群成员 / 同步群成员」——浏览器会把 Cookie 一起带上去，服务端自动改用 **Q群管家** 名单逐群拉全员并进档案（`via:"qun"`，同样记变更历史；`membersync.ts`）。没 Cookie 时会弹白名单提示与这条引导。
 - **资料变更历史（每项）**：表 `bot_member_changes`（`openid`, `group_openid`, `field`, `old_value`, `new_value`, `source`, `changed_at`）。会在这些时候自动记一条：同步官方名单发现名字变了（source=official）、Q群导入补 QQ号 / 群名片 / 入群时间 / 最后发言 / 群身份（qun）、成员进群 / 退群 / 被踢（event / kick / sync）。详情抽屉里按字段分组列出「改前 → 改后 · 时间 · 来源」。
 - **详情显示 ID**：详情顶部新增「ID」区：OpenID、QQ 号、当前群 OpenID 都带「复制」按钮，并显示档案主键 `场景:OpenID`。
 - **列表**：`member-table.compact` 行高压缩、信息更密：勾选框 · 群友/QQ · 状态/所在群（在群 / 已被踢出 / 已退出 + 各群 chip，被踢的群用红色）/ 发言 · 积分 · 等级 · 命令 · MC · 最后发言 · 最近出现 · 收藏。
@@ -531,6 +532,7 @@ curl -X POST http://127.0.0.1:8788/send \
 
   代理（Velocity）本身不装，装在后面的 survival / minigames / skyblock / 无规则等后端服；每台用不同的服务器条目和 token（同一 token 只能认一台，后连的会顶掉先连的）。
 - **绑定流程**：玩家游戏内 `/easybot bind` → 插件向机器人申请 6 位验证码（默认 5 分钟有效）→ 玩家在映射的 QQ 群发 `绑定 #验证码`（带不带 `/`、全角 `＃` 都认）→ 机器人写入 `bot_mc_bindings` 并回群确认，同时推 `BIND_SUCCESS_NOTIFY` 让插件播报。
+- **实时在线玩家（后台概况用）**：`McBridgeHub.queryPlayers()` 给插件发 `PLAYER_LIST` 请求（JSON over WS，callback 回包），拿到插件自己看到的在线玩家（`player_name` / `player_uuid` / `bedrock`）；`queryServerInfo()` 发 `GET_SERVER_INFO` 拿 `server_name` / `server_version` / `has_geyser`。插件版本不支持或超时 → 退回插件 `PLAYER_JOIN` / `SYNC_ENTER_EXIT_MESSAGE` / `SERVER_STATE_CHANGED` 事件累积的名单；结果缓存 8 秒。
   - **不会动玩家 UUID**：绑定只在机器人自己的 `bot_mc_bindings` 里记 QQ ↔ 角色名 / 平台 / UUID 的对应关系；UUID 取自插件 `PLAYER_JOIN` 上报的真实值（只保存不修改），不写服务器 `usercache.json`、正版/外置登录数据或任何玩家存档。
   - 绑定沿用现有名额限制（`QQBOT_MC_DEFAULT_JAVA` / `QQBOT_MC_DEFAULT_BEDROCK`，默认各 1；管理员 `/名额 @某人 java 3` 可调）；名额满了会直接回群提示。
   - 群里 `/我的绑定`、`/解绑`、后台「服务器 → MC 绑定」照常可用；开启「强制绑定」且插件 `ignore_error: false` 时，未绑定玩家登录会被踢出并显示后台填的提示语（踢出由插件执行，同样不改玩家数据）。

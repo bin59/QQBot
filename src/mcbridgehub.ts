@@ -55,6 +55,23 @@ interface BridgeConn {
   alive: boolean;
 }
 
+/** EasyBot 插件 PLAYER_LIST 返回的一个在线玩家。 */
+export interface BridgeOnlinePlayer {
+  name: string;
+  uuid: string;
+  /** 基岩版玩家（插件上报的 bedrock 标记，或者名字以 . 开头） */
+  bedrock: boolean;
+}
+
+/** EasyBot 插件 GET_SERVER_INFO 返回的服务器信息。 */
+export interface BridgeServerInfo {
+  serverName: string;
+  serverVersion: string;
+  pluginVersion: string;
+  hasGeyser: boolean;
+  onlineMode: boolean;
+}
+
 export interface McBridgeHubOptions {
   settings: () => RuntimeSettings;
   db: BotDatabase;
@@ -222,6 +239,63 @@ export class McBridgeHub {
       kick_message: kickMessage,
     });
     return true;
+  }
+
+  /**
+   * 给插件发一个请求并等它的 CallBack（带超时）。插件不在线 / 超时 / 没回包 → null。
+   * 协议里所有「服务端 → 插件」的查询（PLAYER_LIST / GET_SERVER_INFO / RUN_COMMAND …）都走这个。
+   */
+  async request(serverId: string, execOp: string, fields: Record<string, unknown> = {}, timeoutMs = 2500): Promise<Record<string, any> | null> {
+    const conn = this.conns.get(serverId);
+    if (!conn || conn.ws.readyState !== WebSocket.OPEN) return null;
+    const callbackId = `req-${crypto.randomUUID()}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.pendingCalls.delete(callbackId);
+        resolve(null);
+      }, Math.max(200, timeoutMs));
+      timer.unref?.();
+      this.pendingCalls.set(callbackId, {
+        resolve: (value) => resolve(value),
+        reject: () => resolve(null),
+        timer,
+      });
+      this.sendRaw(conn, { op: OP.Packet, exec_op: execOp, callback_id: callbackId, ...fields });
+    });
+  }
+
+  /**
+   * EasyBot 插件实时在线玩家名单（PLAYER_LIST）。
+   * 返回 null 表示插件没回 / 不支持这个操作（老插件）—— 调用方退回「进退服事件累积的名单」。
+   */
+  async queryPlayers(serverId: string, timeoutMs = 2500): Promise<BridgeOnlinePlayer[] | null> {
+    const reply = await this.request(serverId, 'PLAYER_LIST', {}, timeoutMs);
+    if (!reply || !Array.isArray(reply.list)) return null;
+    const out: BridgeOnlinePlayer[] = [];
+    for (const row of reply.list as Array<Record<string, any>>) {
+      if (!row || typeof row !== 'object') continue;
+      const name = String(row.player_name ?? row.name ?? '').trim();
+      if (!name) continue;
+      out.push({
+        name,
+        uuid: String(row.player_uuid ?? row.uuid ?? '').trim(),
+        bedrock: row.bedrock === true || name.startsWith('.'),
+      });
+    }
+    return out;
+  }
+
+  /** 插件上报的服务器信息（GET_SERVER_INFO）：名字 / 版本 / 是否 Geyser 互通。没回包返回 null。 */
+  async queryServerInfo(serverId: string, timeoutMs = 2000): Promise<BridgeServerInfo | null> {
+    const reply = await this.request(serverId, 'GET_SERVER_INFO', {}, timeoutMs);
+    if (!reply || (!reply.server_name && !reply.server_version)) return null;
+    return {
+      serverName: String(reply.server_name ?? ''),
+      serverVersion: String(reply.server_version ?? ''),
+      pluginVersion: String(reply.plugin_version ?? ''),
+      hasGeyser: reply.has_geyser === true,
+      onlineMode: reply.is_online_mode === true,
+    };
   }
 
   /** 取出并消费一个绑定验证码（群里发「绑定 #code」时调用）。 */

@@ -161,6 +161,7 @@
   .sv-srv-head h3 { margin: 0; font-size: 14px; color: var(--text); font-weight: 700; display: inline; }
   .sv-srv-meta { font-size: 11px; color: var(--muted); word-break: break-all; }
   .sv-srv-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 8px 0 4px; }
+  .sv-srv-stats.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sv-srv-stats > div { background: var(--surface-2); border: 1px solid var(--border); border-radius: 3px; padding: 5px 6px; text-align: center; }
   .sv-srv-stats b { display: block; font-size: 17px; line-height: 1.15; }
   .sv-srv-stats span { font-size: 10px; color: var(--muted); }
@@ -1110,15 +1111,21 @@
         </div>
 
         <div class="btn-row" style="justify-content:space-between;margin:18px 0 10px">
-          <h2 style="margin:0">服务器 <span class="hint" id="svServerCount"></span></h2>
-          <span class="hint">每台服务器一张卡片：在线 / 今日活跃 / 总玩家 / TPS + 在线玩家名单</span>
+          <h2 style="margin:0">🟢 群服互通 · 实时在线（EasyBot） <span class="hint" id="svBridgeCount"></span></h2>
+          <span class="hint">每台服务器一张卡：插件连接状态 + EasyBot 实时在线玩家（PLAYER_LIST）</span>
+        </div>
+        <div class="sv-srv-grid" id="svBridgeCards"><div class="hint">加载中…</div></div>
+
+        <div class="btn-row" style="justify-content:space-between;margin:18px 0 10px">
+          <h2 style="margin:0">📊 Plan 数据 · 服务器 <span class="hint" id="svServerCount"></span></h2>
+          <span class="hint">每台服务器一张卡片：今日活跃 / 总玩家 / TPS + 活跃玩家名单</span>
         </div>
         <div class="sv-srv-grid" id="svServerCards"><div class="hint">加载中…</div></div>
 
-        <h2 style="margin:18px 0 10px">当前在线玩家</h2>
+        <h2 style="margin:18px 0 10px">当前在线玩家 <span class="hint" id="svOnlineSource"></span></h2>
         <div class="card table-wrap">
-          <table><thead><tr><th>玩家</th><th>服务器</th><th>在线时长</th><th>延迟</th></tr></thead>
-            <tbody id="svOnlineBody"><tr><td colspan="4">加载中…</td></tr></tbody></table>
+          <table><thead><tr><th>玩家</th><th>服务器</th><th>平台</th><th>在线时长</th><th>延迟</th></tr></thead>
+            <tbody id="svOnlineBody"><tr><td colspan="5">加载中…</td></tr></tbody></table>
         </div>
       </div>
 
@@ -1667,8 +1674,8 @@
         <div class="btn-row" style="justify-content:space-between">
           <h2 style="margin:0">群友档案</h2>
           <div class="btn-row">
-            <button class="btn sm primary" id="memberFetchAllBtn" title="一键获取官方群成员名单存进数据库：新人补档、官方没有的标已退群，名字变了会记进资料变更历史">⚡ 一键获取群成员</button>
-            <button class="btn sm" id="memberSyncBtn" title="拉官方群成员名单对账：新人补档，官方没有的人标记为已退群">同步群成员</button>
+            <button class="btn sm primary" id="memberFetchAllBtn" title="一键获取群成员名单存进数据库：优先走官方接口（需平台白名单）；官方没权限时自动改用 Q群管家（用「从 Q群 导入」里贴过 / 记住的 Cookie）">⚡ 一键获取群成员</button>
+            <button class="btn sm" id="memberSyncBtn" title="拉群成员名单对账：新人补档，名单里没有的标记为已退出；官方接口没权限时自动改用 Q群管家">同步群成员</button>
             <button class="btn sm" id="memberQunBtn" title="从 qun.qq.com（Q 群管家）补 QQ 号 / 群名片 / 入群时间 / 最后发言">从 Q群 导入</button>
             <button class="btn sm" id="memberGroupNamesBtn" title="调官方接口把群名刷新到本地（拿不到就用尾号）">刷新群名</button>
             <button class="btn sm" id="memberExportBtn">导出 CSV</button>
@@ -1693,6 +1700,8 @@
             机器人只拿得到 <span class="mono">OpenID</span>，Q 群管家（<span class="mono">qun.qq.com/member.html#gid=群号</span>）才有
             <b>QQ 号</b>、群名片、入群时间、群内最后发言、身份。两种拿法：① 贴一次 Cookie 由服务端分页拉全员（最快）；
             ② 把成员列表复制 / 导出后整段贴进来（不碰 Cookie）。
+            <br><b>官方「群成员列表」接口（一键获取群成员用）是 QQ 开放平台的白名单能力</b>，没有权限会报 <span class="mono">40012010 应用无接口访问权限</span>；
+            这时在这里贴一次 Cookie 并勾「记住 Cookie」，上面的「⚡ 一键获取群成员 / 同步群成员」会自动改用 Q群管家 名单（记得先给每个群填一次群号）。
           </div>
           <div class="member-toolbar">
             <select id="qunGroup" title="要补哪个群的档案"></select>
@@ -2812,22 +2821,109 @@
       '</div>';
   }
 
+  function svBridgeCardHtml(b) {
+    var info = b.serverInfo || {};
+    var title = b.name || b.id || '服务器';
+    var subParts = [];
+    if (info.serverName && info.serverName !== title) subParts.push(info.serverName);
+    if (info.serverVersion) subParts.push(info.serverVersion);
+    if (b.pluginVersion) subParts.push('插件 ' + b.pluginVersion);
+    if (info.hasGeyser) subParts.push('Geyser 互通');
+    var status = b.connected
+      ? '<span class="tag green">插件在线</span>'
+      : '<span class="tag orange">未连接</span>';
+    var players = b.players || [];
+    var playerHtml = players.length
+      ? players.map(function (p) {
+          return '<span class="tag green">' + esc(p.name) + (p.bedrock ? ' ·基岩' : '') + '</span>';
+        }).join('')
+      : '<span class="sv-srv-empty">' + (b.connected ? '当前没人在线' : '插件未连接（去「群服互通」子页看怎么接）') + '</span>';
+    var sourceText = b.source === 'live'
+      ? '在线来自 EasyBot PLAYER_LIST 实时查询'
+      : (b.source === 'events' ? '在线来自插件进退服事件（该插件版本不支持 PLAYER_LIST）' : '等待插件连接');
+    var meta = b.connected ? subParts.join(' · ') : ('最后连接 ' + (b.lastSeen ? svWhen(b.lastSeen) : '无记录'));
+    return '<div class="card sv-srv-card">' +
+      '<div class="sv-srv-head"><h3>🟢 ' + esc(title) + '</h3>' + status +
+        '<span class="sv-srv-meta">' + esc(meta) + '</span></div>' +
+      '<div class="sv-srv-stats two">' +
+        '<div><b style="color:var(--accent)">' + svNum(b.count) + '</b><span>在线玩家</span></div>' +
+        '<div><b>' + (b.source === 'live' ? '实时' : b.source === 'events' ? '事件' : '—') + '</b><span>数据来源</span></div>' +
+      '</div>' +
+      '<div class="sv-srv-players">' + playerHtml + '</div>' +
+      '<div class="sv-srv-line">' + esc(sourceText) + '</div>' +
+      '</div>';
+  }
+
+  function svBridgeCardsHtml(bridge) {
+    if (!bridge || !bridge.available) {
+      return '<div class="hint">还没有配置群服互通服务器：去「服务器 → 群服互通」子页添加（填 token、选对应的 QQ 群，插件连上后这里就会显示实时在线玩家）。</div>';
+    }
+    var servers = bridge.servers || [];
+    return servers.map(svBridgeCardHtml).join('') +
+      (bridge.enabled === false ? '<div class="hint">群服互通总开关现在是关闭的（去「群服互通」子页打开）</div>' : '');
+  }
+
+  function svOnlineRowsHtml(rows) {
+    if (!rows.length) return '<tr><td colspan="5">当前没人在线</td></tr>';
+    return rows.map(function (row) {
+      return '<tr><td>' + esc(row.name) + '</td><td>' +
+        esc(row.serverName || ('服务器 #' + (row.serverId || '?'))) + '</td><td>' +
+        (row.platform === 'bedrock' ? '基岩' : 'Java') + '</td><td>' +
+        (row.seconds === null || row.seconds === undefined ? '—' : svDuration(row.seconds)) + '</td><td>' +
+        (row.ping === null || row.ping === undefined ? '—' : svNum(row.ping) + ' ms') + '</td></tr>';
+    }).join('');
+  }
+
   async function svLoadOverview() {
     var data = await api('/api/server/overview');
+    var bridge = data.bridge || { available: false, enabled: false, total: 0, connected: 0, onlineCount: 0, servers: [] };
+    $('svBridgeCount').textContent = bridge.available
+      ? '共 ' + bridge.total + ' 台 · 已连接 ' + bridge.connected + ' 台 · 在线 ' + svNum(bridge.onlineCount) + ' 人'
+      : '';
+    $('svBridgeCards').innerHTML = svBridgeCardsHtml(bridge);
+
     if (!data.available) {
-      ['svOnline', 'svToday', 'svPlayers', 'svTps', 'svCpu', 'svEntities'].forEach(function (id) { $(id).textContent = '—'; });
-      ['svOnlineHint', 'svTodayHint', 'svPlayersHint', 'svMspt', 'svRam', 'svChunks'].forEach(function (id) { $(id).textContent = '未连接'; });
+      ['svToday', 'svPlayers', 'svTps', 'svCpu', 'svEntities'].forEach(function (id) { $(id).textContent = '—'; });
+      ['svTodayHint', 'svPlayersHint', 'svMspt', 'svRam', 'svChunks'].forEach(function (id) { $(id).textContent = '未连接'; });
+      if (bridge.connected > 0) {
+        // Plan 未连上时，在线玩家仍用 EasyBot 的实时名单
+        $('svOnline').textContent = svNum(bridge.onlineCount) + ' 人';
+        $('svOnlineHint').textContent = '群服互通实时（EasyBot PLAYER_LIST）';
+        var onlyBridge = [];
+        (bridge.servers || []).forEach(function (srv) {
+          if (!srv.connected) return;
+          (srv.players || []).forEach(function (p) {
+            onlyBridge.push({ name: p.name, serverId: srv.id, serverName: srv.name, platform: p.bedrock ? 'bedrock' : 'java', seconds: null, ping: null });
+          });
+        });
+        $('svOnlineBody').innerHTML = svOnlineRowsHtml(onlyBridge);
+        $('svOnlineSource').textContent = '来自 EasyBot 实时查询';
+      } else {
+        $('svOnline').textContent = '—';
+        $('svOnlineHint').textContent = '未连接';
+        $('svOnlineBody').innerHTML = '<tr><td colspan="5">' + svUnavailable(data.reason) + '</td></tr>';
+        $('svOnlineSource').textContent = '';
+      }
       $('svServerCards').innerHTML = '<div class="hint">' + esc(data.reason || 'Plan 未连接') + '</div>';
-      $('svOnlineBody').innerHTML = '<tr><td colspan="4">' + svUnavailable(data.reason) + '</td></tr>';
       return;
     }
+
     var sum = data.summary || {};
     var servers = data.servers || [];
     $('svStatus').textContent = (sum.serverName || '服务器') + ' · Plan ' + (sum.version || '—');
-    // 三张玩家卡分开展示：在线 / 今日活跃 / 总玩家 各是各的数，不再挤在一张卡里
-    $('svOnline').textContent = svNum(sum.online) + ' 人';
-    var busy = servers.filter(function (item) { return item.online > 0; }).length;
-    $('svOnlineHint').textContent = '全部服务器当前在线' + (servers.length > 1 ? ' · ' + busy + ' / ' + servers.length + ' 台有人' : '');
+    // 三张玩家卡分开展示：在线 / 今日活跃 / 总玩家 各是各的数
+    $('svOnline').textContent = svNum(data.onlineCount) + ' 人';
+    if (data.onlineSource === 'bridge') {
+      $('svOnlineHint').textContent = '群服互通实时（EasyBot PLAYER_LIST）· ' +
+        (bridge.connected + ' / ' + bridge.total + ' 台插件已连接') +
+        ' · Plan 采样在线 ' + svNum(data.planOnlineCount) + ' 人';
+      $('svOnlineSource').textContent = '来自 EasyBot 实时查询';
+    } else {
+      var busy = servers.filter(function (item) { return item.online > 0; }).length;
+      $('svOnlineHint').textContent = 'Plan 采样在线' + (servers.length > 1 ? ' · ' + busy + ' / ' + servers.length + ' 台有人' : '') +
+        (bridge.available ? ' · 群服互通插件未连接，显示的是 Plan 的采样' : '');
+      $('svOnlineSource').textContent = '来自 Plan 采样';
+    }
     $('svToday').textContent = svNum(sum.todayActive) + ' 人';
     $('svTodayHint').textContent = '今天登录过的玩家（去重）';
     $('svPlayers').textContent = svNum(sum.players) + ' 人';
@@ -2846,14 +2942,7 @@
       ? servers.map(function (srv) { return svServerCardHtml(srv, (nameCount[srv.name || ''] || 0) > 1); }).join('')
       : '<div class="hint">Plan 库里还没有服务器记录</div>';
 
-    var online = data.online || [];
-    $('svOnlineBody').innerHTML = online.length
-      ? online.map(function (row) {
-          return '<tr><td>' + esc(row.name) + (row.platform === 'bedrock' ? ' ·基岩' : '') + '</td><td>' +
-            esc(row.serverName || ('服务器 #' + (row.serverId || '?'))) + '</td><td>' +
-            svDuration(row.seconds) + '</td><td>' + (row.ping === null || row.ping === undefined ? '—' : svNum(row.ping) + ' ms') + '</td></tr>';
-        }).join('')
-      : '<tr><td colspan="4">当前没人在线</td></tr>';
+    $('svOnlineBody').innerHTML = svOnlineRowsHtml(data.online || []);
   }
 
   async function svLoadPlayers() {
@@ -2864,10 +2953,12 @@
       return;
     }
     var rows = data.rows || [];
+    var onlineNames = {};
+    (data.onlineNames || []).forEach(function (name) { onlineNames[name] = true; });
     $('svPlayerBody').innerHTML = rows.length ? rows.map(function (row, index) {
       return '<tr><td>' + (offset + index + 1) + '</td><td>' + esc(row.name) + '</td><td>' +
         (row.platform === 'bedrock' ? '基岩' : 'Java') + '</td><td>' + svWhen(row.lastSeen) + '</td><td>' +
-        svDuration(row.totalSeconds) + '</td><td>' + (row.online ? '<b style="color:var(--accent)">在线</b>' : '—') + '</td></tr>';
+        svDuration(row.totalSeconds) + '</td><td>' + ((row.online || onlineNames[row.name]) ? '<b style="color:var(--accent)">在线</b>' : '—') + '</td></tr>';
     }).join('') : '<tr><td colspan="6">还没有玩家记录</td></tr>';
     $('svPlayerPage').textContent = '第 ' + svState.playerPage + ' / ' + svPages(data.total) + ' 页 · 共 ' + svNum(data.total) + ' 人 · 在线 ' + svNum(data.onlineCount);
   }
@@ -7619,6 +7710,16 @@
   $('memberBoundOnly').onchange = renderMemberTable;
   $('memberExportBtn').onclick = exportMembersCsv;
   // 用官方名单对账：新人补档 + 官方没有的人标成已退群（进群/退群事件没订阅时的兜底）
+  /** 群友档案的「一键获取 / 同步群成员」：官方接口没权限时用这个 Cookie 走 Q群管家（页面输入框优先，其次本地记住的）。 */
+  function qunCookieFromUi() {
+    try {
+      var typed = $('qunCookie') ? String($('qunCookie').value || '').trim() : '';
+      if (typed) return typed;
+      var curl = $('qunCurl') ? String($('qunCurl').value || '').trim() : '';
+      if (curl) return curl;
+      return localStorage.getItem(QUN_COOKIE_KEY) || '';
+    } catch (error) { return ''; }
+  }
   $('memberSyncBtn').onclick = async function () {
     var btn = $('memberSyncBtn');
     var scope = scopeGroup($('memberScope').value);
@@ -7627,16 +7728,22 @@
     try {
       var result = await api('/api/members/sync', {
         method: 'POST',
-        body: JSON.stringify(scope ? { groupOpenid: scope } : { allGroups: true }),
+        body: JSON.stringify(Object.assign(
+          scope ? { groupOpenid: scope } : { allGroups: true },
+          qunCookieFromUi() ? { qunCookie: qunCookieFromUi() } : {},
+        )),
       });
       groupCache = [];
       await loadMembers();
       var scopeText = scope ? '「' + groupLabelOf(scope) + '」' : (result.groups || 1) + ' 个群';
       var failed = (result.failed || []).length;
+      var viaQun = result.via === 'qun';
       showAlert(
-        '已对齐 ' + scopeText + '（官方名单 ' + (result.fetched || 0) + ' 人）\n' +
-        '新增 ' + (result.added || 0) + ' 人，标记退群 ' + (result.left || 0) + ' 人' +
-        (failed ? '\n' + failed + ' 个群拉取失败（机器人可能不在群里）' : ''),
+        (viaQun ? '官方群成员接口没有权限（40012010），已改用 Q群管家 拉取：\n' : '') +
+        '已对齐 ' + scopeText + '（' + (viaQun ? 'Q群管家' : '官方') + '名单 ' + (result.fetched || 0) + ' 人）\n' +
+        '新增 ' + (result.added || 0) + ' 人' + (viaQun ? '，补全资料 ' + (result.updated || 0) + ' 人' : '') +
+        '，标记退群 ' + (result.left || 0) + ' 人' +
+        (failed ? '\n' + failed + ' 个群拉取失败' + (viaQun ? '（群号没记 / Cookie 过期）' : '（机器人可能不在群里）') : ''),
         failed ? 'err' : '',
       );
     } catch (error) { showAlert(error.message, 'err'); }
@@ -7650,17 +7757,23 @@
     btn.disabled = true;
     btn.textContent = '获取中…';
     try {
+      var cookie = qunCookieFromUi();
       var result = await api('/api/members/sync', {
         method: 'POST',
-        body: JSON.stringify(scope ? { groupOpenid: scope } : { allGroups: true }),
+        body: JSON.stringify(Object.assign(
+          scope ? { groupOpenid: scope } : { allGroups: true },
+          cookie ? { qunCookie: cookie } : {},
+        )),
       });
       groupCache = [];
       await loadMembers();
       var failed = (result.failed || []).length;
+      var viaQun = result.via === 'qun';
       showAlert(
-        '已获取 ' + (scope ? '「' + groupLabelOf(scope) + '」' : (result.groups || 1) + ' 个群') + ' 的成员名单（官方 ' + (result.fetched || 0) + ' 人）\n' +
-        '新增 ' + (result.added || 0) + ' 人 · 标记已退出 ' + (result.left || 0) + ' 人 · 资料变更已写进「资料变更历史」' +
-        (failed ? '\n' + failed + ' 个群拉取失败（机器人可能不在群里 / 没权限）' : ''),
+        (viaQun ? '官方群成员接口没有权限（40012010 应用无接口访问权限），已改用 Q群管家 拉取：\n' : '') +
+        '已获取 ' + (scope ? '「' + groupLabelOf(scope) + '」' : (result.groups || 1) + ' 个群') + ' 的成员名单（' + (viaQun ? 'Q群管家 ' : '官方 ') + (result.fetched || 0) + ' 人）\n' +
+        '新增 ' + (result.added || 0) + ' 人 · ' + (viaQun ? '补全资料 ' + (result.updated || 0) + ' 人 · ' : '') + '标记已退出 ' + (result.left || 0) + ' 人 · 资料变更已写进「资料变更历史」' +
+        (failed ? '\n' + failed + ' 个群拉取失败' + (viaQun ? '（群号没记 / Cookie 过期）' : '（机器人可能不在群里 / 没权限）') : ''),
         failed ? 'err' : '',
       );
     } catch (error) { showAlert(error.message, 'err'); }

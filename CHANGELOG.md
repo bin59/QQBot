@@ -1,5 +1,29 @@
 # 变更记录
 
+## 2.64.0 (2026-12-23)
+
+- **「一键获取群成员」官方接口无权限（40012010 应用无接口访问权限）→ 自动改用 Q群管家 名单**：
+  - 现象：`POST /api/members/sync {"allGroups":true}` 全部群报 `OpenAPI 调用失败 code=40012010: 应用无接口访问权限` —— `GET /v2/groups/{group_openid}/members` 是 QQ 开放平台的白名单能力，应用没开通就整群拉不到（不是代码问题）。
+  - 新增 `src/features/membersync.ts`：`isOfficialMembersDenied(msg)` 识别 40012010 / 11253 / 无接口访问权限 / permission 等；`pullMembersViaQun(db, {groups, cookie|curl, markLeft, fetchImpl})` 逐群用 `fetchQunMembers` 按群号拉全员 → `importQunMembers` 并进档案（QQ 号 / 群名片 / 入群时间 / 最后发言 / 身份，记变更历史）；名单完整（members ≥ total）才允许标「已退出」；没有记录群号的群返回 `failed` 带「先在从 Q群 导入里填群号」；Cookie 只在这次请求里用，不落库。
+  - `src/http.ts` `/api/members/sync`：所有群都失败且是权限错误时——请求带 `qunCookie`（或 `qunCurl`）且能解析出 Cookie/skey（或 cURL）→ 走 Q群管家 兜底，成功返回 200 `{ ok:true, via:'qun', fetched, added, updated, claimed, rejoined, left, failed[], officialError }`；Q群管家也失败 → 502 带两边错误；没带 Cookie → 502 带 `permissionDenied:true` 与提示（申请白名单 / 用 Q群管家 + 记住 Cookie）。
+  - `public/index.html`：`qunCookieFromUi()`（页面 Cookie 输入框 → cURL 输入框 → localStorage 记住的 Cookie）；「⚡ 一键获取群成员」「同步群成员」两个按钮请求里带上 `qunCookie`；成功弹窗写明「官方群成员接口没有权限（40012010），已改用 Q群管家 拉取：…」并带「补全资料 N 人」；按钮 title、「从 Q群 导入」面板说明补了 40012010 与做法。
+  - 测试：新增 `tests/membersync.test.ts` 4 条（错误识别 / Q群管家 逐群并档 + 完整才标退群 / 半截不标 + Cookie 失效带回错误 / 接口无 Cookie 时 502 permissionDenied+白名单提示）；全量 **491/491**。
+  - 使用：先在「从 Q群 导入」贴一次 qun.qq.com 的 Cookie 并勾「记住 Cookie」（每个群还要有群号：qun.qq.com 地址 #gid= 后面那串，导入过一次会自动记），以后点「⚡ 一键获取群成员」就会自动走 Q群管家。
+
+# 变更记录
+
+## 2.63.0 (2026-12-23)
+
+- **「服务器 · 概况」当前在线玩家改用 EasyBot（群服互通插件）的实时接口**（用户反馈：在线玩家还是没显示，要用 EasyBot 的接口）：
+  - 原因：原来在线玩家来自 Plan 只读库的 `plan_sessions`（`session_end IS NULL`），Plan 的会话采样滞后（库里现在 0 条未结束会话），所以总是空的。
+  - `src/mcbridgehub.ts`：新增 `request(serverId, execOp, fields, timeoutMs)`（发 Packet + `callback_id`，等插件 CallBack，超时 2.5s 返回 null；使用已有的 `pendingCalls`）；`queryPlayers(serverId)` 发 **`PLAYER_LIST`**（easybot-bridge 协议 Packet）→ 解析 `list[].player_name / player_uuid / bedrock`；`queryServerInfo(serverId)` 发 **`GET_SERVER_INFO`** → `server_name / server_version / has_geyser / is_online_mode`。插件没回包（老版本不支持）返回 null。
+  - `src/features/serverapi.ts`：新增 `bridgeOverview(bot)`（按 serverId 缓存 8 秒，断连清缓存；`source=live|events|none`：live = PLAYER_LIST 回的，events = 插件进退服事件累积的，none = 未连接）；`/api/server/overview` 多返回 `bridge{available,enabled,total,connected,onlineCount,servers[{id,name,connected,pluginVersion,serverDescription,lastSeen,source,count,players[],serverInfo}]}`、`onlineSource=bridge|plan`、`onlineCount`（bridge 优先）、`planOnlineCount`、`online[]`（bridge 玩家带 serverId/serverName/platform，秒数/延迟为 null；Plan 时照旧）；Plan 未连上时仍回 `bridge`（在线玩家卡也能用 EasyBot 数据）；`/api/server/players` 多返回 `onlineNames[]` 与 `onlineSource`，状态列按 EasyBot 在线名单标「在线」。
+  - `public/index.html`：概况新增 **🟢 群服互通 · 实时在线（EasyBot）** 卡片区（每台服务器一张卡：插件在线/未连接标签、服务器名·版本·插件版本·Geyser 互通、在线玩家数、数据来源「实时 / 事件」、在线玩家名标签、来源说明）；「在线玩家」卡在 bridge 连续时显示 EasyBot 实时在线数与「N/M 台插件已连接 · Plan 采样在线 X 人」；「当前在线玩家」表加「平台」列并标「来自 EasyBot 实时查询 / 来自 Plan 采样」；未配群服互通时给出引导。
+  - 测试：`tests/mcbridge.test.ts` 新增「PLAYER_LIST / GET_SERVER_INFO 请求插件查询在线玩家」；`tests/serverapi.test.ts` 新增「概况：群服互通（EasyBot）在线优先」；全量 **487/487**。无头 Edge 截图 logs/shot-server-263.png 确认页面（假 hub：生存服在线 3 人 + 小游戏服未连接）渲染正常。
+  - 说明：插件连上后即可显示；若插件版本太老不支持 PLAYER_LIST，会退回进退服事件累积的名单（卡片上会标「事件」）。
+
+# 变更记录
+
 ## 2.62.0 (2026-12-23)
 
 - **「服务器 · 概况」修正 + 多服务器卡片**（需求：在线 / 今日活跃显示错误、没有总玩家分类；增加多个服务器卡片，显示每个服务器玩家）：

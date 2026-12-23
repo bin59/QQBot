@@ -5,7 +5,7 @@ import { Logger } from '../src/logger';
 import { loadConfig } from '../src/config';
 import { NullDatabase } from '../src/db';
 import { registerServerInfoCommands } from '../src/features/serverinfo';
-import { handleServerApi, type ServerApiInput } from '../src/features/serverapi';
+import { clearBridgeCache, handleServerApi, type ServerApiInput } from '../src/features/serverapi';
 import type { PlanLookup } from '../src/plan';
 import type { QQBot } from '../src/bot';
 
@@ -47,7 +47,7 @@ function fakePlan(calls: Record<string, unknown> = {}): PlanLookup {
 function call(
   pathname: string,
   query = new URLSearchParams(),
-  options: { method?: string; plan?: PlanLookup | null; withCommands?: boolean } = {},
+  options: { method?: string; plan?: PlanLookup | null; withCommands?: boolean; hub?: any } = {},
 ) {
   const router = new Router(config, logger);
   router.register({ name: '测试用', description: '不是服务器命令', handler: () => '' });
@@ -55,6 +55,8 @@ function call(
   const bot = {
     router,
     plan: options.plan === null ? undefined : (options.plan ?? fakePlan()),
+    mcBridgeHub: options.hub,
+    settings: { get: () => ({ mcBridge: { enabled: true, servers: options.hub ? [{ id: 'survival' }] : [] } }) },
   } as unknown as QQBot;
   const input: ServerApiInput = {
     method: options.method ?? 'GET',
@@ -194,4 +196,50 @@ test('概况：多服务器 —— 每台服务器一张卡（在线名单 / 今
   assert.deepEqual(data.online.map((p: any) => p.name), ['Pumpkin', '.Bedrock']);
   assert.equal(data.online[1].serverName, '生存服');
   assert.equal(data.online[0].serverId, 1);
+});
+
+test('概况：群服互通（EasyBot）在线优先 —— 插件 PLAYER_LIST 实时名单顶替 Plan 采样', async () => {
+  clearBridgeCache();
+  const hub: any = {
+    state: () => [
+      {
+        id: 'survival', name: '生存服', connected: true, pluginVersion: '2.4.0',
+        serverDescription: 'survival@cloud', players: ['Steve'], lastSeen: 1700000000000, pendingBinds: 0,
+      },
+      { id: 'minigames', name: '小游戏服', connected: false, pluginVersion: '', serverDescription: '', players: [], lastSeen: 0, pendingBinds: 0 },
+    ],
+    queryPlayers: async (id: string) => (id === 'survival'
+      ? [{ name: 'Steve', uuid: 'uuid-steve', bedrock: false }, { name: '.BedrockKid', uuid: 'uuid-kid', bedrock: true }]
+      : null),
+    queryServerInfo: async () => ({ serverName: '南瓜生存服', serverVersion: '1.21.4', pluginVersion: '2.4.0', hasGeyser: true, onlineMode: true }),
+    playerUuid: () => 'uuid-steve',
+  };
+  const result = await call('/api/server/overview', new URLSearchParams(), { hub });
+  const data = result!.data as any;
+  assert.equal(data.available, true);
+  assert.equal(data.onlineSource, 'bridge');
+  assert.equal(data.onlineCount, 2, '两台在线玩家（Steve + 基岩玩家）');
+  assert.equal(data.planOnlineCount, 1, 'Plan 采样在线照旧回传，方便对照');
+  assert.equal(data.online.length, 2);
+  assert.equal(data.online[1].platform, 'bedrock');
+  assert.equal(data.online[0].serverName, '生存服');
+  assert.equal(data.bridge.connected, 1);
+  assert.equal(data.bridge.total, 2);
+  assert.equal(data.bridge.servers[0].source, 'live');
+  assert.equal(data.bridge.servers[0].serverInfo.hasGeyser, true);
+  assert.equal(data.bridge.servers[1].source, 'none');
+
+  // 玩家列表也带 onlineNames（状态列显示在线）
+  const players = await call('/api/server/players', new URLSearchParams(), { hub });
+  const pdata = players!.data as any;
+  assert.equal(pdata.onlineSource, 'bridge');
+  assert.equal(pdata.onlineCount, 2);
+  assert.deepEqual(pdata.onlineNames, ['Steve', '.BedrockKid']);
+
+  // 没配服务器 / 没连接 → 退回 Plan 采样
+  clearBridgeCache();
+  const none = await call('/api/server/overview', new URLSearchParams(), { hub: { state: () => [] } });
+  assert.equal((none!.data as any).onlineSource, 'plan');
+  assert.equal((none!.data as any).onlineCount, 1);
+  clearBridgeCache();
 });

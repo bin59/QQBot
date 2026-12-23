@@ -550,3 +550,65 @@ test('互通服绑定时自动认平台：已有绑定 > 名字前缀（. = 基�
   assert.deepEqual(added, [{ platform: 'bedrock', player: '.BedrockKid' }]);
   assert.ok(replies[0]!.includes('基岩'), '回复里的 {platform} 显示为 基岩');
 });
+
+test('群服互通：PLAYER_LIST / GET_SERVER_INFO 请求插件查询在线玩家（实时在线）', async () => {
+  const config = loadConfig({ dryRun: true }, { ...process.env, QQBOT_HTTP_PORT: '0', QQBOT_DB_ENABLED: 'false' });
+  config.http.port = 0;
+  config.http.host = '127.0.0.1';
+  const settings = new SettingsStore(config);
+  await settings.update({ mcBridge: { servers: [bridgeServer()] } });
+  const db: any = new NullDatabase();
+  const hub = new McBridgeHub({ settings: () => settings.get(), db, log: logger });
+  const bot = new QQBot(config, logger);
+  bot.db = db;
+  bot.settings = settings;
+  bot.mcBridgeHub = hub;
+  const server = new LocalHttpServer(bot, logger);
+  server.start();
+  const port = await waitPort(server);
+
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/bridge`);
+  ws.on('message', (data) => {
+    const msg = JSON.parse(String(data));
+    if (msg.op === 0) ws.send(JSON.stringify({ op: 1, token: 'tok-survival-123', plugin_version: '2.4.0', server_description: 'x' }));
+    if (msg.op === 4 && msg.exec_op === 'PLAYER_LIST') {
+      ws.send(JSON.stringify({
+        op: 5, callback_id: msg.callback_id, exec_op: 'PLAYER_LIST',
+        list: [
+          { player_name: 'Steve', player_uuid: 'uuid-steve', ip: '1.2.3.4', skin_url: '', bedrock: false },
+          { player_name: '.BedrockKid', player_uuid: 'uuid-kid', ip: '', skin_url: '', bedrock: true },
+        ],
+      }));
+    }
+    if (msg.op === 4 && msg.exec_op === 'GET_SERVER_INFO') {
+      ws.send(JSON.stringify({
+        op: 5, callback_id: msg.callback_id, exec_op: 'GET_SERVER_INFO',
+        server_name: '南瓜生存服', server_version: '1.21.4', plugin_version: '2.4.0',
+        has_geyser: true, is_online_mode: true,
+      }));
+    }
+  });
+  try {
+    await new Promise<void>((resolve, reject) => { ws.once('open', () => resolve()); ws.once('error', reject); });
+    const deadline = Date.now() + 3000;
+    while (!hub.isConnected('survival')) {
+      if (Date.now() > deadline) throw new Error('插件未连上');
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    }
+
+    const players = await hub.queryPlayers('survival');
+    assert.deepEqual(players, [
+      { name: 'Steve', uuid: 'uuid-steve', bedrock: false },
+      { name: '.BedrockKid', uuid: 'uuid-kid', bedrock: true },
+    ]);
+    const info = await hub.queryServerInfo('survival');
+    assert.equal(info?.serverName, '南瓜生存服');
+    assert.equal(info?.hasGeyser, true);
+    // 没连接的服务器：直接 null，不等待
+    assert.equal(await hub.queryPlayers('nope'), null);
+  } finally {
+    try { ws.terminate(); } catch { /* ignore */ }
+    server.stop();
+    hub.stop();
+  }
+});

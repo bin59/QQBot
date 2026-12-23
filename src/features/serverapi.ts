@@ -7,6 +7,7 @@ import type { QQBot } from '../bot';
 import type { Logger } from '../logger';
 import type { BotDatabase } from '../db';
 import { NullPlanReader, type PlanLookup } from '../plan';
+import type { BridgeOnlinePlayer, BridgeServerInfo } from '../mcbridgehub';
 
 export interface ServerApiInput {
   method: string;
@@ -51,6 +52,97 @@ function pageParams(query: URLSearchParams): { limit: number; offset: number } {
   };
 }
 
+/**
+ * 群服互通（EasyBot 插件）实时在线：
+ *   - 在线名单：给插件发 PLAYER_LIST，插件回它自己看到的在线玩家（名字 / UUID / 基岩标记）；
+ *   - 插件没回包（老版本不支持 / 超时）就退回 hub 从 PLAYER_JOIN / 进退服事件累积的名单；
+ *   - 服务器名字与版本：GET_SERVER_INFO（没回包就不带）。
+ * 结果按 serverId 缓存 8 秒（刷新页面 / 两个接口同时拉也不会把插件问爆）；断开连接时清缓存。
+ */
+export interface BridgeOverviewServer {
+  id: string;
+  name: string;
+  connected: boolean;
+  pluginVersion: string;
+  serverDescription: string;
+  lastSeen: number;
+  /** live = 插件 PLAYER_LIST 回的；events = 插件事件累积的；none = 没连上 */
+  source: 'live' | 'events' | 'none';
+  count: number;
+  players: BridgeOnlinePlayer[];
+  serverInfo: BridgeServerInfo | null;
+}
+
+export interface BridgeOverview {
+  available: boolean;
+  enabled: boolean;
+  total: number;
+  connected: number;
+  onlineCount: number;
+  servers: BridgeOverviewServer[];
+}
+
+const BRIDGE_CACHE_TTL_MS = 8000;
+const bridgeCache = new Map<string, { at: number; players: BridgeOnlinePlayer[] | null; info: BridgeServerInfo | null }>();
+
+/** 清掉群服互通在线缓存（测试 / 手动刷新用）。 */
+export function clearBridgeCache(): void {
+  bridgeCache.clear();
+}
+
+async function bridgeOverview(bot: QQBot): Promise<BridgeOverview> {
+  const empty: BridgeOverview = { available: false, enabled: false, total: 0, connected: 0, onlineCount: 0, servers: [] };
+  const hub = bot.mcBridgeHub;
+  if (!hub || typeof hub.state !== 'function') return empty;
+  let states: ReturnType<typeof hub.state> = [];
+  try {
+    states = hub.state();
+  } catch {
+    return empty;
+  }
+  const enabled = bot.settings?.get?.().mcBridge?.enabled !== false;
+  const now = Date.now();
+  const servers: BridgeOverviewServer[] = [];
+  for (const srv of states) {
+    let entry = bridgeCache.get(srv.id);
+    if (srv.connected && (!entry || now - entry.at > BRIDGE_CACHE_TTL_MS)) {
+      const queryPlayers = typeof hub.queryPlayers === 'function' ? hub.queryPlayers(srv.id).catch(() => null) : Promise.resolve(null);
+      const queryInfo = typeof hub.queryServerInfo === 'function' ? hub.queryServerInfo(srv.id).catch(() => null) : Promise.resolve(null);
+      const [players, info] = await Promise.all([queryPlayers, queryInfo]);
+      entry = { at: now, players, info };
+      bridgeCache.set(srv.id, entry);
+    }
+    if (!srv.connected) bridgeCache.delete(srv.id);
+    const live = srv.connected ? (entry?.players ?? null) : null;
+    const players: BridgeOnlinePlayer[] = live ?? (srv.players || []).map((name) => ({
+      name,
+      uuid: typeof hub.playerUuid === 'function' ? hub.playerUuid(srv.id, name) : '',
+      bedrock: name.startsWith('.'),
+    }));
+    servers.push({
+      id: srv.id,
+      name: srv.name || srv.id,
+      connected: srv.connected,
+      pluginVersion: srv.pluginVersion || '',
+      serverDescription: srv.serverDescription || '',
+      lastSeen: srv.lastSeen || 0,
+      source: !srv.connected ? 'none' : (live !== null ? 'live' : 'events'),
+      count: players.length,
+      players,
+      serverInfo: srv.connected ? (entry?.info ?? null) : null,
+    });
+  }
+  const connected = servers.filter((item) => item.connected);
+  return {
+    available: states.length > 0,
+    enabled,
+    total: states.length,
+    connected: connected.length,
+    onlineCount: connected.reduce((sum, item) => sum + item.count, 0),
+    servers,
+  };
+}
+
 /** 后台的服务器数据接口；没匹配到路径返回 null，让 http.ts 交给后面的路由。 */
 export async function handleServerApi(input: ServerApiInput): Promise<ServerApiResult | null> {
   const { method, pathname, query, bot } = input;
@@ -64,7 +156,12 @@ export async function handleServerApi(input: ServerApiInput): Promise<ServerApiR
   });
 
   if (pathname === '/api/server/overview') {
-    if (!plan) return unavailable();
+    // 群服互通（EasyBot 插件）实时在线——先拿它，Plan 没连上也能出实时在线
+    const bridge = await bridgeOverview(bot);
+    if (!plan) {
+      const reason = 'Plan 只读库未启用（QQBOT_PLAN_ENABLED=false、未配置 Plan 数据库，或正在 dry-run）。';
+      return ok({ available: false, reason, bridge });
+    }
     const [summary, servers] = await Promise.all([
       plan.summary(),
       typeof plan.serverOverviews === 'function' ? plan.serverOverviews() : Promise.resolve([]),
@@ -81,23 +178,50 @@ export async function handleServerApi(input: ServerApiInput): Promise<ServerApiR
       const legacy = await plan.onlinePlayers().catch(() => []);
       for (const player of legacy) online.push({ ...player });
     }
+    // 在线口径：群服互通有已连接的服务器就用 EasyBot 的实时在线（Plan 的 session 采样滞后）；
+    // 否则退回 Plan 汇总。
+    const bridgeLive = bridge.connected > 0;
+    const bridgeOnline: Array<Record<string, unknown>> = [];
+    for (const srv of bridge.servers) {
+      if (!srv.connected) continue;
+      for (const p of srv.players) {
+        bridgeOnline.push({
+          name: p.name, platform: p.bedrock ? 'bedrock' : 'java',
+          serverId: srv.id, serverName: srv.name, seconds: null, ping: null,
+        });
+      }
+    }
+    const planOnlineCount = summary?.online ?? online.length;
     return ok({
       available: true,
       summary,
       servers,
       serverCount: servers.length,
-      onlineCount: summary?.online ?? online.length,
-      online: online.slice(0, 50),
+      bridge,
+      onlineSource: bridgeLive ? 'bridge' : 'plan',
+      onlineCount: bridgeLive ? bridge.onlineCount : planOnlineCount,
+      planOnlineCount,
+      online: (bridgeLive ? bridgeOnline : online).slice(0, 200),
     });
   }
 
   if (pathname === '/api/server/players') {
     if (!plan) return unavailable();
     const { limit, offset } = pageParams(query);
-    const [page, total, online] = await Promise.all([
-      plan.listPlayers(limit, offset), plan.playerCount(), plan.onlinePlayers(),
+    const [page, total, online, bridge] = await Promise.all([
+      plan.listPlayers(limit, offset), plan.playerCount(), plan.onlinePlayers(), bridgeOverview(bot),
     ]);
-    return ok({ available: true, rows: page, total, onlineCount: online.length, limit, offset });
+    const onlineCount = bridge.connected > 0 ? bridge.onlineCount : online.length;
+    // 群服互通在线玩家名（玩家列表的「状态」列用）：插件实时名单优先
+    const onlineNames: string[] = [];
+    for (const srv of bridge.servers) {
+      if (!srv.connected) continue;
+      for (const p of srv.players) onlineNames.push(p.name);
+    }
+    return ok({
+      available: true, rows: page, total, onlineCount, onlineSource: bridge.connected > 0 ? 'bridge' : 'plan',
+      onlineNames, limit, offset,
+    });
   }
 
   if (pathname === '/api/server/ranks') {
