@@ -2,6 +2,31 @@ import type { Config } from './config';
 import type { Logger } from './logger';
 import type { TokenManager } from './token';
 import type { GatewayInfo, OutgoingMessage, SendResult } from './types';
+import { toMysqlDate } from './timeutil';
+
+/** 官方「获取群成员列表」的一行（GET /v2/groups/{group_openid}/members）。 */
+export interface OfficialGroupMember {
+  openid: string;
+  /** 用户昵称（官方字段 username） */
+  name: string;
+  /** 群身份：0 成员 / 1 管理员 / 2 群主（官方 member_role：member / admin / owner） */
+  role: 0 | 1 | 2;
+  /** 入群时间（东八区 'YYYY-MM-DD HH:mm:ss'；官方没给就是空串） */
+  joinedAt: string;
+  /** 统一标识 union_openid（有就给） */
+  unionOpenid: string;
+  /** 是不是机器人成员 */
+  bot: boolean;
+}
+
+/** RFC3339 时间 → 东八区 MySQL DATETIME 字符串；不是合法时间就返回空串。 */
+export function rfc3339ToLocal(value: string): string {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  const ms = Date.parse(text);
+  if (!Number.isFinite(ms)) return '';
+  return toMysqlDate(ms);
+}
 
 export interface FileUploadResult {
   file_uuid?: string;
@@ -178,32 +203,44 @@ export class QQApi {
     );
   }
 
-  getGroupMembers(groupOpenid: string, cursor?: string, limit = 100): Promise<Record<string, any>> {
-    const params = new URLSearchParams({ limit: String(limit) });
-    if (cursor) params.set('cursor', cursor);
-    return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/members?${params}`);
+  /**
+   * 官方「获取群成员列表」（GET /v2/groups/{group_openid}/members）：游标分页，每次最多 30 条。
+   * 这是 QQ 开放平台的**内邀（白名单）能力**：应用没开通时平台回 40012010 / 11253「应用无接口访问权限」。
+   */
+  getGroupMembers(groupOpenid: string, cursor?: string): Promise<Record<string, any>> {
+    const query = `cursor=${encodeURIComponent(cursor ?? '')}`;
+    return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/members?${query}`);
   }
 
   /**
-   * 拉全量群成员（官方分页，最多 maxPages 页）。机器人、后台「同步群成员」、
+   * 拉全量群成员（官方分页，每页最多 30 条，最多 maxPages 页）。机器人、后台「同步群成员」、
    * 进群欢迎都用这一份，省得每处各写一遍翻页逻辑。
+   * 官方字段：member_openid / username / member_role(member|admin|owner) / bot / joined_at(RFC3339) / union_openid。
    */
   async listGroupMembers(
     groupOpenid: string,
-    maxPages = 20,
-  ): Promise<Array<{ openid: string; name: string }>> {
-    const collected: Array<{ openid: string; name: string }> = [];
+    maxPages = 40,
+  ): Promise<OfficialGroupMember[]> {
+    const collected: OfficialGroupMember[] = [];
     let cursor = '';
     for (let page = 0; page < maxPages; page += 1) {
-      const data = await this.getGroupMembers(groupOpenid, cursor || undefined, 100);
+      const data = await this.getGroupMembers(groupOpenid, cursor);
       const raw = data as Record<string, any>;
-      const list: Record<string, any>[] = Array.isArray(raw.list)
-        ? raw.list
-        : Array.isArray(raw.members) ? raw.members : [];
+      const list: Record<string, any>[] = Array.isArray(raw.members)
+        ? raw.members
+        : Array.isArray(raw.list) ? raw.list : [];
       for (const item of list) {
         const openid = String(item.member_openid ?? item.openid ?? '');
         if (!openid) continue;
-        collected.push({ openid, name: String(item.nickname ?? item.username ?? '') });
+        const roleText = String(item.member_role ?? '').toLowerCase();
+        collected.push({
+          openid,
+          name: String(item.username ?? item.nickname ?? ''),
+          role: roleText === 'owner' ? 2 : roleText === 'admin' ? 1 : 0,
+          joinedAt: rfc3339ToLocal(String(item.joined_at ?? '')),
+          unionOpenid: String(item.union_openid ?? ''),
+          bot: item.bot === true,
+        });
       }
       cursor = String(raw.next_cursor ?? '');
       if (!cursor || list.length === 0) break;

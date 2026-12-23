@@ -565,7 +565,11 @@ export class QQBot {
     if (!force && Date.now() - last < 5 * 60_000) return { fetched: 0, added: 0, left: 0 };
     this.rosterSyncAt.set(group, Date.now());
     const list = await this.api.listGroupMembers(group);
-    const added = await this.db.ensureMembers(list, group);
+    // 官方成员列表带 username / member_role / joined_at：一并写回「群昵称 / 群身份 / 入群时间」
+    const added = await this.db.ensureMembers(
+      list.map((item) => ({ openid: item.openid, name: item.name, role: item.role, joinedAt: item.joinedAt })),
+      group,
+    );
     // 名单为空时 markMissingMembers 内部直接返回 0，不会把整群标成退群
     const left = await this.db.markMissingMembers(group, list.map((item) => item.openid));
     if (added || left) {

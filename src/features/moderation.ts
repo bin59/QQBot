@@ -344,11 +344,11 @@ export function registerModerationCommands(router: Router, db: BotDatabase): voi
       if (!groupOpenid) return '这条命令只能在群里用';
       const limit = Math.min(100, Math.max(1, Number(args[0] ?? 20) || 20));
       try {
-        const data = await bot.api.getGroupMembers(groupOpenid, undefined, limit);
-        const list = (data as any).list ?? (data as any).members ?? [];
+        const data = await bot.api.getGroupMembers(groupOpenid);
+        const list = (data as any).members ?? (data as any).list ?? [];
         if (!Array.isArray(list)) return `接口返回异常: ${JSON.stringify(data).slice(0, 200)}`;
         const rows = list.slice(0, limit).map((item: any) =>
-          `${item.nickname || item.username || '（未设置昵称）'}`,
+          `${item.username || item.nickname || '（未设置昵称）'}`,
         );
         if (rows.length === 0) return '没有成员数据';
         return ['群成员（要用到成员的命令可以直接 @他 或写昵称）：',

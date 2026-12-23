@@ -1,5 +1,16 @@
 # 变更记录
 
+## 2.65.0 (2026-12-23)
+
+- **修正：一键获取群成员只用官方 QQ 机器人接口**（用户澄清「我是让你用官方QQ一键获取，和获取QQ号是两种」）：
+  - 回退 2.64.0 的「官方没权限自动改用 Q群管家」兜底：`src/http.ts` `/api/members/sync` 不再读 `qunCookie`、不再调 `pullMembersViaQun`；官方 `GET /v2/groups/{group_openid}/members` 报 `40012010 应用无接口访问权限` / `11253`（平台内邀·白名单能力）时只如实回 502 + `permissionDenied:true`，error 里带上白名单提示（去 QQ 开放平台申请）。`src/features/membersync.ts` 只留 `isOfficialMembersDenied()` 与提示文案 `OFFICIAL_MEMBERS_DENIED_HINT`（删掉 `pullMembersViaQun`）。
+  - 「从 Q群 导入」不变：那是 qun.qq.com 的 Cookie / 名单，补的是 QQ 号 / 群名片 / 群内最后发言，和官方成员名单是两种数据来源、互不替代。
+  - 官方接口调用对齐文档：`getGroupMembers(groupOpenid, cursor)` 只带 `cursor`（去掉多余的 `limit`；官方每页最多 30 条，游标 `next_cursor`），`listGroupMembers` 默认最多 40 页；解析官方字段 `username / member_role(member|admin|owner) / joined_at(RFC3339) / union_openid / bot`，新增 `OfficialGroupMember` 类型与 `rfc3339ToLocal()`（东八区）。
+  - 一键获取（官方）顺带写回更多官方数据：`syncRoster` 把 `role` / `joinedAt` 交给 `db.ensureMembers`；`ensureMembers` 把群身份写进 `bot_member_groups.qun_role`（0 成员 / 1 管理员 / 2 群主）、入群时间写进 `join_at`，变了记一条资料变更历史（field `qunRole` / `joinAt`，source=`official`）。
+  - `public/index.html`：去掉 `qunCookieFromUi()` 与「已改用 Q群管家」的弹窗文案，恢复为官方接口结果弹窗；按钮 title 与「从 Q群 导入」面板说明改成「官方接口（白名单能力，40012010 需去平台申请）与 Q群导入是两种来源」。
+  - 测试：重写 `tests/membersync.test.ts` 4 条（权限报错识别 + 提示文案 / 官方字段映射与翻页 / syncRoster 把 role+joinedAt 交给 ensureMembers / 带 qunCookie 也走官方、失败如实 502）；全量 491/491 通过。
+  - `/群成员` 命令同步改到新的 `getGroupMembers(groupOpenid)`（单页，`username` 优先）。
+
 ## 2.64.0 (2026-12-23)
 
 - **「一键获取群成员」官方接口无权限（40012010 应用无接口访问权限）→ 自动改用 Q群管家 名单**：
@@ -10,8 +21,6 @@
   - 测试：新增 `tests/membersync.test.ts` 4 条（错误识别 / Q群管家 逐群并档 + 完整才标退群 / 半截不标 + Cookie 失效带回错误 / 接口无 Cookie 时 502 permissionDenied+白名单提示）；全量 **491/491**。
   - 使用：先在「从 Q群 导入」贴一次 qun.qq.com 的 Cookie 并勾「记住 Cookie」（每个群还要有群号：qun.qq.com 地址 #gid= 后面那串，导入过一次会自动记），以后点「⚡ 一键获取群成员」就会自动走 Q群管家。
 
-# 变更记录
-
 ## 2.63.0 (2026-12-23)
 
 - **「服务器 · 概况」当前在线玩家改用 EasyBot（群服互通插件）的实时接口**（用户反馈：在线玩家还是没显示，要用 EasyBot 的接口）：
@@ -21,8 +30,6 @@
   - `public/index.html`：概况新增 **🟢 群服互通 · 实时在线（EasyBot）** 卡片区（每台服务器一张卡：插件在线/未连接标签、服务器名·版本·插件版本·Geyser 互通、在线玩家数、数据来源「实时 / 事件」、在线玩家名标签、来源说明）；「在线玩家」卡在 bridge 连续时显示 EasyBot 实时在线数与「N/M 台插件已连接 · Plan 采样在线 X 人」；「当前在线玩家」表加「平台」列并标「来自 EasyBot 实时查询 / 来自 Plan 采样」；未配群服互通时给出引导。
   - 测试：`tests/mcbridge.test.ts` 新增「PLAYER_LIST / GET_SERVER_INFO 请求插件查询在线玩家」；`tests/serverapi.test.ts` 新增「概况：群服互通（EasyBot）在线优先」；全量 **487/487**。无头 Edge 截图 logs/shot-server-263.png 确认页面（假 hub：生存服在线 3 人 + 小游戏服未连接）渲染正常。
   - 说明：插件连上后即可显示；若插件版本太老不支持 PLAYER_LIST，会退回进退服事件累积的名单（卡片上会标「事件」）。
-
-# 变更记录
 
 ## 2.62.0 (2026-12-23)
 
@@ -63,8 +70,6 @@
   - 网页「服务器 → 群服互通」：绑定平台下拉换成两个复选框「Java」「基岩」（可多选，至少勾一个，取消最后一个会提示并挡回去）；保存 payload 写 `platforms`；新增服务器默认 `['java']`。
   - 测试：`tests/mcbridge.test.ts` 改 1 条断言 + 新增 2 条（platforms 解析 / 互通服自动认平台含插件全流程），全量 **479/479**；真实库 POST 保存 `platforms:["java","bedrock"]` → 无头 Edge 截图 `logs/shot-bridge-260.png` 确认两个复选框都勾上 → SQL 快照还原 `bot_settings.runtime`。
 
-# 变更记录
-
 ## 2.59.0 (2026-12-23)
 
 - **群服互通可配置项大幅扩展**（需求：添加群服互通更多修改配置；网页「服务器 → 群服互通」）：
@@ -76,8 +81,6 @@
   - 网页「服务器 → 群服互通」：顶部加**总开关下拉 + 心跳间隔输入**；每台卡片加「启用这台服务器」勾选、QQ→游戏 转发间隔、群里绑定关键词、6 个模板输入框、2 个屏蔽词输入框（逗号分隔，保存时按 `, ， 、 ; 换行` 拆成数组），底部说明模板与屏蔽词规则。
   - 测试：`tests/mcbridge.test.ts` 新增 4 条（默认值/自定义/非法校验、模板替换+屏蔽词+事件文案、插件模板/屏蔽词/冷却/关键词/回复模板、总开关+停用拒连 4002 与 Hello 心跳 45），全量 **477/477**。真实库实测：POST 保存 → 无头 Edge 截图 `logs/shot-bridge-259b.png` 确认新字段正常渲染 → 用 SQL 快照还原 `bot_settings.runtime`。
 
-# 变更记录
-
 ## 2.58.0 (2026-12-23)
 
 - **海龟汤「屏蔽 / 下架题号」**（需求：网页可以配置管理，并加个「屏蔽/下架题号」的设置）：
@@ -87,8 +90,6 @@
   - `src/features/soupapi.ts` + `src/http.ts`（POST 传 body）：新增 `GET /api/soup/blocked`、`POST /api/soup/block`、`POST /api/soup/unblock`（`{"all":true}` 全部解禁）；`overview` 返回 `blocked{count,available,max}` 与 `settings.blocked`，`search` / `puzzle` 行内带 `blocked` 标记。POST 到只读接口仍回 405。
   - 网页「群玩法 → 🕵️ 海龟汤」：新增「🚫 屏蔽 / 下架题号」卡（输入框 + 保存屏蔽 + 全部解禁 + 已屏蔽题目清单，清单里可单个解禁 / 看汤底）；统计卡新增第 5 张「可用题库」；题库浏览每行加「屏蔽 / 解禁」按钮、被屏蔽的行标「已屏蔽」并变灰；单题详情加「屏蔽 / 下架」按钮。
   - 测试：`tests/soup.test.ts` 新增 3 条（解析 / 抽题与参数校验 / 命令屏蔽行为），`tests/soupapi.test.ts` 新增 1 条（接口全流程）；全量 **473/473**。真实库实测：POST block → `bot_settings.runtime` 落库 `blocked:[1,5,6,7,8]` → 无头 Edge 截图 `logs/shot-soup-258.png` 确认页面正常 → unblock all 还原为 `[]`。
-
-# 变更记录
 
 ## 2.57.0 (2026-12-23)
 
@@ -148,8 +149,6 @@
 - 新增 `tests/funpush.test.ts` 5 条（状态机 / 内容轮换 / tick 到点发送与同日去重、次日再发 / 参数校验 / `/玩法播报` 命令）；`tests/funapi.test.ts` 加 1 条（overview 带播报状态 + POST 立即发送 + 记日期 + 空名单 400）；`tests/fun.test.ts` 欢迎卡断言改成新文案。全量 **429/429**。
 - 验证：`npm run check` / `build` 通过；真实库无头 Edge 截图 `logs/shot-digest-254.png` 看板正常（开关/时间/4 个群勾选/欢迎卡标题介绍都在）；用真实服务 POST /api/settings 存播报配置→ overview 显示 `waiting 今天 12:00 发送` → 再还原为关闭（已还原，apiKey 保留）。
 - 无新表、无数据库结构变更；出 `dist-deploy/qqbot-patch-20261220-0014-update.tar.gz` 与 `-full.tar.gz`，解压覆盖后 `systemctl restart qqbot`。
-
-# 变更记录
 
 ## 2.53.0 (2026-12-19)
 

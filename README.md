@@ -209,7 +209,7 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | GET | `/api/groups/announces?groupOpenid=&cursor=&limit=` | 查询群公告列表（公告 + 入群须知，游标分页，返回 `nextCursor`）；官方 11253 表示需平台白名单 |
 | GET | `/api/users/info?openid=` | 获取用户基本信息（昵称 / 头像 / 是否接收主动推送 / union_openid）；官方 40184001 表示无好友关系 |
 | GET | `/api/members/search?q=&limit=&offset=&group=&scene=&status=` | 公共选人组件的数据源（就是群友档案）：群昵称 / QQ 名字 / 游戏角色 / 群名 / OpenID 都认，返回带公会归属与所在群的精简成员 + `total` / `hasMore`（`offset` 翻页）；`status` 默认 `active`（不含已退群），`all` 全要，`left` 只看已退群 |
-| POST | `/api/members/sync` | 按官方 `GET /v2/groups/{group_openid}/members` 名单**对账**：新人补档、官方没有的人标成已退群。传 `{"groupOpenid":"…"}` 同步单个群，传 `{"allGroups":true}` 对齐全部群（最多 20 个），都不传默认取最近有消息的群；返回 `fetched` / `added` / `left`。**官方接口报 `40012010 应用无接口访问权限`（白名单能力）时**：请求里带 `qunCookie`（qun.qq.com 的 Cookie 整行或 cURL）→ 自动改用 Q群管家逐群拉全员并进档案，返回 `via:"qun"` + `fetched` / `added` / `updated` / `left` / `failed[]`；没带 Cookie → 502 并给 `permissionDenied:true` 与白名单/替代办法提示 |
+| POST | `/api/members/sync` | 走**官方 QQ 机器人接口** `GET /v2/groups/{group_openid}/members` 名单**对账**：新人补档、官方没有的人标成已退群、昵称 / 群身份(`member_role`) / 入群时间(`joined_at`) 变了记录并写进变更历史。传 `{"groupOpenid":"…"}` 同步单个群，传 `{"allGroups":true}` 对齐全部群（最多 20 个），都不传默认取最近有消息的群；返回 `fetched` / `added` / `left`。官方接口是 QQ 开放平台内邀（白名单）能力，报 `40012010 应用无接口访问权限` / `11253` 时回 502 + `permissionDenied:true` 与白名单提示（**不会**自动改用 Q群管家；QQ 号请走「从 Q群 导入」） |
 | POST | `/api/members/kick/candidates` | body `{"groupOpenid","criteria":{neverSpoke,lastSpeakDays,lastSeenDays,joinedBeforeDays,maxMessages,maxPoints,lastMcOnlineDays,activityId,activityMode,protectAdmins,includeLeft}}` → 按维度筛候选人（含 `activities` 可选项、`protectedCount`、`warnings`、`passwordRequired`） |
 | POST | `/api/members/kick` | body `{"groupOpenid","openids":[…],"confirm":"确认踢出","password":"…"}` → 批量踢出（官方 `POST /v2/groups/{group_openid}/batch_remove_members`，每批 ≤20 自动分批）；成功写 `member_groups.leave_kind='kicked'` 并记变更历史；返回 `removed` / `failed[{openid,error}]` / `batches` |
 | POST | `/api/members/qun/probe` | **检查登录态**：`{"groupOpenid":"…","groupCode":"1105621074","cookie":"uin=o…; skey=@…"}`，只拉 1 页 10 人，返回 `uin` / `groupCode` / `total` / `sample`，不写库 |
@@ -260,7 +260,7 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 ### 群友档案：资料变更历史与批量踢出（2.61）
 
 - **⚡ 一键获取群成员**：按当前筛选的群（或全部群）调官方 `GET /v2/groups/{group_openid}/members` 名单存进 MySQL——新人补档、官方名单里没有的标「已退出」；官方名单里的名字变了也会更新（`group_name` / `name` 写回）。
-  - **官方接口没权限（`40012010 应用无接口访问权限`，QQ 开放平台白名单能力）怎么办**：「从 Q群 导入」里贴一次 qun.qq.com 的 Cookie 并勾「记住 Cookie」（或给每个群记一次群号），再点「⚡ 一键获取群成员 / 同步群成员」——浏览器会把 Cookie 一起带上去，服务端自动改用 **Q群管家** 名单逐群拉全员并进档案（`via:"qun"`，同样记变更历史；`membersync.ts`）。没 Cookie 时会弹白名单提示与这条引导。
+  - **官方接口没权限（`40012010 应用无接口访问权限` / `11253`，QQ 开放平台内邀·白名单能力）**：不是程序问题，需要到 QQ 开放平台申请「群成员列表 / 群成员管理」接口权限；「⚡ 一键获取群成员」**只用官方接口**，报错时原样提示，不会改用 Q群管家。「从 Q群 导入」是另一种数据来源（qun.qq.com 的 QQ 号 / 群名片 / 群内最后发言），两者互不替代。官方成员列表还会带回群身份（`member_role`：member / admin / owner）与入群时间（`joined_at`），同步时写进 `bot_member_groups.qun_role` / `join_at` 并记变更历史（source=official）。
 - **资料变更历史（每项）**：表 `bot_member_changes`（`openid`, `group_openid`, `field`, `old_value`, `new_value`, `source`, `changed_at`）。会在这些时候自动记一条：同步官方名单发现名字变了（source=official）、Q群导入补 QQ号 / 群名片 / 入群时间 / 最后发言 / 群身份（qun）、成员进群 / 退群 / 被踢（event / kick / sync）。详情抽屉里按字段分组列出「改前 → 改后 · 时间 · 来源」。
 - **详情显示 ID**：详情顶部新增「ID」区：OpenID、QQ 号、当前群 OpenID 都带「复制」按钮，并显示档案主键 `场景:OpenID`。
 - **列表**：`member-table.compact` 行高压缩、信息更密：勾选框 · 群友/QQ · 状态/所在群（在群 / 已被踢出 / 已退出 + 各群 chip，被踢的群用红色）/ 发言 · 积分 · 等级 · 命令 · MC · 最后发言 · 最近出现 · 收藏。

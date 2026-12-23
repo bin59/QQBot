@@ -4070,17 +4070,26 @@ export class Database {
    * 把官方群成员名单补进成员表：**只插新人、只补空名字**，不动消息数与活跃时间。
    * 返回新增条数。
    */
-  async ensureMembers(list: Array<{ openid: string; name: string }>, groupOpenid = ''): Promise<number> {
+  async ensureMembers(
+    list: Array<{ openid: string; name: string; role?: number; joinedAt?: string }>,
+    groupOpenid = '',
+  ): Promise<number> {
     const rows = list
-      .map((item) => ({ openid: String(item.openid ?? '').slice(0, 255), name: String(item.name ?? '').slice(0, 255) }))
+      .map((item) => ({
+        openid: String(item.openid ?? '').slice(0, 255),
+        name: String(item.name ?? '').slice(0, 255),
+        // 官方「群成员列表」带的群身份（0 成员 / 1 管理员 / 2 群主）与入群时间；没给就是 -1 / ''
+        role: typeof item.role === 'number' && item.role >= 0 && item.role <= 2 ? Math.trunc(item.role) : -1,
+        joinedAt: String(item.joinedAt ?? '').slice(0, 19),
+      }))
       .filter((item) => item.openid)
       .slice(0, 3000);
     if (rows.length === 0) return 0;
     const group = String(groupOpenid ?? '').trim().slice(0, 255);
 
-    // 先记下官方名单里这些人的旧名字 / 本群旧归属：后面写变更历史用（每个字段一条）
+    // 先记下官方名单里这些人的旧名字 / 本群旧归属 / 旧群身份与入群时间：后面写变更历史用（每个字段一条）
     const priorNames = new Map<string, string>();
-    const priorGroups = new Map<string, { inGroup: boolean; leaveKind: string }>();
+    const priorGroups = new Map<string, { inGroup: boolean; leaveKind: string; qunRole: number; joinAt: string }>();
     for (let i = 0; i < rows.length; i += 200) {
       const chunk = rows.slice(i, i + 200);
       const ids = chunk.map((item) => item.openid);
@@ -4092,13 +4101,16 @@ export class Database {
       for (const row of nameRows) priorNames.set(String(row.openid), String(row.groupName ?? ''));
       if (!group) continue;
       const groupRows = await this.q<RowDataPacket[]>(
-        `SELECT \`openid\`, \`in_group\` AS \`inGroup\`, COALESCE(\`leave_kind\`, '') AS \`leaveKind\`
+        `SELECT \`openid\`, \`in_group\` AS \`inGroup\`, COALESCE(\`leave_kind\`, '') AS \`leaveKind\`,
+                COALESCE(\`qun_role\`, 0) AS \`qunRole\`,
+                IFNULL(DATE_FORMAT(\`join_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`joinAt\`
          FROM ${this.t('member_groups')} WHERE \`group_openid\` = ? AND \`openid\` IN (${marks})`,
         [group, ...ids],
       );
       for (const row of groupRows) {
         priorGroups.set(String(row.openid), {
           inGroup: Number(row.inGroup ?? 0) === 1, leaveKind: String(row.leaveKind ?? ''),
+          qunRole: Number(row.qunRole ?? 0), joinAt: String(row.joinAt ?? ''),
         });
       }
     }
@@ -4183,6 +4195,36 @@ export class Database {
             newValue: '在群', source: 'official',
           });
         }
+      }
+
+      // 官方成员列表自带的群身份 / 入群时间：有就写回，变了记一条变更历史（字段名和 Q群导入一致：qunRole / joinAt）
+      const roleName = (value: number): string => (value === 2 ? '群主' : value === 1 ? '管理员' : '成员');
+      for (const item of rows) {
+        const prev = priorGroups.get(item.openid) ?? { inGroup: true, leaveKind: '', qunRole: 0, joinAt: '' };
+        const sets: string[] = [];
+        const params: Array<string | number> = [];
+        if (item.role >= 0 && item.role !== prev.qunRole) {
+          sets.push('\`qun_role\` = ?');
+          params.push(item.role);
+          await this.recordMemberChange({
+            openid: item.openid, groupOpenid: group, field: 'qunRole',
+            oldValue: roleName(prev.qunRole), newValue: roleName(item.role), source: 'official',
+          });
+        }
+        if (item.joinedAt && item.joinedAt !== prev.joinAt) {
+          sets.push('\`join_at\` = ?');
+          params.push(item.joinedAt);
+          await this.recordMemberChange({
+            openid: item.openid, groupOpenid: group, field: 'joinAt',
+            oldValue: prev.joinAt, newValue: item.joinedAt, source: 'official',
+          });
+        }
+        if (sets.length === 0) continue;
+        await this.q(
+          `UPDATE ${this.t('member_groups')} SET ${sets.join(', ')}
+           WHERE \`openid\` = ? AND \`group_openid\` = ?`,
+          [...params, item.openid, group],
+        );
       }
       await this.q(
         `INSERT INTO ${this.t('groups')} (\`group_openid\`, \`last_seen\`) VALUES (?, NOW(3))

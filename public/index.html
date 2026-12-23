@@ -1674,8 +1674,8 @@
         <div class="btn-row" style="justify-content:space-between">
           <h2 style="margin:0">群友档案</h2>
           <div class="btn-row">
-            <button class="btn sm primary" id="memberFetchAllBtn" title="一键获取群成员名单存进数据库：优先走官方接口（需平台白名单）；官方没权限时自动改用 Q群管家（用「从 Q群 导入」里贴过 / 记住的 Cookie）">⚡ 一键获取群成员</button>
-            <button class="btn sm" id="memberSyncBtn" title="拉群成员名单对账：新人补档，名单里没有的标记为已退出；官方接口没权限时自动改用 Q群管家">同步群成员</button>
+            <button class="btn sm primary" id="memberFetchAllBtn" title="一键获取官方群成员名单（官方 QQ 机器人接口 GET /v2/groups/{group_openid}/members）存进数据库：新人补档、名单里没有的标已退出、名字 / 群身份 / 入群时间变了记变更历史。官方接口是 QQ 开放平台的内邀（白名单）能力，没开通会报 40012010">⚡ 一键获取群成员</button>
+            <button class="btn sm" id="memberSyncBtn" title="按官方群成员名单对账（和「一键获取群成员」走同一个官方接口）：新人补档，名单里没有的标记为已退出">同步群成员</button>
             <button class="btn sm" id="memberQunBtn" title="从 qun.qq.com（Q 群管家）补 QQ 号 / 群名片 / 入群时间 / 最后发言">从 Q群 导入</button>
             <button class="btn sm" id="memberGroupNamesBtn" title="调官方接口把群名刷新到本地（拿不到就用尾号）">刷新群名</button>
             <button class="btn sm" id="memberExportBtn">导出 CSV</button>
@@ -1700,8 +1700,9 @@
             机器人只拿得到 <span class="mono">OpenID</span>，Q 群管家（<span class="mono">qun.qq.com/member.html#gid=群号</span>）才有
             <b>QQ 号</b>、群名片、入群时间、群内最后发言、身份。两种拿法：① 贴一次 Cookie 由服务端分页拉全员（最快）；
             ② 把成员列表复制 / 导出后整段贴进来（不碰 Cookie）。
-            <br><b>官方「群成员列表」接口（一键获取群成员用）是 QQ 开放平台的白名单能力</b>，没有权限会报 <span class="mono">40012010 应用无接口访问权限</span>；
-            这时在这里贴一次 Cookie 并勾「记住 Cookie」，上面的「⚡ 一键获取群成员 / 同步群成员」会自动改用 Q群管家 名单（记得先给每个群填一次群号）。
+            <br>「⚡ 一键获取群成员 / 同步群成员」走的是 <b>官方 QQ 机器人接口</b>（<span class="mono">GET /v2/groups/{group_openid}/members</span>，官方群成员列表，含昵称 / 群身份 / 入群时间），
+            它是 QQ 开放平台的内邀（白名单）能力，没开通会报 <span class="mono">40012010 应用无接口访问权限</span>（去 QQ 开放平台申请）；
+            这里「从 Q群 导入」是<b>另一种来源</b>，补的是 QQ 号 / 群名片 / 群内最后发言，两者不互相替代。
           </div>
           <div class="member-toolbar">
             <select id="qunGroup" title="要补哪个群的档案"></select>
@@ -7710,16 +7711,6 @@
   $('memberBoundOnly').onchange = renderMemberTable;
   $('memberExportBtn').onclick = exportMembersCsv;
   // 用官方名单对账：新人补档 + 官方没有的人标成已退群（进群/退群事件没订阅时的兜底）
-  /** 群友档案的「一键获取 / 同步群成员」：官方接口没权限时用这个 Cookie 走 Q群管家（页面输入框优先，其次本地记住的）。 */
-  function qunCookieFromUi() {
-    try {
-      var typed = $('qunCookie') ? String($('qunCookie').value || '').trim() : '';
-      if (typed) return typed;
-      var curl = $('qunCurl') ? String($('qunCurl').value || '').trim() : '';
-      if (curl) return curl;
-      return localStorage.getItem(QUN_COOKIE_KEY) || '';
-    } catch (error) { return ''; }
-  }
   $('memberSyncBtn').onclick = async function () {
     var btn = $('memberSyncBtn');
     var scope = scopeGroup($('memberScope').value);
@@ -7728,22 +7719,16 @@
     try {
       var result = await api('/api/members/sync', {
         method: 'POST',
-        body: JSON.stringify(Object.assign(
-          scope ? { groupOpenid: scope } : { allGroups: true },
-          qunCookieFromUi() ? { qunCookie: qunCookieFromUi() } : {},
-        )),
+        body: JSON.stringify(scope ? { groupOpenid: scope } : { allGroups: true }),
       });
       groupCache = [];
       await loadMembers();
       var scopeText = scope ? '「' + groupLabelOf(scope) + '」' : (result.groups || 1) + ' 个群';
       var failed = (result.failed || []).length;
-      var viaQun = result.via === 'qun';
       showAlert(
-        (viaQun ? '官方群成员接口没有权限（40012010），已改用 Q群管家 拉取：\n' : '') +
-        '已对齐 ' + scopeText + '（' + (viaQun ? 'Q群管家' : '官方') + '名单 ' + (result.fetched || 0) + ' 人）\n' +
-        '新增 ' + (result.added || 0) + ' 人' + (viaQun ? '，补全资料 ' + (result.updated || 0) + ' 人' : '') +
-        '，标记退群 ' + (result.left || 0) + ' 人' +
-        (failed ? '\n' + failed + ' 个群拉取失败' + (viaQun ? '（群号没记 / Cookie 过期）' : '（机器人可能不在群里）') : ''),
+        '已对齐 ' + scopeText + '（官方名单 ' + (result.fetched || 0) + ' 人）\n' +
+        '新增 ' + (result.added || 0) + ' 人，标记退群 ' + (result.left || 0) + ' 人' +
+        (failed ? '\n' + failed + ' 个群拉取失败（机器人可能不在群里）' : ''),
         failed ? 'err' : '',
       );
     } catch (error) { showAlert(error.message, 'err'); }
@@ -7757,23 +7742,17 @@
     btn.disabled = true;
     btn.textContent = '获取中…';
     try {
-      var cookie = qunCookieFromUi();
       var result = await api('/api/members/sync', {
         method: 'POST',
-        body: JSON.stringify(Object.assign(
-          scope ? { groupOpenid: scope } : { allGroups: true },
-          cookie ? { qunCookie: cookie } : {},
-        )),
+        body: JSON.stringify(scope ? { groupOpenid: scope } : { allGroups: true }),
       });
       groupCache = [];
       await loadMembers();
       var failed = (result.failed || []).length;
-      var viaQun = result.via === 'qun';
       showAlert(
-        (viaQun ? '官方群成员接口没有权限（40012010 应用无接口访问权限），已改用 Q群管家 拉取：\n' : '') +
-        '已获取 ' + (scope ? '「' + groupLabelOf(scope) + '」' : (result.groups || 1) + ' 个群') + ' 的成员名单（' + (viaQun ? 'Q群管家 ' : '官方 ') + (result.fetched || 0) + ' 人）\n' +
-        '新增 ' + (result.added || 0) + ' 人 · ' + (viaQun ? '补全资料 ' + (result.updated || 0) + ' 人 · ' : '') + '标记已退出 ' + (result.left || 0) + ' 人 · 资料变更已写进「资料变更历史」' +
-        (failed ? '\n' + failed + ' 个群拉取失败' + (viaQun ? '（群号没记 / Cookie 过期）' : '（机器人可能不在群里 / 没权限）') : ''),
+        '已获取 ' + (scope ? '「' + groupLabelOf(scope) + '」' : (result.groups || 1) + ' 个群') + ' 的成员名单（官方 ' + (result.fetched || 0) + ' 人）\n' +
+        '新增 ' + (result.added || 0) + ' 人 · 标记已退出 ' + (result.left || 0) + ' 人 · 资料变更已写进「资料变更历史」' +
+        (failed ? '\n' + failed + ' 个群拉取失败（机器人可能不在群里 / 没权限）' : ''),
         failed ? 'err' : '',
       );
     } catch (error) { showAlert(error.message, 'err'); }

@@ -24,7 +24,7 @@ import { handleFortuneApi } from './features/fortuneapi';
 import { handleFunApi } from './features/funapi';
 import { handleWelcomeApi } from './features/welcomeapi';
 import { handleSoupApi } from './features/soupapi';
-import { isOfficialMembersDenied, pullMembersViaQun } from './features/membersync';
+import { isOfficialMembersDenied, OFFICIAL_MEMBERS_DENIED_HINT } from './features/membersync';
 import { findKickCandidates, hasKickFilter, normalizeKickCriteria } from './features/memberkick';
 import { imageMime } from './imageSize';
 import { normalizeSuggestPrompt } from './official';
@@ -1049,51 +1049,11 @@ export class LocalHttpServer {
         }
         if (failed.length === targets.length) {
           const denied = failed.every((item) => isOfficialMembersDenied(item.error));
-          // 官方群成员接口是平台白名单能力（40012010 应用无接口访问权限）：
-          // 浏览器带了 qun.qq.com 的 Cookie 就用 Q群管家名单顶替（和「从 Q群 导入」同一套）
-          const qunCookie = String(body.qunCookie ?? body.qunCurl ?? '').trim();
-          if (denied && qunCookie) {
-            const parsedQun = parseCookieInput(qunCookie);
-            const qunCurlText = parseCurl(qunCookie) ? qunCookie : '';
-            if (qunCurlText || (parsedQun.cookie && parsedQun.skey)) {
-              try {
-                const fallback = await pullMembersViaQun(this.bot.db, {
-                  groups: targets, cookie: qunCurlText ? '' : qunCookie, curl: qunCurlText, markLeft: true,
-                });
-                if (fallback.succeeded.length > 0) {
-                  json(res, 200, {
-                    ok: true, via: 'qun',
-                    fetched: fallback.fetched, added: fallback.added, updated: fallback.updated,
-                    claimed: fallback.claimed, rejoined: fallback.rejoined, left: fallback.left,
-                    groups: targets.length,
-                    groupOpenid: targets.length === 1 ? targets[0] : '',
-                    failed: fallback.failed,
-                    officialError: failed[0]?.error ?? '',
-                  });
-                  return;
-                }
-                json(res, 502, {
-                  ok: false,
-                  error: `官方接口没权限（${failed[0]?.error ?? '40012010'}），改用 Q群管家也失败了：${fallback.failed[0]?.error ?? '未知错误'}`,
-                  fetched: 0, added: 0, left: 0, failed: fallback.failed,
-                });
-                return;
-              } catch (error) {
-                json(res, 502, {
-                  ok: false,
-                  error: `官方接口没权限，改用 Q群管家也失败了：${error instanceof Error ? error.message : String(error)}`,
-                  fetched: 0, added: 0, left: 0, failed,
-                });
-                return;
-              }
-            }
-          }
-          const hint = denied
-            ? '（官方「群成员列表」接口是 QQ 开放平台的白名单能力，40012010 = 应用没开通；可在「从 Q群 导入」里贴一次 qun.qq.com 的 Cookie —— 勾「记住 Cookie」后，再点一键获取会自动改用 Q群管家 拉全员）'
-            : '';
           json(res, 502, {
             ok: false,
-            error: `官方接口拉取失败：${failed[0]?.error ?? '未知错误'}${hint}`,
+            error: denied
+              ? `官方接口拉取失败：${failed[0]?.error ?? '未知错误'}。${OFFICIAL_MEMBERS_DENIED_HINT}`
+              : `官方接口拉取失败：${failed[0]?.error ?? '未知错误'}`,
             permissionDenied: denied,
             fetched,
             added,
