@@ -23,6 +23,8 @@ import { handleFavorApi } from './features/favorapi';
 import { handleFortuneApi } from './features/fortuneapi';
 import { handleFunApi } from './features/funapi';
 import { handleWelcomeApi } from './features/welcomeapi';
+import { handleSoupApi } from './features/soupapi';
+import { findKickCandidates, hasKickFilter, normalizeKickCriteria } from './features/memberkick';
 import { imageMime } from './imageSize';
 import { normalizeSuggestPrompt } from './official';
 
@@ -30,6 +32,10 @@ function json(res: ServerResponse, status: number, data: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(data));
 }
+
+/** 后台批量踢出：二次确认文字 + 单次请求上限（官方接口每批 20 人，自动分批）。 */
+const KICK_CONFIRM_TEXT = '确认踢出';
+const MAX_KICK_PER_RUN = 200;
 
 function readJson(req: IncomingMessage): Promise<Record<string, any>> {
   return new Promise((resolve, reject) => {
@@ -1063,6 +1069,71 @@ export class LocalHttpServer {
         return;
       }
 
+      // 群友档案 · 批量踢出：按维度筛候选人（最后发言 / 最近活跃 / 入群时间 / 发言 / 积分 / MC 上线 / 活动报名）
+      if (method === 'POST' && url.pathname === '/api/members/kick/candidates') {
+        const body = await readJson(req);
+        const groupOpenid = String(body.groupOpenid ?? '').trim();
+        if (!groupOpenid) {
+          json(res, 400, { ok: false, error: '先选要踢人的群（groupOpenid）' });
+          return;
+        }
+        try {
+          const rawCriteria = body.criteria && typeof body.criteria === 'object' ? body.criteria : body;
+          const criteria = normalizeKickCriteria(rawCriteria);
+          const result = await findKickCandidates(this.bot.db, this.bot.plan, groupOpenid, criteria);
+          const kickPassword = this.bot.settings?.get?.().memberAdmin?.kickPassword ?? '';
+          json(res, 200, {
+            ok: true,
+            groupOpenid,
+            ...result,
+            filterApplied: hasKickFilter(criteria),
+            confirmText: KICK_CONFIRM_TEXT,
+            passwordRequired: Boolean(kickPassword),
+            officialBatchSize: 20,
+            maxPerRun: MAX_KICK_PER_RUN,
+          });
+        } catch (error) {
+          json(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+        }
+        return;
+      }
+
+      // 群友档案 · 批量踢出：勾选的人逐个走官方 batch_remove_members（每批 ≤20），成功标「已被踢出」
+      if (method === 'POST' && url.pathname === '/api/members/kick') {
+        const body = await readJson(req);
+        const groupOpenid = String(body.groupOpenid ?? '').trim();
+        if (!groupOpenid) {
+          json(res, 400, { ok: false, error: '缺少群 groupOpenid' });
+          return;
+        }
+        const openids = [...new Set((Array.isArray(body.openids) ? body.openids : [])
+          .map((id: unknown) => String(id ?? '').trim()).filter(Boolean))];
+        if (openids.length === 0) {
+          json(res, 400, { ok: false, error: '没有选中任何群友' });
+          return;
+        }
+        if (openids.length > MAX_KICK_PER_RUN) {
+          json(res, 400, { ok: false, error: `一次最多踢 ${MAX_KICK_PER_RUN} 人，当前选了 ${openids.length} 人` });
+          return;
+        }
+        if (String(body.confirm ?? '').trim() !== KICK_CONFIRM_TEXT) {
+          json(res, 400, { ok: false, error: `需要二次确认：confirm 必须填「${KICK_CONFIRM_TEXT}」` });
+          return;
+        }
+        const kickPassword = String(this.bot.settings?.get?.().memberAdmin?.kickPassword ?? '');
+        if (kickPassword && String(body.password ?? '') !== kickPassword) {
+          json(res, 403, { ok: false, error: '踢出确认密码不正确（在「群友档案 → 批量踢出」里设置 / 修改）' });
+          return;
+        }
+        try {
+          const result = await this.bot.kickGroupMembers(groupOpenid, openids, '后台批量踢出');
+          json(res, 200, { ok: true, ...result, requested: openids.length });
+        } catch (error) {
+          json(res, 502, { ok: false, error: error instanceof Error ? error.message : String(error) });
+        }
+        return;
+      }
+
       // Q 群管家（qun.qq.com）直连拉取：贴一次浏览器 Cookie，按群号分页拿全员，然后并进档案
       if (method === 'POST' && url.pathname === '/api/members/qun/pull') {
         const body = await readJson(req);
@@ -1251,7 +1322,7 @@ export class LocalHttpServer {
             member.groupName, member.qqUin, member.c2cName, member.scene,
             (member.groupList
               ? String(member.groupList).split('|').filter(Boolean)
-                .map((item) => (item[0] === '-' ? `${item.slice(1)}（已退）` : item.slice(1)))
+                .map((item) => (item[0] === '-' ? `${item.slice(1)}（已退）` : item[0] === 'x' ? `${item.slice(1)}（已被踢）` : item.slice(1)))
               : String(member.groupNames || '').split('|').filter(Boolean)
             ).join(' / '),
             member.groupCount ?? 0,
@@ -2027,6 +2098,26 @@ export class LocalHttpServer {
           body,
           bot: this.bot,
           db: this.bot.db,
+          log: this.log,
+        });
+        if (handled) {
+          json(res, handled.status, handled.data);
+          return;
+        }
+        json(res, 404, { ok: false, error: '接口不存在' });
+        return;
+      }
+
+      // 海龟汤面板（群玩法 → 🕵️ 海龟汤）：概览 / 对局记录 / 题库检索，接口在 features/soupapi.ts。
+      if (url.pathname.startsWith('/api/soup')) {
+        const body = method === 'POST' ? await readJson(req) : {};
+        const handled = await handleSoupApi({
+          method,
+          pathname: url.pathname,
+          query: url.searchParams,
+          body,
+          db: this.bot.db,
+          bot: this.bot,
           log: this.log,
         });
         if (handled) {

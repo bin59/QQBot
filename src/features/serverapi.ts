@@ -65,12 +65,29 @@ export async function handleServerApi(input: ServerApiInput): Promise<ServerApiR
 
   if (pathname === '/api/server/overview') {
     if (!plan) return unavailable();
-    const [summary, online] = await Promise.all([plan.summary(), plan.onlinePlayers()]);
+    const [summary, servers] = await Promise.all([
+      plan.summary(),
+      typeof plan.serverOverviews === 'function' ? plan.serverOverviews() : Promise.resolve([]),
+    ]);
+    // 全部服务器的在线名单（附服务器名），以及汇总在线数
+    const online: Array<Record<string, unknown>> = [];
+    for (const server of servers) {
+      for (const player of server.onlinePlayers) {
+        online.push({ ...player, serverId: server.id, serverName: server.name });
+      }
+    }
+    // 兼容没有 serverOverviews 的旧 Plan 实现：退回旧的整体在线名单
+    if (servers.length === 0 && typeof plan.onlinePlayers === 'function') {
+      const legacy = await plan.onlinePlayers().catch(() => []);
+      for (const player of legacy) online.push({ ...player });
+    }
     return ok({
       available: true,
       summary,
-      onlineCount: online.length,
-      online: online.slice(0, 12),
+      servers,
+      serverCount: servers.length,
+      onlineCount: summary?.online ?? online.length,
+      online: online.slice(0, 50),
     });
   }
 
@@ -99,6 +116,15 @@ export async function handleServerApi(input: ServerApiInput): Promise<ServerApiR
       : plan.rankCount(kind as Exclude<RankKind, 'balance'>);
     const [rows, total] = await Promise.all([read(), count]);
     return ok({ available: true, kind, rows, total, limit, offset });
+  }
+
+  // 玩家名输入框的候选（后台「MC 绑定」等）：按游戏 ID / 中文昵称 / UUID 模糊找，最多 8 条。
+  if (pathname === '/api/server/psearch') {
+    if (!plan) return ok({ available: false, rows: [] });
+    const keyword = query.get('q')?.trim() ?? '';
+    if (!keyword) return ok({ available: true, rows: [] });
+    const rows = await plan.search(keyword);
+    return ok({ available: true, rows });
   }
 
   if (pathname === '/api/server/player') {

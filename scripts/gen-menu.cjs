@@ -38,6 +38,7 @@ const { registerGuildWarCommands } = require(path.join(dist, 'features/guildwar'
 const { registerFavorCommands } = require(path.join(dist, 'features/favor'));
 const { registerFunCommands } = require(path.join(dist, 'features/fun'));
 const { registerFunPushCommands } = require(path.join(dist, 'features/funpush'));
+const { registerSoupCommands } = require(path.join(dist, 'features/soup'));
 const { registerWelcomeCommands } = require(path.join(dist, 'features/welcome'));
 const { registerLoveCommands } = require(path.join(dist, 'features/love'));
 
@@ -67,6 +68,7 @@ registerGuildWarCommands(bot.router, bot.db);
 registerFavorCommands(bot.router, bot.db);
 registerFunCommands(bot.router, bot.db);
 registerFunPushCommands(bot.router, bot.db);
+registerSoupCommands(bot.router, bot.db);
 registerWelcomeCommands(bot.router, bot.db);
 registerLoveCommands(bot.router, bot.db);
 
@@ -84,7 +86,7 @@ const pages = [
     title: '积分 · MC · 娱乐',
     groups: [
       { name: '签到 · 积分 · 随机', items: ['签到', '积分榜', '我的积分', '倒计时', '骰子', '猜拳', '硬币', '抽签', '运势', '随机数'] },
-      { name: '娱乐 · 趣味', items: ['赛马', '押注', '转盘', '数字炸弹'] },
+      { name: '娱乐 · 趣味', items: ['赛马', '押注', '转盘', '数字炸弹', '海龟汤'] },
       { name: 'MC 角色绑定', items: ['绑定', '解绑', '我的绑定', '绑定列表', '名额', '代绑', '强制解绑'] },
       { name: '服务器数据（Plan）', items: ['南瓜币', '我的南瓜币', '在线榜', '阵亡榜', '击杀榜', '玩家列表', '玩家', '在线', '服务器'] },
       { name: '公会 · 社交', items: ['公会', '公会菜单', '公会战', '公会战菜单'] },

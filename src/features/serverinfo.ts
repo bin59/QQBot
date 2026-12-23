@@ -530,6 +530,7 @@ function renderSummary(summary: PlanSummary): string {
     RULE,
     `TPS ${tps}${health} · MSPT ${mspt} · CPU ${cpu}`,
     `内存 ${ram} · 实体 ${entities} · 区块 ${chunks}`,
-    `玩家 ${summary.players} 人 · 在线 ${summary.online} · 今日活跃 ${summary.todayActive} · 本周新增 ${summary.weekNew}`,
+    `玩家 ${summary.players} 人 · 在线 ${summary.online} · 今日活跃 ${summary.todayActive} · 本周新增 ${summary.weekNew}` +
+      (summary.serverCount && summary.serverCount > 1 ? ` · ${summary.serverCount} 台服` : ''),
   ].join('\n');
 }

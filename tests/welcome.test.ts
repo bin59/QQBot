@@ -81,11 +81,13 @@ function welcomeDb(opts: { mediaBase?: string; members?: Record<string, string> 
       ];
     },
     async queryEvents(query: { eventType?: string; from?: string; limit?: number } = {}) {
+      // 「今天入群」按东八区当天算：第一条用当天日期，不然过了这天测试会失准
+      const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
       const rows = [
         {
           id: 2, eventType: 'GROUP_MEMBER_ADD', scene: 'group', groupOpenid: 'G1', userOpenid: 'U9',
           summary: '新来的鱼 加入群聊', rawJson: JSON.stringify({ group_openid: 'G1', member_openid: 'U9', nickname: '新来的鱼' }),
-          receivedAt: '2026-12-20 15:22:03',
+          receivedAt: `${today} 15:22:03`,
         },
         {
           id: 1, eventType: 'GROUP_MEMBER_ADD', scene: 'group', groupOpenid: 'G2', userOpenid: 'U10',

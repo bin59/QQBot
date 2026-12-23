@@ -1,10 +1,104 @@
 # 变更记录
 
+## 2.62.0 (2026-12-23)
+
+- **「服务器 · 概况」修正 + 多服务器卡片**（需求：在线 / 今日活跃显示错误、没有总玩家分类；增加多个服务器卡片，显示每个服务器玩家）：
+  - 原因：`plan.summary()` 以前 `ORDER BY id DESC LIMIT 1` 只取最后一台 `plan_servers`（多服时取到空的那台，且各统计 SQL 不分 server_id 混在一起）；页面又把 `online / players` 挤在「在线 / 今日活跃」一张卡里（hint 写今日活跃），看着像「今日活跃 333」；`startOfToday()` 用进程本地时区，云服务器 UTC 时「今天」从北京 8 点算。
+  - `src/plan.ts`：新类型 `PlanServerOverview` + `PlanLookup.serverOverviews()`（`PlanReader` 实现，`NullPlanReader` 返回 `[]`）：每台 `plan_servers` 一条 —— `live`（5 分钟内有 TPS 采样）、`lastSampleAt`、`online` + `onlinePlayers[]`（该服未结束 session，含 ping/时长；**采样过期时残留 session 不算在线**，在跑时取 session 数与最新 `players_online` 的较大值）、`todayActive` + `todayPlayers[]`（该服今天登录过的玩家名，最多 20）、`totalPlayers`（该服 distinct user）、最新 `tps/mspt/cpu/ramMb/entities/chunks/sampledOnline`。
+  - `summary()` 改为基于 `serverOverviews()` 汇总：`online` = 各服之和、`todayActive` = 全库今日去重、`players/weekNew` = plan_users、TPS 等取「最新采样最新」的主服务器，新增 `serverCount`；`startOfToday()` 改成固定东八区 0 点。
+  - `/api/server/overview` 返回增加 `servers[]`、`serverCount`、跨服 `online[]`（带 `serverId/serverName`），`onlineCount` 用汇总在线；旧 Plan 实现没有 `serverOverviews` 时退回旧 `onlinePlayers()`。
+  - 网页「服务器 → 概况」：顶级卡片拆成 **在线玩家 / 今日活跃 / 总玩家**（各一张，不再混写）+ TPS/MSPT + CPU/内存 + 实体/区块；新增「服务器 共 N 台」区，**每台服务器一张卡片**（运行中/离线/无采样标签、在线·今日活跃·总玩家·TPS 四个小格、在线玩家标签、今日活跃玩家名、最近采样时间 / MSPT / CPU）；同名服务器标题显示 `名称 @ host` 区分；下面跨服在线玩家表加了「服务器」列。
+  - `serverinfo.ts` `/服务器` 文案末尾多 ` · N 台服`（serverCount>1）。
+  - 验证：真实 Plan 库（2 条 plan_servers：1 号 324 玩家 / 2 号 2 玩家）`serverOverviews` 与 `summary` 正确；无头 Edge 截图 logs/shot-server-262.png 确认页面 3 张玩家卡 + 2 张服务器卡；新增 `tests/serverapi.test.ts` 多服务器用例，全量 485/485。
+
+## 2.61.0 (2026-12-23)
+
+- **群友档案 4 大增强**（需求：一键获取群成员存库 + 每项资料变更历史 / 列表更多数据行高更小 / 详情显示 ID / 批量与按维度踢出）：
+  - **资料变更历史（每项）**：新表 `bot_member_changes`（`openid`, `group_openid`, `field`, `old_value`, `new_value`, `source`, `changed_at`）+ `member_groups` 加 `leave_kind` / `kicked_by` / `kicked_at`（`ensureColumn` 自动补列 + `017-member-changes.sql` + schema.sql）。
+    - `db.recordMemberChange` / `recordMemberChanges`（批量）/ `getMemberChanges`；`MemberDetail.changes`。
+    - 写入点：`ensureMembers` 官方名单名字变了（更新 `group_name`/`name` 并记 `groupName`，source=official；以前只在空名字时补）、`importQunMembers` 补 QQ 号 / 群名片 / 入群时间 / 最后发言 / 群身份（qun，逐项比旧值）、`markMemberJoined` / `markMemberLeft` / `markMissingMembers`（inGroup 状态，event / sync）、`markMembersKicked`（kick）。
+  - **一键获取群成员**：群友档案页顶部新按钮 `⚡ 一键获取群成员` → `POST /api/members/sync`（当前筛选了具体群就同步那个群，否则 allGroups），结果弹窗显示「官方名单 X 人 / 新增 Y / 标记已退出 Z」。
+  - **列表更紧凑 + 更多数据**：`member-table.compact`（td padding 9→3px、头像 32→22、字号 12px、单行不换行）；新增 勾选列、状态（在群 / **已被踢出** / 已退出 / 私聊 + 被踢数）、等级、最后发言列、QQ 号（群友列第二行）、最多 11 列；`groupList` 前缀 `+` 在群 / `-` 已退 / `x` 已踢（被踢的群红标签）；搜索也认 QQ 号与 OpenID。
+  - **详情显示 ID**：详情抽屉顶部新增「ID」区——OpenID、QQ 号、当前群 OpenID（各带「复制」按钮），并显示档案主键 `场景:OpenID`；所在群条目显示「已被踢出（by … · 时间）/ 已退出」。
+  - **批量踢出 + 按维度筛人踢出**：
+    - `api.ts` `batchRemoveGroupMembers()`（`POST /v2/groups/{group_openid}/batch_remove_members`，单次 ≤20）；`bot.ts` `kickGroupMembers()` 自动按 20 人分批（间隔 300ms），成功 → `db.markMembersKicked`（保留档案标「已被踢出」），失败逐条带原因。
+    - `features/memberkick.ts`：`normalizeKickCriteria` / `hasKickFilter` / `findKickCandidates` / `parseLocalTime`——维度：从未发言、最后发言早于 N 天、最近活跃早于 N 天、入群早于 N 天（Q群导入才有）、本群发言 ≤N、积分 ≤N、MC 最后上线早于 N 天（`plan.lastSeenByNames` 新方法，绑定了 MC 的才筛，在服里算现在 / 从未上线算很久）、是否报名某个活动（报名了 / 没报名，`listActivitySignups`）、保护管理员/群主（默认开）、也筛已退群/被踢（默认关）。
+    - 新接口：`POST /api/members/kick/candidates`、`POST /api/members/kick`（必须 `confirm: "确认踢出"`；设置了 `RuntimeSettings.memberAdmin.kickPassword` 时 403 校验）；`/api/members/stats` 多了 `kicked`。
+    - 页面：「批量管理 · 按维度筛人踢出」卡（目标群下拉复用群目录、条件输入、筛选候选人表格 + 全选候选 + 踢出所选）；表头和行勾选 → 「批量踢出所选」；红色二次确认框（显示人数/名单，手输「确认踢出」+ 可选密码），网页还可保存/清除「踢人确认密码」。
+  - 已验证：真实 MySQL 自检（进/退/再进 → 变更历史、批量踢 → leaveKind=kicked / kickedBy、ensureMembers 改名 → groupName 历史、listGroupMemberProfiles / getMembers.kickedGroups / getMemberDetail.changes）；无头 Edge CDP 实测：勾选 2 人 → 批量踢按钮可用；空条件筛候选人 113 人（管理员保护 40）；勾选 1 个候选 → 确认框显示「将踢出 1 人」+ 目标群；点开详情出现 ID 区与「资料变更历史（每项）」；截图 logs/shot-members-261.png、shot-kick-261.png、shot-member-detail-261.png。
+- 新增 `tests/memberadmin.test.ts` 5 条（条件解析 / 各维度筛人 / 活动报名 / MC 上线 + Plan 不可用 / 接口齐全含二次确认与密码 403）；全量 **484/484**。
+- 出 `dist-deploy/qqbot-patch-20261223-2049-update.tar.gz` 与 `-full.tar.gz`；解压覆盖 /opt/qqbot 后 `systemctl restart qqbot`（启动自动建表补列）。
+
+## 2.60.0 (2026-12-23)
+
+- **群服互通「绑定平台」改成可多选**（用户问「绑定平台什么意思，怎么只能单选」）：
+  - 原因：`platform` 只有 Java / 基岩单选，而「Java 基岩互通」服务器（Geyser）里两种名字都有，单选会把基岩玩家记成 Java。
+  - `McBridgeServerConfig.platform: 'java'|'bedrock'` → `platforms: ('java'|'bedrock')[]`；`normalizeBridgePlatforms()` 解析数组 / `基岩, java` 字符串，兼容旧配置里的单个 `platform` 字段（没填 → `['java']`），不认识的值整批拒绝；统一排序 `['java','bedrock']`。
+  - 绑定时自动认平台 `pickBindPlatform(platforms, playerName, existing)`：① 该角色名已有绑定 → 沿用那个平台；② 名字以 `.` 开头（Floodgate/Geyser 基岩前缀）→ 基岩，其余 → Java（须在勾选里）；③ 都不符合 → 勾选里第一个。
+  - `McBridgeHub.findBindings` 改为按 `platforms` 顺序 + java/bedrock 都查（绑定状态查询、强制绑定判定照常跨平台）。
+  - 网页「服务器 → 群服互通」：绑定平台下拉换成两个复选框「Java」「基岩」（可多选，至少勾一个，取消最后一个会提示并挡回去）；保存 payload 写 `platforms`；新增服务器默认 `['java']`。
+  - 测试：`tests/mcbridge.test.ts` 改 1 条断言 + 新增 2 条（platforms 解析 / 互通服自动认平台含插件全流程），全量 **479/479**；真实库 POST 保存 `platforms:["java","bedrock"]` → 无头 Edge 截图 `logs/shot-bridge-260.png` 确认两个复选框都勾上 → SQL 快照还原 `bot_settings.runtime`。
+
+# 变更记录
+
+## 2.59.0 (2026-12-23)
+
+- **群服互通可配置项大幅扩展**（需求：添加群服互通更多修改配置；网页「服务器 → 群服互通」）：
+  - **全局配置**（`McBridgeSettings` 新增）：`enabled` 总开关（默认 true）——关掉后插件 Identify 一律被拒（WS 关闭码 4002 `bridge disabled`），重新打开插件自动连回来；`heartbeatSec` 心跳间隔（10~600 秒，默认 120，写进握手 Hello 的 `interval`）。
+  - **每台服务器新增**：`enabled` 启用这台（关闭同样 4002 拒连、不转发、登录不踢人）；`qqCooldownSec` QQ→游戏 转发间隔（同一 QQ 用户连发只转第一条，0=不限）；`bindKeyword` 群里绑定关键词（默认「绑定」，可改「绑定角色」等，1~12 字不含空格）；`qqBlockWords` / `gameBlockWords` 屏蔽词（不分大小写、包含即不转，最多 50 个 / 每个 ≤30 字）；**6 个文案模板**（留空=默认，最多 200 字，`{占位符}` 不认识的保留）：`relayGameFormat` `relayQQFormat` `joinFormat` `leaveFormat` `deathFormat` `bindSuccessReply`；默认值集中在 `DEFAULT_BRIDGE_TEMPLATES`（和原来硬编码的文案一致）。
+  - `src/features/mcbridge.ts`：`fillBridgeTemplate()`、`hitsBlockWords()`、`parseBindCodeMessage(content, keyword)` 支持自定义关键词；`formatBridgeEvent` 走模板 + 屏蔽词 + 停用判断；插件 onMessage 过滤停用服务器 / 屏蔽词 / 冷却，绑定成功回复用模板（`{uuidNote}` = `（UUID xxx）`，`{uuid}` 原样）。
+  - `src/mcbridgehub.ts`：`bridgeEnabled()` / `heartbeatSec()`；Identify 时总开关关或该台停用 → `ws.close(4002,'bridge disabled')`；Hello 的 `interval` 用配置值；`PLAYER_JOIN` 的强制踢人尊重停用/总开关。
+  - `src/features/mcbridgeapi.ts`：`POST /api/mcbridge/settings` 可传 `servers` / `enabled` / `heartbeatSec`（都可单独传，老调用只传 servers 仍可用）；`GET /api/mcbridge/state` 多回 `config: {enabled, heartbeatSec}`。
+  - 网页「服务器 → 群服互通」：顶部加**总开关下拉 + 心跳间隔输入**；每台卡片加「启用这台服务器」勾选、QQ→游戏 转发间隔、群里绑定关键词、6 个模板输入框、2 个屏蔽词输入框（逗号分隔，保存时按 `, ， 、 ; 换行` 拆成数组），底部说明模板与屏蔽词规则。
+  - 测试：`tests/mcbridge.test.ts` 新增 4 条（默认值/自定义/非法校验、模板替换+屏蔽词+事件文案、插件模板/屏蔽词/冷却/关键词/回复模板、总开关+停用拒连 4002 与 Hello 心跳 45），全量 **477/477**。真实库实测：POST 保存 → 无头 Edge 截图 `logs/shot-bridge-259b.png` 确认新字段正常渲染 → 用 SQL 快照还原 `bot_settings.runtime`。
+
+# 变更记录
+
+## 2.58.0 (2026-12-23)
+
+- **海龟汤「屏蔽 / 下架题号」**（需求：网页可以配置管理，并加个「屏蔽/下架题号」的设置）：
+  - 新参数 `RuntimeSettings.soup.blocked: number[]`（默认 `[]`，存 `bot_settings.runtime`）；`applySettingsPatch` 用新函数 `parseSoupBlockInput` 解析（数组或 `12, 20-30` 文字，逗号 / 空格 / 换行分隔，支持 `-` `~` 区间；去重升序；越界 / 非数字整批拒绝；上限 `SOUP_BLOCK_MAX = 5000`）；不带 `blocked` 的保存不会清空已屏蔽列表。
+  - `src/soup.ts`：`soupBlockedSet()`（过滤非法值，脏字符串也能认）、`pickSoupPuzzle(exclude, random, blocked)` 抽题跳过屏蔽题号。
+  - `src/features/soup.ts`：开局抽题避开屏蔽题；**正在玩的那题被下架 → 自动结束旧局换新题**（提示「这题被管理员下架了」）；全库屏蔽时开局直接提示（防守护城河）。
+  - `src/features/soupapi.ts` + `src/http.ts`（POST 传 body）：新增 `GET /api/soup/blocked`、`POST /api/soup/block`、`POST /api/soup/unblock`（`{"all":true}` 全部解禁）；`overview` 返回 `blocked{count,available,max}` 与 `settings.blocked`，`search` / `puzzle` 行内带 `blocked` 标记。POST 到只读接口仍回 405。
+  - 网页「群玩法 → 🕵️ 海龟汤」：新增「🚫 屏蔽 / 下架题号」卡（输入框 + 保存屏蔽 + 全部解禁 + 已屏蔽题目清单，清单里可单个解禁 / 看汤底）；统计卡新增第 5 张「可用题库」；题库浏览每行加「屏蔽 / 解禁」按钮、被屏蔽的行标「已屏蔽」并变灰；单题详情加「屏蔽 / 下架」按钮。
+  - 测试：`tests/soup.test.ts` 新增 3 条（解析 / 抽题与参数校验 / 命令屏蔽行为），`tests/soupapi.test.ts` 新增 1 条（接口全流程）；全量 **473/473**。真实库实测：POST block → `bot_settings.runtime` 落库 `blocked:[1,5,6,7,8]` → 无头 Edge 截图 `logs/shot-soup-258.png` 确认页面正常 → unblock all 还原为 `[]`。
+
+# 变更记录
+
+## 2.57.0 (2026-12-23)
+
+- **🕵️ 海龟汤 / 情境推理**（需求：添加海龟汤 / 侦探推理，需要成千上万个）：
+  - 题库 `src/data/soup.ts`（约 10.9MB）：合并 8 个开源题库、按汤面去重后 **17,955 条**（汤面 / 汤底 / 最多 3 条提示 / 难度 / 来源）：lpj990/haiguitang 16,434（Apache-2.0）· neurostellar/haiguitang 827 · ZeroTang05/Situation-Puzzle 350（GPL-3.0）· solcat1007/haitao-puzzle 143 · skhdjsh/dsh-turtle-soup 100 · spoonnotfound/soupbase 50（CC BY-SA 4.0）· mazzzystar/TurtleBench 26 · Wangdajin11/turtle-soup 25。重建脚本 `scripts/build-soup-data.mjs`（源文件下载到 `.workbuddy/soup-src/`）；难度按汤面长度 / 来源启发式标注；提示取各库 hints / lpj 的 Clues 前 3 条。
+  - 规则 `src/soup.ts`：`soupPuzzle(id)` / `pickSoupPuzzle(exclude)`（避开最近玩过的 120 题）/ `parseSoupInput`（问·提示·猜·揭底·换一题·状态·帮助；没写「问」的整句也当提问）/ `parseJudgeReply`（是·不是·无关）/ `parseGuessReply`（对·接近·不对）/ `judgeSystemPrompt` / `guessSystemPrompt` / `similarityScore`（AI 不可用时的本地字面兜底）。
+  - 命令 `src/features/soup.ts`：`/海龟汤`（别名 `/汤`、`/soup`）。开局→汤面；`问 <问题>` 用大模型裁判只答 是 / 不是 / 无关；`提示` 逐条放线索（默认 3 次）；`猜 <推理>` 猜中 +15 积分并公布汤底；`揭底` 看答案（不算猜中）；`换一题` 放弃当前再抽；`状态` / `帮助`。提问次数上限、提示上限、提问间隔、猜中积分、开关 / AI 裁判开关都可在网页改。
+  - 表 `bot_soup_games`（每开一局一行，status=playing 即当前局；questions / hints / solved_by / day 等）+ 迁移 `deploy/migrations/016-soup.sql` + `deploy/schema.sql`。
+  - `RuntimeSettings.soup = { enabled, aiJudge, maxQuestions:30, maxHints:3, rewardPoints:15, cooldownSec:3 }`（settings.ts 默认 + applySettingsPatch 校验：提问上限 0~200、提示 0~10、积分 0~1000、间隔 0~600 秒）。
+  - 后台接口 `src/features/soupapi.ts`：GET `/api/soup/overview` / `games` / `search` / `puzzle`。
+  - 网页后台左侧「群玩法 → 🕵️ 海龟汤」（`?tab=soup`）：玩法配置卡、4 张统计卡（题库 / 今日开局 / 正在玩 / 累计）、对局记录筛选表、题库浏览（搜汤面/汤底、按题号看详情、20/50 条每页）。
+  - AI 裁判调用流水写进 `bot_ai_logs`（source=`soup`，问题前缀 `[海龟汤]`），AI 记录页加了「海龟汤裁判」来源选项。
+  - 菜单图重生成：132 条命令 4 页（海龟汤进「娱乐 · 趣味」）。
+  - 测试：`tests/soup.test.ts` 10 条 + `tests/soupapi.test.ts` 4 条；全量 **469/469**。真实 MySQL 建表 / 读写自检通过（对局 → 提问提示计数 → 结算 → 统计）；无头 Edge 截图确认后台页正常（logs/shot-soup-257.png）。
+  - README 加「海龟汤」段（玩法参数 + 8 个题库来源表）与命令 / 接口 / 后台行；表数量改 53 张；schema 49 张。
+
+## 2.56.0 (2026-12-22)
+
+- **后台「填群友 / 玩家 / 群」的地方统一「可选可填」**（需求：所有填群友玩家群什么的都可以直接选择或者填）：
+  - 新增通用候选下拉组件（`public/index.html`：`attachAnyPicker` / `fetchPickRows` / `PICK_AFTER` / `resolvePick`）：浮动定位（fixed，下方放不下自动翻到上方）、输入即搜、↑↓ 选、回车确认、ESC / 点空白 / 滚动自动收起；同一时刻只留一个下拉；**手填值照旧可用，选中只是帮你填进去**。
+  - 群友候选（`/api/members/search`）：发消息目标的私聊场景、命令控制台目标、MC 绑定 QQ、名额 QQ、AI 对话筛选（aiUser）、抽卡流水筛选（gachaUser）、活动补录 openid（选人顺带把昵称填进 `actAddName`）。
+  - 群候选（`/api/groups`）：发消息目标（群聊场景）、命令控制台目标、自定义命令限定群（ccGroup）、定时任务 OpenID（schOpenid，跟着 schScene 切群 / 群友）。
+  - 玩家候选：本地 `/api/mc/bindings` + 新增接口 `GET /api/server/psearch?q=`（走 Plan 搜索，Plan 没开就只列本地绑定）；MC 绑定「角色名」选人自动填 UUID 与平台；服务器「玩家查询」`svPlayerQuery` 选中即查。
+  - 群号候选（qunGroupCode：只列有群号的群，选完同时选中上面的「群」下拉）、公会候选（gwarChallengeName：公会列表按名 / 会长筛）。
+  - 新增 `GET /api/server/psearch?q=`（`src/features/serverapi.ts`，Plan 没连上返回 `available:false` + 空 rows）。
+  - README 增加「可选可填」说明与接口表。
+  - 测试：`tests/serverapi.test.ts` 新增 psearch 1 条；顺手修了 `tests/welcome.test.ts` fixture 的日期写死（过了 12-20 后「今天入群」变成 0 的假失败，改成按东八区当天算）；全量 **455/455**。
+  - CDP 无头 Edge 实测：发消息/命令控制台/定时/AI/抽卡/MC 绑定/名额/自定义命令 各输入框聚焦都能弹出候选（群 4 / 群友 30 / 玩家 1 / 公会），手输「秘密」筛到 1 项，↑↓+Enter 能选中并填入，手填的 OpenID 不被覆盖；截图 `logs/shot-pick-256.png`。
+  - 出 `dist-deploy/qqbot-patch-20261222-2322-update.tar.gz` / `-full.tar.gz`；改后端 TS + 前端页面，必须重启；无数据库改动。
+
 ## 2.55.0 (2026-12-20)
 
 - **新人入群欢迎**（有人进群 `GROUP_MEMBER_ADD` → 自动发一张 Markdown 欢迎卡，网页可配）：
-  - `src/welcome.ts` 纯规则：默认标题 `🎉 欢迎入群`、欢迎语 `{at} 欢迎加入本群～`、提示行 `🎉 欢迎加入本群
-💬 请遵守本群规则，玩得开心～`、配图 `/welcome-card.png`；占位符 `{at}`（Markdown 用官方 `<qqbot-at-user id="…" />` 真 @ 新人，纯文本退 `@昵称`）`{name}` `{group}` `{time}`；`welcomeActiveFor`（总开关 + 开启群名单 + 机器人群白名单）；`resolveWelcomeImage`（https 原样 / 本站路径拼媒体基址 / 没基址返回空）。
+  - `src/welcome.ts` 纯规则：默认标题 `🎉 欢迎入群`、欢迎语 `{at} 欢迎加入本群～`、提示行 `🎉 欢迎加入本群\n💬 请遵守本群规则，玩得开心～`、配图 `/welcome-card.png`；占位符 `{at}`（Markdown 用官方 `<qqbot-at-user id="…" />` 真 @ 新人，纯文本退 `@昵称`）`{name}` `{group}` `{time}`；`welcomeActiveFor`（总开关 + 开启群名单 + 机器人群白名单）；`resolveWelcomeImage`（https 原样 / 本站路径拼媒体基址 / 没基址返回空）。
   - **卡片按钮**（指令按钮）：第一行 `菜单`→`/menu`、`今日运势`→`/运势`、`猫咪指南`→`/玩法`；第二行 `关闭提示`→`/入群欢迎 关`（4 字以内，避免 QQ 截断）；`buttons=false` 时整行不发。
   - `src/features/welcome.ts`：`buildMemberWelcome` / `sendMemberWelcome`（Markdown + 按钮 → 纯文本 + 按钮 → 纯文本 三级降级）、`welcomeImageUrl`、`createWelcomePlugin`（`src/index.ts` 注册，同一人同群 60 秒去重，跳过 appId，先查事件昵称再回档案、最后「新朋友」）、`registerWelcomeCommands`。
   - 配置 `RuntimeSettings.welcome = { enabled(true), title, greeting, notes, image, buttons(true), groups[] }`（`settings.ts` 默认 + `applySettingsPatch` 校验：标题≤40 / 欢迎语≤200 / 提示≤400 / 配图≤500 且只能 https 或 `/xxx` / groups 去重）；`groups` 空 = 所有群都发。

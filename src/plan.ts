@@ -95,12 +95,44 @@ export interface PlanSummary {
   todayActive: number;
   /** 近 7 天新注册玩家数 */
   weekNew: number;
+  /** 有几台服务器（多服概况用；旧调用方可以忽略） */
+  serverCount?: number;
   tps: number | null;
   mspt: number | null;
   cpu: number | null;
   ramMb: number | null;
   entities: number | null;
   chunks: number | null;
+}
+
+/** 多服务器概况里的一台服务器：plan_servers 一行 + 该服的在线 / 今日活跃 / 总玩家 / 最新采样。 */
+export interface PlanServerOverview {
+  id: number;
+  name: string;
+  webAddress: string;
+  version: string;
+  /** 最近一次 TPS 采样时间（epoch ms，0 = 没采样过） */
+  lastSampleAt: number;
+  /** 最新采样够新（5 分钟内）→ 服务器在跑 */
+  live: boolean;
+  /** 当前在线人数（未结束的 session 数；服务器在跑且最新采样的 players_online 更大时取它） */
+  online: number;
+  /** 当前在线玩家名单 */
+  onlinePlayers: PlanOnlinePlayer[];
+  /** 今日登录过的玩家人数 */
+  todayActive: number;
+  /** 今日登录过的玩家名（最近登录在前，最多 20 个） */
+  todayPlayers: string[];
+  /** 这台服务器的玩家总数（plan_sessions 里出现过的不同玩家） */
+  totalPlayers: number;
+  tps: number | null;
+  mspt: number | null;
+  cpu: number | null;
+  ramMb: number | null;
+  entities: number | null;
+  chunks: number | null;
+  /** 最新 TPS 采样里的在线人数（players_online） */
+  sampledOnline: number | null;
 }
 
 export interface PlanLookup {
@@ -125,6 +157,10 @@ export interface PlanLookup {
   playerCount(): Promise<number>;
   onlinePlayers(): Promise<PlanOnlinePlayer[]>;
   summary(): Promise<PlanSummary | null>;
+  /** 多服务器概况：每台 plan_servers 一条（在线名单 / 今日活跃 / 总玩家 / 最新采样指标）。 */
+  serverOverviews(): Promise<PlanServerOverview[]>;
+  /** 一批玩家名的「最后上线时间」（epoch ms，名不区分大小写；在服里的算现在，没进过服是 0）。 */
+  lastSeenByNames(names: string[]): Promise<Record<string, number>>;
   close(): Promise<void>;
 }
 
@@ -547,12 +583,124 @@ export class PlanReader implements PlanLookup {
     });
   }
 
-  async summary(): Promise<PlanSummary | null> {
-    const [server] = await this.rows<RowDataPacket>(
-      `SELECT id, name, plan_version FROM ${this.tbl}.\`plan_servers\` ORDER BY id DESC LIMIT 1`,
+  /**
+   * 多服务器概况：每台 plan_servers 一条。
+   *   - 在线：该服还没结束的 session（在跑且新采样 players_online 更大时取采样值）
+   *   - 今日活跃：该服今天（本地 0 点起）有会话的不同玩家；今日玩家名也带回来
+   *   - 总玩家：该服 plan_sessions 里出现过的不同玩家
+   *   - TPS/MSPT/CPU/内存/实体/区块：该服最新一条 plan_tps 采样 + 采样时间（判断在跑 / 离线）
+   */
+  async serverOverviews(): Promise<PlanServerOverview[]> {
+    const servers = await this.rows<RowDataPacket>(
+      `SELECT id, name, web_address, plan_version FROM ${this.tbl}.\`plan_servers\` ORDER BY id ASC`,
     );
-    if (!server) return null;
+    if (servers.length === 0) return [];
+    const now = Date.now();
+    const dayStart = startOfToday();
 
+    const openRows = await this.rows<RowDataPacket>(
+      `SELECT s.server_id AS server_id, u.name AS name, s.session_start AS since,
+              (SELECT p.avg_ping FROM ${this.tbl}.\`plan_ping\` p
+               WHERE p.user_id = s.user_id ORDER BY p.date DESC LIMIT 1) AS ping
+       FROM ${this.tbl}.\`plan_sessions\` s
+       JOIN ${this.tbl}.\`plan_users\` u ON u.id = s.user_id
+       WHERE s.session_end IS NULL OR s.session_end = 0
+       ORDER BY s.session_start ASC`,
+    );
+    const onlineBy = new Map<number, PlanOnlinePlayer[]>();
+    for (const row of openRows) {
+      const sid = Number(row.server_id ?? 0);
+      const name = stripColors(String(row.name ?? ''));
+      const since = Number(row.since ?? 0);
+      const list = onlineBy.get(sid) ?? [];
+      list.push({
+        name,
+        platform: name.startsWith('.') ? 'bedrock' : 'java',
+        since,
+        seconds: since > 0 ? Math.max(0, Math.round((now - since) / 1000)) : 0,
+        ping: row.ping == null ? null : Number(row.ping),
+      });
+      onlineBy.set(sid, list);
+    }
+
+    const todayRows = await this.rows<RowDataPacket>(
+      `SELECT s.server_id AS server_id, u.name AS name, MAX(s.session_start) AS last_start
+       FROM ${this.tbl}.\`plan_sessions\` s
+       JOIN ${this.tbl}.\`plan_users\` u ON u.id = s.user_id
+       WHERE s.session_start >= ?
+       GROUP BY s.server_id, u.id, u.name
+       ORDER BY last_start DESC`,
+      [dayStart],
+    );
+    const todayBy = new Map<number, string[]>();
+    for (const row of todayRows) {
+      const sid = Number(row.server_id ?? 0);
+      const list = todayBy.get(sid) ?? [];
+      list.push(stripColors(String(row.name ?? '')));
+      todayBy.set(sid, list);
+    }
+
+    const totalRows = await this.rows<RowDataPacket>(
+      `SELECT server_id, COUNT(DISTINCT user_id) AS n
+       FROM ${this.tbl}.\`plan_sessions\` GROUP BY server_id`,
+    );
+    const totalBy = new Map<number, number>();
+    for (const row of totalRows) totalBy.set(Number(row.server_id ?? 0), Number(row.n ?? 0));
+
+    const tpsRows = await this.rows<RowDataPacket>(
+      `SELECT t.server_id AS server_id, t.date AS date, t.tps AS tps, t.mspt_average AS mspt,
+              t.cpu_usage AS cpu, t.ram_usage AS ram, t.entities AS entities,
+              t.chunks_loaded AS chunks, t.players_online AS players_online
+       FROM ${this.tbl}.\`plan_tps\` t
+       JOIN (SELECT server_id, MAX(id) AS id FROM ${this.tbl}.\`plan_tps\` GROUP BY server_id) x ON x.id = t.id`,
+    );
+    const tpsBy = new Map<number, RowDataPacket>();
+    for (const row of tpsRows) tpsBy.set(Number(row.server_id ?? 0), row);
+    const liveWindow = 5 * 60_000;
+
+    return servers.map((server) => {
+      const id = Number(server.id);
+      const rawOnline = onlineBy.get(id) ?? [];
+      const todayPlayers = todayBy.get(id) ?? [];
+      const tpsRow = tpsBy.get(id);
+      const lastSampleAt = tpsRow ? Number(tpsRow.date ?? 0) || 0 : 0;
+      const sampledOnline = tpsRow && tpsRow.players_online != null ? Number(tpsRow.players_online) : null;
+      const live = lastSampleAt > 0 && now - lastSampleAt <= liveWindow;
+      // 服务器没在跑（采样过期）时，残留的未结束 session 是上次没关干净的，不能算在线
+      const stale = !live && lastSampleAt > 0;
+      const onlinePlayers = stale ? [] : rawOnline;
+      const online = live ? Math.max(onlinePlayers.length, sampledOnline ?? 0) : onlinePlayers.length;
+      return {
+        id,
+        name: stripColors(String(server.name ?? '')).trim() || `服务器 #${id}`,
+        webAddress: String(server.web_address ?? ''),
+        version: String(server.plan_version ?? ''),
+        lastSampleAt,
+        live,
+        online,
+        onlinePlayers,
+        todayActive: todayPlayers.length,
+        todayPlayers: todayPlayers.slice(0, 20),
+        totalPlayers: totalBy.get(id) ?? 0,
+        tps: tpsRow?.tps == null ? null : Number(tpsRow.tps),
+        mspt: tpsRow?.mspt == null ? null : Number(tpsRow.mspt),
+        cpu: tpsRow?.cpu == null ? null : Number(tpsRow.cpu),
+        ramMb: tpsRow?.ram == null ? null : Number(tpsRow.ram),
+        entities: tpsRow?.entities == null ? null : Number(tpsRow.entities),
+        chunks: tpsRow?.chunks == null ? null : Number(tpsRow.chunks),
+        sampledOnline,
+      };
+    });
+  }
+
+  /**
+   * 汇总（网页总览卡片 / `/服务器` 命令用）：玩家数 / 今日活跃按全库算；
+   * TPS 等取「最新采样最新」的那台主服务器；在线 = 全部服务器在线之和。
+   * 以前这里是 `ORDER BY id DESC LIMIT 1` 拿最后一台服务器，多服时在线/今日活跃会算错。
+   */
+  async summary(): Promise<PlanSummary | null> {
+    const servers = await this.serverOverviews();
+    if (servers.length === 0) return null;
     const [counts] = await this.rows<RowDataPacket>(
       `SELECT COUNT(*) AS players,
               SUM(CASE WHEN registered >= ? THEN 1 ELSE 0 END) AS weekNew
@@ -563,29 +711,47 @@ export class PlanReader implements PlanLookup {
       `SELECT COUNT(DISTINCT user_id) AS active FROM ${this.tbl}.\`plan_sessions\` WHERE session_start >= ?`,
       [startOfToday()],
     );
-    const [live] = await this.rows<RowDataPacket>(
-      `SELECT COUNT(*) AS n FROM ${this.tbl}.\`plan_sessions\`
-       WHERE session_end IS NULL OR session_end = 0`,
-    );
-    const [tps] = await this.rows<RowDataPacket>(
-      `SELECT tps, mspt_average, cpu_usage, ram_usage, entities, chunks_loaded
-       FROM ${this.tbl}.\`plan_tps\` ORDER BY date DESC LIMIT 1`,
-    );
-
+    const primary = [...servers].sort((a, b) => (b.lastSampleAt - a.lastSampleAt) || (b.totalPlayers - a.totalPlayers))[0]!;
     return {
-      serverName: String(server.name ?? 'Minecraft'),
-      version: String(server.plan_version ?? ''),
+      serverName: primary.name || 'Minecraft',
+      version: primary.version || '',
       players: Number(counts?.players ?? 0),
       weekNew: Number(counts?.weekNew ?? 0),
       todayActive: Number(today?.active ?? 0),
-      online: Number(live?.n ?? 0),
-      tps: tps?.tps == null ? null : Number(tps.tps),
-      mspt: tps?.mspt_average == null ? null : Number(tps.mspt_average),
-      cpu: tps?.cpu_usage == null ? null : Number(tps.cpu_usage),
-      ramMb: tps?.ram_usage == null ? null : Number(tps.ram_usage),
-      entities: tps?.entities == null ? null : Number(tps.entities),
-      chunks: tps?.chunks_loaded == null ? null : Number(tps.chunks_loaded),
+      online: servers.reduce((sum, srv) => sum + (srv.online || 0), 0),
+      serverCount: servers.length,
+      tps: primary.tps,
+      mspt: primary.mspt,
+      cpu: primary.cpu,
+      ramMb: primary.ramMb,
+      entities: primary.entities,
+      chunks: primary.chunks,
     };
+  }
+
+  /** 一批玩家名的「最后上线时间」（epoch ms；在服里的算现在，没进过服 / 找不到是 0）。 */
+  async lastSeenByNames(names: string[]): Promise<Record<string, number>> {
+    const wanted = [...new Set((names ?? []).map((name) => stripColors(String(name ?? '')).trim().toLowerCase()).filter(Boolean))].slice(0, 500);
+    const out: Record<string, number> = {};
+    if (wanted.length === 0) return out;
+    for (let i = 0; i < wanted.length; i += 100) {
+      const chunk = wanted.slice(i, i + 100);
+      const rows = await this.rows<RowDataPacket>(
+        `SELECT LOWER(u.\`name\`) AS \`name\`,
+                COALESCE(MAX(GREATEST(COALESCE(s.\`session_end\`, 0), COALESCE(s.\`session_start\`, 0))), 0) AS \`last_seen\`,
+                COALESCE(MAX(CASE WHEN s.\`session_end\` IS NULL OR s.\`session_end\` = 0 THEN 1 ELSE 0 END), 0) AS \`live\`
+         FROM ${this.tbl}.\`plan_users\` u
+         LEFT JOIN ${this.tbl}.\`plan_sessions\` s ON s.\`user_id\` = u.\`id\`
+         WHERE LOWER(u.\`name\`) IN (${chunk.map(() => '?').join(',')})
+         GROUP BY LOWER(u.\`name\`)`,
+        chunk,
+      );
+      for (const row of rows) {
+        const live = Number(row.live ?? 0) > 0;
+        out[String(row.name ?? '')] = live ? Date.now() : Number(row.last_seen ?? 0) || 0;
+      }
+    }
+    return out;
   }
 
   async close(): Promise<void> {
@@ -593,11 +759,10 @@ export class PlanReader implements PlanLookup {
   }
 }
 
-/** 今天 0 点（本地时区）的 epoch 毫秒，Plan 的时间戳是毫秒。 */
+/** 今天 0 点（固定按东八区算）的 epoch 毫秒：云服务器时区常是 UTC，用本地时区会把「今天」算成早上 8 点。 */
 function startOfToday(): number {
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  return now.getTime();
+  const OFFSET = 8 * 3600_000;
+  return Math.floor((Date.now() + OFFSET) / 86_400_000) * 86_400_000 - OFFSET;
 }
 
 /** 关闭 Plan 时用的空实现。 */
@@ -637,6 +802,12 @@ export class NullPlanReader implements PlanLookup {
   }
   async summary(): Promise<PlanSummary | null> {
     return null;
+  }
+  async serverOverviews(): Promise<PlanServerOverview[]> {
+    return [];
+  }
+  async lastSeenByNames(_names: string[]): Promise<Record<string, number>> {
+    return {};
   }
   async close(): Promise<void> {}
 }

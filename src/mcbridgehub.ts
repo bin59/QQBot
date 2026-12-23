@@ -146,6 +146,17 @@ export class McBridgeHub {
     return this.options.settings().mcBridge?.servers ?? [];
   }
 
+  /** 群服互通总开关（网页后台可关）：关掉后插件连不上、也不转发。 */
+  private bridgeEnabled(): boolean {
+    return this.options.settings().mcBridge?.enabled !== false;
+  }
+
+  /** 握手 Hello 里带给插件的心跳间隔（秒，默认 120）。 */
+  private heartbeatSec(): number {
+    const value = Number(this.options.settings().mcBridge?.heartbeatSec);
+    return Number.isFinite(value) && value >= 10 && value <= 600 ? Math.floor(value) : 120;
+  }
+
   private findConfigByToken(token: string): McBridgeServerConfig | null {
     if (!token) return null;
     const found = this.serverConfigs().find((item) => item.token === token);
@@ -260,6 +271,16 @@ export class McBridgeHub {
           }
           return;
         }
+        // 总开关关了、或这一台被停用：拒绝连接（插件会自己重连，打开后立刻恢复）
+        if (!this.bridgeEnabled() || cfg.enabled === false) {
+          this.options.log.info('群服互通：服务器已停用，拒绝插件连接', { server: cfg.id });
+          try {
+            ws.close(4002, 'bridge disabled');
+          } catch {
+            // ignore
+          }
+          return;
+        }
         const old = this.conns.get(cfg.id);
         if (old && old.ws !== ws) {
           try {
@@ -332,7 +353,7 @@ export class McBridgeHub {
       dotnet: process.version,
       session_id: crypto.randomUUID(),
       token: '',
-      interval: 120,
+      interval: this.heartbeatSec(),
     }, ws);
   }
 
@@ -376,7 +397,7 @@ export class McBridgeHub {
           if (uuid) conn.lastSeen = this.now();
         }
         const bound = name ? await this.findBinding(cfg, name) : null;
-        const kick = cfg.forceBind && !bound;
+        const kick = cfg.forceBind && !bound && cfg.enabled !== false && this.bridgeEnabled();
         this.replyCallback(conn, msg, {
           kick,
           kick_message: kick ? cfg.bindKickMessage : '',
@@ -534,16 +555,22 @@ export class McBridgeHub {
     return rows[0] ?? null;
   }
 
-  /** 绑定记录按配置平台优先查，兼容同一角色在另一平台也登记过的情况。 */
+  /**
+   * 绑定记录：这台服务器勾的绑定平台优先查，再兼容 java / bedrock 两边（同一角色名可能在另一平台也登记过）。
+   * 互通服两个平台都勾，查询时都会认。
+   */
   private async findBindings(cfg: McBridgeServerConfig, playerName: string): Promise<McBindingRow[]> {
     if (!playerName) return [];
     const out: McBindingRow[] = [];
+    const order: Array<'java' | 'bedrock'> = [...(cfg.platforms ?? ['java']), 'java', 'bedrock'];
+    const seen = new Set<string>();
     try {
-      const primary = await this.options.db.getMcBindingByPlayer(cfg.platform, playerName);
-      if (primary) out.push(primary);
-      const other = cfg.platform === 'java' ? 'bedrock' : 'java';
-      const second = await this.options.db.getMcBindingByPlayer(other, playerName);
-      if (second) out.push(second);
+      for (const platform of order) {
+        if (seen.has(platform)) continue;
+        seen.add(platform);
+        const row = await this.options.db.getMcBindingByPlayer(platform, playerName);
+        if (row) out.push(row);
+      }
     } catch {
       // 数据库不可用时按未绑定处理
     }

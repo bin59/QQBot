@@ -84,6 +84,10 @@ CREATE TABLE IF NOT EXISTS `bot_member_groups` (
   `last_speak_at` DATETIME(3) DEFAULT NULL,
   `qun_role` TINYINT NOT NULL DEFAULT 0,
   `qun_synced_at` DATETIME(3) DEFAULT NULL,
+  -- 离开方式：'' 还在群 / 'left' 自己退的（或同步发现不在）/ 'kicked' 被后台踢出
+  `leave_kind` VARCHAR(16) NOT NULL DEFAULT '',
+  `kicked_by` VARCHAR(255) NOT NULL DEFAULT '',
+  `kicked_at` DATETIME(3) DEFAULT NULL,
   `first_seen` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `last_seen` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (`openid`, `group_openid`),
@@ -336,6 +340,21 @@ CREATE TABLE IF NOT EXISTS `bot_member_names` (
   PRIMARY KEY (`id`),
   KEY `idx_names_openid` (`openid`, `id`),
   KEY `idx_names_time` (`changed_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 群友资料变更流水（每个字段一条：群名片 / QQ号 / 入群时间 / 最后发言 / 群身份 / 群状态）
+CREATE TABLE IF NOT EXISTS `bot_member_changes` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `openid` VARCHAR(255) NOT NULL,
+  `group_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `field` VARCHAR(32) NOT NULL DEFAULT '',
+  `old_value` VARCHAR(500) NOT NULL DEFAULT '',
+  `new_value` VARCHAR(500) NOT NULL DEFAULT '',
+  `source` VARCHAR(24) NOT NULL DEFAULT '',
+  `changed_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_member_changes_openid` (`openid`, `id`),
+  KEY `idx_member_changes_field` (`field`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 网页后台可改的运行参数（JSON，键如 runtime = 闲聊/小游戏参数）
@@ -656,3 +675,23 @@ CREATE TABLE IF NOT EXISTS `bot_bonds` (
   PRIMARY KEY (`a_openid`, `b_openid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 海龟汤：每开一局一行；status='playing' 的那行就是当前进行中的一局
+CREATE TABLE IF NOT EXISTS `bot_soup_games` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `scene_key` VARCHAR(255) NOT NULL,
+  `puzzle_id` INT NOT NULL,
+  `status` VARCHAR(16) NOT NULL DEFAULT 'playing',
+  `started_by` VARCHAR(255) NOT NULL DEFAULT '',
+  `started_by_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `solved_by` VARCHAR(255) NOT NULL DEFAULT '',
+  `solved_by_name` VARCHAR(255) NOT NULL DEFAULT '',
+  `questions` INT NOT NULL DEFAULT 0,
+  `hints` INT NOT NULL DEFAULT 0,
+  `day` VARCHAR(10) NOT NULL DEFAULT '',
+  `finished_at` DATETIME(3) DEFAULT NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`id`),
+  KEY `idx_soup_scene` (`scene_key`, `status`),
+  KEY `idx_soup_day` (`day`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

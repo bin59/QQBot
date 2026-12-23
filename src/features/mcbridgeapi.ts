@@ -33,13 +33,29 @@ export async function handleMcBridgeApi(input: McBridgeApiInput): Promise<McBrid
 
   if (method === 'GET' && pathname === '/api/mcbridge/state') {
     if (!hub) return ok({ enabled: false, servers: [] });
-    return ok({ enabled: true, servers: hub.state() });
+    const bridge = bot.settings.get().mcBridge;
+    return ok({
+      enabled: true,
+      servers: hub.state(),
+      /** 网关总开关 + 心跳间隔（网页上的全局配置） */
+      config: {
+        enabled: bridge?.enabled !== false,
+        heartbeatSec: bridge?.heartbeatSec ?? 120,
+      },
+    });
   }
 
   if (method === 'POST' && pathname === '/api/mcbridge/settings') {
-    const servers = body.servers;
-    if (!Array.isArray(servers)) return fail(400, 'servers 需要是数组');
-    const result = await bot.settings.update({ mcBridge: { servers } });
+    const patch: Record<string, unknown> = {};
+    if (body.servers !== undefined) {
+      if (!Array.isArray(body.servers)) return fail(400, 'servers 需要是数组');
+      patch.servers = body.servers;
+    }
+    // 总开关 / 心跳间隔：不传就保持原值（老调用只传 servers 也能用）
+    if (body.enabled !== undefined) patch.enabled = body.enabled;
+    if (body.heartbeatSec !== undefined) patch.heartbeatSec = body.heartbeatSec;
+    if (Object.keys(patch).length === 0) return fail(400, '没有要保存的内容（servers / enabled / heartbeatSec）');
+    const result = await bot.settings.update({ mcBridge: patch });
     if (!result.ok) return fail(400, result.errors.join('；'));
     return ok({ servers: hub ? hub.state() : result.value.mcBridge.servers, settings: result.value.mcBridge });
   }

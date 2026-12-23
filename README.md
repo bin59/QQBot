@@ -12,12 +12,12 @@
 | 消息场景 | 群聊 `@机器人`/全量消息、私聊；文本 / Markdown / 图片 / GIF / 视频 / 语音 / 文件 / 图文卡片 |
 | 交互能力 | 引用回复、内联按钮与快捷菜单事件、**自动建议 suggest_prompt / 互动召回 is_wakeup（单聊）**、事件审计（成员进出/入群申请/审核/表态/机器人权限与接收范围变更） |
 | 群管理 | 查群资料（含群主 openid、统一标识、管理员权限快照）、机器人状态、成员列表、**按 @/昵称/时长禁言**、解禁、禁言列表与记录、入群申请审批、**群公告与入群须知**、用户基本信息（需机器人是群管理员；部分接口需官方白名单） |
-| 社区玩法 | 关键词词库、AI 对话（OpenAI 兼容接口）、群聊闲聊接话、防刷屏与黑名单、定时推送、RSS 订阅、群报/词云、钓鱼/抽卡/成语接龙、**好感度**（群友↔机器人 / 群友互送 / AI 按好感调语气）、**每日运势**（约 2.55 万条开源语料：灵签/黄历宜忌/金句）、**趣味玩法全套**（群周报 / 成就徽章 / 赛马押注 / 幸运转盘 / 数字炸弹 / 群投票 / 群宠物 / 结缘 / 每日塔罗）、**@机器人欢迎卡**（🎃猫娘机器人：介绍 + 配图 + 分类按钮，标题/介绍可网页改）、**新人入群欢迎**（新人进群发 Markdown 欢迎卡：标题 + @新人 + 配图 + 入群时间 + 按钮，可网页配置）、**每日玩法播报**（每天定时发到勾选的群，可网页配置）、**恋爱模拟「心动物语」**（6 位可攻略角色 × 3 章分支剧情 × 多结局，好感/信任/心动三数值驱动，进度存档，支持自由对话；`/心动物语` 开始，别名 `/恋爱` `/love`）；抽卡带 20 张程序生成的精致卡面图 |
+| 社区玩法 | 关键词词库、AI 对话（OpenAI 兼容接口）、群聊闲聊接话、防刷屏与黑名单、定时推送、RSS 订阅、群报/词云、钓鱼/抽卡/成语接龙、**好感度**（群友↔机器人 / 群友互送 / AI 按好感调语气）、**每日运势**（约 2.55 万条开源语料：灵签/黄历宜忌/金句）、**趣味玩法全套**（群周报 / 成就徽章 / 赛马押注 / 幸运转盘 / 数字炸弹 / 群投票 / 群宠物 / 结缘 / 每日塔罗）、**@机器人欢迎卡**（🎃猫娘机器人：介绍 + 配图 + 分类按钮，标题/介绍可网页改）、**新人入群欢迎**（新人进群发 Markdown 欢迎卡：标题 + @新人 + 配图 + 入群时间 + 按钮，可网页配置）、**每日玩法播报**（每天定时发到勾选的群，可网页配置）、**海龟汤**（约 1.8 万条开源题库：汤面 / 汤底 / 提示，AI 裁判回 是 / 不是 / 无关，猜中拿积分）、**恋爱模拟「心动物语」**（6 位可攻略角色 × 3 章分支剧情 × 多结局，好感/信任/心动三数值驱动，进度存档，支持自由对话；`/心动物语` 开始，别名 `/恋爱` `/love`）；抽卡带 20 张程序生成的精致卡面图 |
 | 多账号 | `QQBOT_ACCOUNTS` 同时跑多个机器人，独立凭证/白名单，共享数据库 |
 | 回复机制 | 被动回复带 `msg_id`，过期后自动降级为主动消息；Markdown 失败自动降级纯文本 |
 | 命令系统 | 前缀命令、别名、管理员权限、冷却、纠错提示、内置命令 |
 | 公会玩法 | 建会 / 审批 / 捐献 / 公告 @全员 / 贡献排行；赛季制**公会战**：三路据点、战旗、军令、MVP、段位 |
-| 数据存储 | MySQL 全量持久化：52 张 `bot_` 表，程序启动自动建表 |
+| 数据存储 | MySQL 全量持久化：54 张 `bot_` 表，程序启动自动建表 |
 | 网页后台 | 浏览器打开 `http://127.0.0.1:8788/`，看状态/日志/消息/事件、抽卡图鉴、发消息、管数据 |
 | 本地接口 | `127.0.0.1:8788` 提供 `/health`、`/status`、`/send` 及管理 API |
 | 扩展 | 支持 CommonJS 插件、`onMessage` 与 `onEvent` 钩子、按钮回调注册 |
@@ -119,7 +119,7 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | 命令列表 | **命令控制台**：选场景/目标、输入 `/命令` 回车执行，回复显示在页面里（不发到群里）；下方列出全部命令的别名、说明、权限和冷却 |
 | 数据管理 | 查看积分榜和倒计时、删除倒计时、清空全部数据（需二次确认） |
 | MC 绑定 | **服务器 → MC 绑定**（子页）：查看/添加/解绑 Java 与基岩角色，按群友/角色名筛选，给任意 QQ 配置名额 |
-| **服务器** | **独立模块**：左侧导航有子菜单、页签在顶部，两边同步——概况（TPS/MSPT/CPU/内存/在线）、玩家（搜索档案 + 列表翻页）、排行榜（南瓜币/时长/阵亡/击杀）、展示群、群内命令速查、**公会**、**MC 绑定**、**群服互通**、**MCSM 面板**；概况/玩家/排行榜/展示群/群内命令的数据来自 Plan 只读库，公会与绑定走本地 MySQL，群服互通走 `/bridge` WebSocket（自研 EasyBot 替代），MCSM 面板用 iframe 嵌入已有 MCSManager 网页。深链：`?tab=server&svtab=groups`（旧链 `?tab=guild`、`?tab=mcbind` 会自动跳到对应子页） |
+| **服务器** | **独立模块**：左侧导航有子菜单、页签在顶部，两边同步——概况（在线玩家 / 今日活跃 / 总玩家 三张独立卡 + TPS/MSPT/CPU/内存/实体/区块 + **每台服务器一张卡片**：运行状态 / 在线 / 今日活跃 / 总玩家 / TPS / 在线玩家名单 / 今日活跃玩家名 / 最近采样时间 + 跨服在线玩家表；多服时同名服务器用 `名称 @ host` 区分）、玩家（搜索档案 + 列表翻页）、排行榜（南瓜币/时长/阵亡/击杀）、展示群、群内命令速查、**公会**、**MC 绑定**、**群服互通**、**MCSM 面板**；概况/玩家/排行榜/展示群/群内命令的数据来自 Plan 只读库，公会与绑定走本地 MySQL，群服互通走 `/bridge` WebSocket（自研 EasyBot 替代），MCSM 面板用 iframe 嵌入已有 MCSManager 网页。深链：`?tab=server&svtab=groups`（旧链 `?tab=guild`、`?tab=mcbind` 会自动跳到对应子页） |
 | 公会 | **服务器 → 公会**（子页）：公会总览与详情：统计卡 + 列表搜索，点开看会长/加入方式/公告、成员贡献排行（发言 + 捐献分拆、进度条、游戏角色）、公告历史时间线（@全员标记）与待审批；**资料可直接改**（名字、介绍、公告、加入方式，公告可同时记进历史），成员可设/撤副会长、转让会长、移出，申请可一键同意/拒绝，公会可解散（要输全名确认）；**拉人进会**带一个可模糊搜索的群友下拉（群昵称 / 游戏角色 / OpenID 都认），能一键把官方群成员名单同步进本地库；详情下方是**公会战面板**（战况 / 阵容 / 战报 / 赛季排行 / 历史 五个子页，可开战、约战、换路、补分、提前结算，深链 `?tab=guild&wtab=roster`） |
 | 定时 | 定时任务面板：统计卡（总数 / 启用停用 / 24 小时内待执行）+ 按场景、类型、状态筛选与关键词搜索；列表每行显示**内容类型标签**（☀️ 早安 / 🌙 晚安 / 📅 活动提醒 / 💬 普通消息）、时间规则、下次与上次执行、OpenID，右侧可**立即发一条 / 停用启用 / 编辑 / 删除**；新建表单支持群聊或私聊、一次性 / 每天 / 每隔、「📋 从最近会话选」自动填 OpenID、「填早安 / 填晚安」一键套内置内容 |
 | 活动 | 活动面板：统计卡（报名中 / 进行中 / 已结束 / 报名与到场）+ 按群与状态筛选；左侧列表点开看详情（时间、名额、报名/候补/到场、@全体 标记），可**群发通知 / 改时间名额 / 结束 / 取消 / 删除 / 存为模板**；报名名单表格里能代签到、转正、记缺席、移除、补录；底部列未来提醒计划；「🧩 模板」页内置 6 个模板 + 本群自存，点一下就发起并群发 |
@@ -127,10 +127,11 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | 消息记录 | 每条群聊/私聊消息永久入库，可按关键词（内容/昵称）、场景、起止时间检索并翻页 |
 | AI 对话 | 每次调用大模型都留档：问题、回复、来源（闲聊/`/ai`/自动回复）、模型、耗时、成功或失败原因；可按群友、关键词、来源、结果、时间检索，点行看完整问答，可一键清空 |
 | 事件记录 | 成员进出、入群申请、按钮交互、审核、未识别调度事件全部入库，可按类型/关键词/时间检索并翻页 |
-| 群友档案 | 搜索/筛选/排序群友；**可按群聊 / 私聊分类**（下拉列出机器人见过的每个群，看谁在哪个群、各说了多少），列表直接显示「所在群」标签；**进群/退群会自动更新**（退群只标记不删档，群里仍显示「已退群」），没订阅事件也能点「同步群成员」按官方名单对账；点开看签到排名、等级、14 天活跃、常用命令、MC 绑定、最近发言与违规；可写备注/标签/收藏，一键导出 CSV（含 QQ 号、所在群与在群/退群状态，不含 OpenID）；**「从 Q群 导入」**把 qun.qq.com 的名单并进档案（补 QQ 号 / 群名片 / 入群时间 / 群内最后发言 / 群身份） |
+| 群友档案 | 搜索/筛选/排序群友；**可按群聊 / 私聊分类**（下拉列出机器人见过的每个群，看谁在哪个群、各说了多少），列表直接显示「所在群」标签；**进群/退群会自动更新**（退群只标记不删档，群里仍显示「已退群」），没订阅事件也能点「同步群成员」按官方名单对账；点开看签到排名、等级、14 天活跃、常用命令、MC 绑定、最近发言与违规；可写备注/标签/收藏，一键导出 CSV（含 QQ 号、所在群与在群/退群状态，不含 OpenID）；**「从 Q群 导入」**把 qun.qq.com 的名单并进档案（补 QQ 号 / 群名片 / 入群时间 / 群内最后发言 / 群身份） |；**2.61 增强**：⚡ 一键获取群成员（官方名单存库，名字 / QQ号 / 入群时间 / 最后发言 / 群身份 / 群状态 每次变化都写入「资料变更历史」，详情里逐项显示改前→改后）；列表更紧凑并多出 等级 / 最后发言 / 被踢 等列；点开详情显示 OpenID / QQ号 / 群 OpenID + 一键复制；🦶 勾选批量踢出（全选/筛选候选，官方 `batch_remove_members` 每批 20 自动分批），可按 最后发言 / 最近活跃 / 入群时间 / 发言数 / 积分 / MC 最后上线 / 是否报名某活动 等维度筛人，踢出需输入「确认踢出」（可另设密码），踢出后档案保留标「已被踢出」，自己退的标「已退出」
 | 抽卡图鉴 | 20 张卡面收集进度（未拥有灰显）、累计抽卡/SSR 出货/实际概率统计；**可按群友检索**（输入昵称或下拉选人）只看他一个人的收集情况；抽卡流水支持稀有度/群友筛选（带缩略图） |
 | 好感度 | 6 张统计卡（对机器人人数/总分、群友关系对/总分、今日与累计流水）；排行榜可在机器人好感榜 / 群友人气榜 / 群友 CP 榜之间切换；好感流水按类型与名字/来源/留言筛选 |
 | 运势 | 今日运势汇总：6 张统计卡（今日人数 / 平均分 / 最旺 / 最需要小心 / 大吉+中吉占比 / 语料条数）+ 6 档等级分布与今日点评 + 今日签文构成与热门幸运色；**今日运势榜**（按分数倒序，可搜名字 / OpenID）；**群友运势查询**（选人看 TA 今天的完整运势，和群里 /运势 同一份）；底部列出**语料库**条数与 6 个开源项目及其许可。只算「发过言」的群友（Q群导入的占位行不算） |
+| 海龟汤 | 玩法配置（开关 / AI 裁判 / 每局提问上限 / 提示上限 / 猜中积分 / 提问间隔）· **🚫 屏蔽 / 下架题号**（填题号或 `20-30` 区间 → 保存屏蔽 / 全部解禁，下面是已屏蔽题目清单可单个解禁）· 5 张统计卡（题库总数、今日开局、正在玩、累计对局、**可用题库**）· **对局记录**（按状态 / 日期筛：会话、题号题目、状态、开局人、已问/已提示、猜中、时间）· **题库浏览**（搜汤面/汤底、按题号看详情、每行带**屏蔽 / 解禁**按钮、已屏蔽的会标「已屏蔽」且变灰、每页 20/50 条翻页）。深链 `?tab=soup` |
 | 趣味玩法 | 顶部**每日玩法播报**配置卡：开关 / 每天时间 HH:MM / 要发到哪些群（多选勾群）/ 保存 / 立即发送播报，旁边还能改 **@机器人 欢迎卡的标题与介绍**（改完立即生效）；下面 **群周报 → 成就 → 赛马 → 投票 → 群宠物 → 结缘 → 徽章墙 → 转盘流水** 一页看全：6 张统计卡（成就解锁次数 / 今日赛马押注 / 转盘今日与累计 / 投票 / 群宠物 / 结缘+炸弹）；今日赛马 6 匹马赔率·冠军·已开奖状态 + 今日押注明细（赢/输/派奖）；投票实时计票进度条；各群宠物等级形态；14 个成就徽章墙（带全网解锁人数）；转盘流水。深链 `?tab=fun` |
 | 新人欢迎 | **新人进群自动发欢迎卡**：配置卡（总开关 / 按钮开关 / 卡片标题 / 配图 / 欢迎语 / 提示文字 / 在哪些群发（多选勾群，空 = 所有群））· 保存 · 预览当前文案 · 选群发示例卡；4 张统计卡（今日入群 / 累计入群 / 会发的群 / 最近入群）；**卡片预览**（群里发的 Markdown 原文，带配图可访问性提示）；**最近入群**（时间 / 群 / 新人）。深链 `?tab=welcome` |
 | 命令统计 | 每条命令的调用记录 |
@@ -138,6 +139,8 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | 设置 | **直接改玩法参数**（闲聊开关/名字/接话概率/冷却/人设提示词、**大模型地址/Key/模型/上下文/超时/提示词**、抽卡消耗与每日次数、每日钓鱼次数），保存即生效、不用重启，还能一键「测试连接」；另可查看脱敏后的运行配置、设置/清除浏览器里的访问 Token |
 
 如果设置了 `QQBOT_HTTP_TOKEN`，首次打开会弹出 Token 输入框；输入一次后保存在当前浏览器，也可用 `http://127.0.0.1:8788/?token=你的Token` 直接带入。页面右上角可切换浅色/深色主题。
+
+> **可选可填**：后台凡是填群友 / 群 / 群号 / MC 玩家 / 公会的地方（发消息目标、命令控制台目标、自定义命令限定群、定时任务 OpenID、MC 绑定 QQ 与角色名、名额 QQ、活动补录、公会战约战、玩家查询、AI 对话与抽卡流水的群友筛选、qun 导入群号…），输入框**一聚焦就弹出候选**（输入即搜，↑↓ 选、回车确认，ESC 收起），也可以**照旧手填**任意 OpenID / 名字。群友候选来自「群友档案」，群候选来自「群目录」，玩家候选来自本地 MC 绑定 + Plan 玩家库，公会候选来自公会列表。
 
 > **隐私**：群友 OpenID 只写进数据库（`bot_members` / `bot_messages` / `bot_command_usage` / `bot_gacha_logs` / `bot_mc_bindings` 等），网页后台一律显示群友昵称，不展示 OpenID；导出的 CSV 同样不含 OpenID。命令里凡是要指定群友的地方（禁言、审批、代绑、名额、私聊提醒、`/say`）都能直接 `@他` 或写昵称，不用去查 OpenID；只有命令行工具（`npm run cmd`）和网页的「发消息目标」这类脱离消息上下文的地方才需要填 OpenID。
 
@@ -167,13 +170,14 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | POST | `/api/guild/war/settle` | 提前结算 `{"guildId":7}` |
 | POST | `/api/guild/war/season` | 开启新赛季 `{"name":"第 2 赛季"}`，当前赛季结束 |
 | GET | `/api/settings` | 当前生效的玩法参数（闲聊 / 小游戏 / 自动禁言：重复刷屏 + 触发关键词 / 词云屏蔽词 / 服务器信息展示群）、`.env` 默认值、是否已自定义、最后修改时间 |
-| GET | `/api/server/overview` | 服务器概况：TPS/MSPT/CPU/内存/实体/区块/在线与今日活跃；Plan 没连上时返回 `available:false` 和原因 |
+| GET | `/api/server/overview` | 服务器概况：`summary`（总玩家 / 在线 = 各服之和 / 今日活跃去重 / 7 天新增 / 主服务器 TPS/MSPT/CPU/内存/实体/区块 / `serverCount`）+ `servers[]`（每台 plan_servers 一条：`live`、`online`、`onlinePlayers[]`、`todayActive`、`todayPlayers[]`、`totalPlayers`、`tps/mspt/cpu/ramMb/entities/chunks`、`lastSampleAt`、`sampledOnline`）+ `online[]`（跨服在线名单，带 `serverId/serverName`）+ `onlineCount`；Plan 没连上时返回 `available:false` 和原因 |
 | GET | `/api/server/players?limit=&offset=` | 玩家列表（按最近在线）+ 注册总数 + 在线人数 |
 | GET | `/api/server/ranks?kind=&limit=&offset=` | 排行榜：`balance` / `playtime` / `deaths` / `kills`，非法值回落南瓜币 |
 | GET | `/api/server/player?keyword=` | 按游戏 ID / 中文昵称 / UUID 查单个玩家档案 |
+| GET | `/api/server/psearch?q=` | 玩家候选（后台填「角色名」的输入框聚焦时用）：按游戏 ID / 中文昵称 / UUID 模糊找，最多 8 条；Plan 没开时 `available:false` |
 | GET | `/api/server/commands` | 群里 9 条服务器命令的名字、别名与用途（供后台速查） |
-| GET | `/api/mcbridge/state` | 群服互通实时状态：每台服务器的配置、插件是否在线/版本、在线玩家、待绑定验证码数 |
-| POST | `/api/mcbridge/settings` | body `{"servers":[...]}` 保存群服互通服务器列表（校验 token/群/标识），立即生效 |
+| GET | `/api/mcbridge/state` | 群服互通实时状态：每台服务器的配置、插件是否在线/版本、在线玩家、待绑定验证码数；`config` 里是全局开关与心跳间隔 |
+| POST | `/api/mcbridge/settings` | body `{"servers":[...], "enabled":true, "heartbeatSec":120}` 保存群服互通配置（`servers` / `enabled` / `heartbeatSec` 都可单独传；校验 token/群/标识/模板/屏蔽词/关键词），立即生效 |
 | POST | `/api/mcbridge/send` | 向指定已连接服务器发一条测试消息 `{"serverId":"survival","text":"…"}` |
 | POST | `/api/settings` | body `{"chat":{...},"games":{...}}` 部分更新，非法值整批拒绝（400 + `errors`），成功立即生效并写 `bot_settings` |
 | POST | `/api/settings/reset` | 恢复 `.env` / 代码里的默认值 |
@@ -198,7 +202,7 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | POST | `/api/data/countdown/delete` | body `{"id":"..."}` 删除倒计时 |
 | POST | `/api/data/reset` | body `{"confirm":"RESET"}` 清空全部数据 |
 | GET | `/api/members?limit=&sort=&scene=&group=&status=` | 群友列表，`sort` 为 `messages` / `points` / `recent` / `commands`；`scene=c2c` 只看私聊过的，`group=<群 OpenID>` 只看那个群的人，`status=active\|left` 只看在群 / 已退群，都不传就是全部。每条带 `groupCount` / `groupList`（`+群名` 在群、`-群名` 已退群）/ `activeGroups` / `leftGroups` |
-| GET | `/api/members/stats` | 全库群友状态（不受筛选影响）：`total` / `active`（至少还在一个群）/ `left` / `c2cOnly` |
+| GET | `/api/members/stats` | 全库群友状态（不受筛选影响）：`total` / `active`（至少还在一个群）/ `left` / `kicked`（已退群且含被踢）/ `c2cOnly` |
 | GET | `/api/groups` | 群目录：机器人见过的群 + 群名 + 本地建档人数，筛选下拉用（没名字的额外给 `displayName`，用 OpenID 尾号兜底） |
 | POST | `/api/groups/refresh` | 逐群调官方 `GET /v2/groups/{group_openid}/info` 把群名刷进本地（最多 20 个群），返回 `updated` / `failed` |
 | GET | `/api/groups/state?groupOpenid=` | 群资料 + 机器人状态（官方 20261211 新增 `owner_openid` / `union_group_openid` / `admin_permissions`） |
@@ -206,6 +210,8 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | GET | `/api/users/info?openid=` | 获取用户基本信息（昵称 / 头像 / 是否接收主动推送 / union_openid）；官方 40184001 表示无好友关系 |
 | GET | `/api/members/search?q=&limit=&offset=&group=&scene=&status=` | 公共选人组件的数据源（就是群友档案）：群昵称 / QQ 名字 / 游戏角色 / 群名 / OpenID 都认，返回带公会归属与所在群的精简成员 + `total` / `hasMore`（`offset` 翻页）；`status` 默认 `active`（不含已退群），`all` 全要，`left` 只看已退群 |
 | POST | `/api/members/sync` | 按官方 `GET /v2/groups/{group_openid}/members` 名单**对账**：新人补档、官方没有的人标成已退群。传 `{"groupOpenid":"…"}` 同步单个群，传 `{"allGroups":true}` 对齐全部群（最多 20 个），都不传默认取最近有消息的群；返回 `fetched` / `added` / `left` |
+| POST | `/api/members/kick/candidates` | body `{"groupOpenid","criteria":{neverSpoke,lastSpeakDays,lastSeenDays,joinedBeforeDays,maxMessages,maxPoints,lastMcOnlineDays,activityId,activityMode,protectAdmins,includeLeft}}` → 按维度筛候选人（含 `activities` 可选项、`protectedCount`、`warnings`、`passwordRequired`） |
+| POST | `/api/members/kick` | body `{"groupOpenid","openids":[…],"confirm":"确认踢出","password":"…"}` → 批量踢出（官方 `POST /v2/groups/{group_openid}/batch_remove_members`，每批 ≤20 自动分批）；成功写 `member_groups.leave_kind='kicked'` 并记变更历史；返回 `removed` / `failed[{openid,error}]` / `batches` |
 | POST | `/api/members/qun/probe` | **检查登录态**：`{"groupOpenid":"…","groupCode":"1105621074","cookie":"uin=o…; skey=@…"}`，只拉 1 页 10 人，返回 `uin` / `groupCode` / `total` / `sample`，不写库 |
 | POST | `/api/members/qun/pull` | **直连 Q 群管家拉名单**：`{"groupOpenid":"…","groupCode":"1105621074","cookie":"uin=o…; skey=@…","dryRun":true,"markLeft":false,"bkn":1564303409,"curl":"curl 'https://qun.qq.com/cgi-bin/qun_mgr/search_group_members' …"}`（`bkn` 可省略；给了 `curl` 就照浏览器原样重放，Cookie 可以不填）；服务端按 qun.qq.com 网页同样的 **`st=0&end=40` 一页 41 个**（两端都算，闭区间）循环拉全员，默认最多 5000 人（`bkn` 自动由 skey 算，手填则优先用），再并进档案，返回 `pulled` / `members` / `complete` / `debug` / `result{added,updated,claimed,rejoined,left}`；`dryRun` 只算差异不写库 |
 | POST | `/api/members/qun/import` | **粘贴名单导入**（不需要 Cookie）：`{"groupOpenid":"…","text":"QQ号,群名片,昵称,身份,入群时间,最后发言\n10001,南瓜,…","dryRun":true}`；`text` 可以是 JSON 数组 / `{members:[…]}` / CSV / TSV，首行有表头会自动认列 |
@@ -228,6 +234,13 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | GET | `/api/fun/votes?limit=` | 最近投票 + 实时计票（选项票数/百分比/投票人） |
 | GET | `/api/fun/pets` | 各群宠物：形态/等级/经验/被喂次数/最近喂的人 |
 | GET | `/api/fun/bonds` / `/api/fun/achievements` / `/api/fun/bombs` | 结缘列表 / 徽章墙（含全网解锁人数）/ 进行中的数字炸弹 |
+| GET | `/api/soup/overview` | 海龟汤概览：配置（含 `blocked` 题号）/ 对局统计 / 题库规模（按来源 / 难度）/ 最近对局 / `blocked{count,available,max}` |
+| GET | `/api/soup/games?status=&day=&limit=&offset=` | 对局记录（行内带题目标题 / 难度 / 汤面 / 汤底 / 提示） |
+| GET | `/api/soup/search?q=&limit=&offset=` | 题库检索（搜汤面或汤底，分页；每行带 `blocked` 标记，顶层 `blockedTotal`） |
+| GET | `/api/soup/puzzle?id=` | 单题详情（汤面 / 汤底 / 提示 / 难度 / 来源 / `blocked`） |
+| GET | `/api/soup/blocked?limit=&offset=` | 已屏蔽 / 下架的题目清单（题号 + 汤面 + 难度 + 来源） |
+| POST | `/api/soup/block` | 屏蔽 / 下架题号：`{"ids":"12, 20-30"}` 或 `{"ids":[12,20]}`（区间 / 去重 / 校验 1~题库总数，上限 5000），返回 `blocked / blockedCount / available / added` |
+| POST | `/api/soup/unblock` | 解禁题号：`{"ids":"12, 20-30"}` 或 `{"all":true}` 全部解禁 |
 | GET | `/api/welcome/overview` | 新人欢迎概览：配置、每个群会不会发（`active`）、Markdown 预览（配图是否需媒体基址）、今日/累计入群数、最近入群 |
 | POST | `/api/welcome/preview` | 按请求体里的文案（`welcome: {title,greeting,notes,image,buttons}`）生成预览，不保存 |
 | POST | `/api/welcome/test` | body `{"groupOpenid"}`：立刻给该群发一张示例欢迎卡（用当前保存的配置） |
@@ -243,6 +256,17 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | POST | `/api/send/target/delete` | body `{"id"}` 删除目标 |
 
 「常用目标」保存在 MySQL 表 `bot_send_targets`，群聊与私聊分开存放，按使用次数与最近使用排序；在后台发送成功后次数自动 +1，未保存过的临时 OpenID 不会被自动收录。
+
+### 群友档案：资料变更历史与批量踢出（2.61）
+
+- **⚡ 一键获取群成员**：按当前筛选的群（或全部群）调官方 `GET /v2/groups/{group_openid}/members` 名单存进 MySQL——新人补档、官方名单里没有的标「已退出」；官方名单里的名字变了也会更新（`group_name` / `name` 写回）。
+- **资料变更历史（每项）**：表 `bot_member_changes`（`openid`, `group_openid`, `field`, `old_value`, `new_value`, `source`, `changed_at`）。会在这些时候自动记一条：同步官方名单发现名字变了（source=official）、Q群导入补 QQ号 / 群名片 / 入群时间 / 最后发言 / 群身份（qun）、成员进群 / 退群 / 被踢（event / kick / sync）。详情抽屉里按字段分组列出「改前 → 改后 · 时间 · 来源」。
+- **详情显示 ID**：详情顶部新增「ID」区：OpenID、QQ 号、当前群 OpenID 都带「复制」按钮，并显示档案主键 `场景:OpenID`。
+- **列表**：`member-table.compact` 行高压缩、信息更密：勾选框 · 群友/QQ · 状态/所在群（在群 / 已被踢出 / 已退出 + 各群 chip，被踢的群用红色）/ 发言 · 积分 · 等级 · 命令 · MC · 最后发言 · 最近出现 · 收藏。
+- **批量踢出**：表头全选 / 行勾选 → 「批量踢出所选」；目标群是「批量管理」里的群下拉。走官方 **`POST /v2/groups/{group_openid}/batch_remove_members`**（单次最多 20 个 openid、30 QPM → 超过 20 人自动分批，每批间隔 300ms）。成功的人 `member_groups` 标 `in_group=0, leave_kind='kicked', kicked_by, kicked_at`（档案 / 历史发言 / 积分 / 备注都保留，档案标签显示「已被踢出」），自己退的 `leave_kind='left'` 显示「已退出」。
+- **按维度筛人踢出**（后台「群友档案 → 批量管理 · 按维度筛人踢出」）：最后发言早于 N 天前、最近活跃早于 N 天前、入群早于 N 天前（Q群导入才有入群时间）、本群发言 ≤ N、签到积分 ≤ N、MC 最后上线早于 N 天前（只筛绑定了 MC 的，走 Plan 只读库；从未上线也算，Plan 没连上时跳过该维度并提示）、是否报名某个活动（报名了 / 没报名）、从未在本群发言；默认保护管理员 / 群主（可关）、默认只筛在群成员（可选也筛已退群 / 已被踢的）。筛完列出候选表（带 最后发言 / 活跃 / 入群 / 身份 / MC 最后上线），可全选候选一起踢。
+- **二次确认 + 密码**：点「确认执行踢出」前会弹红色确认框：显示人数 + 名单，必须手工输入「确认踢出」；网页还可以设置「踢人确认密码」（`RuntimeSettings.memberAdmin.kickPassword`，存在 `bot_settings.runtime`，留空 = 只用确认文字；接口 `POST /api/members/kick` 会用 403 校验）。
+- 迁移：`deploy/migrations/017-member-changes.sql`（CREATE TABLE `bot_member_changes` + `bot_member_groups` 加 `leave_kind` / `kicked_by` / `kicked_at`，幂等）；启动时也会自动建表 / 补列。
 
 ### 从 Q 群管家补档案（QQ 号 / 入群时间 / 最后发言）
 
@@ -391,6 +415,7 @@ curl -X POST http://127.0.0.1:8788/send \
 | `/塔罗`（`/今日塔罗`） | 每日塔罗牌：22 张大阿尔卡那，正/逆位 + 关键词 + 牌意 + 今日指引（同一人同一天固定） |
 | `/玩法 [分类]`（`/guide`、`/分类`） | 不带分类＝再发一次 @机器人 欢迎卡；`/玩法 娱乐` 等列出该分类的全部命令（娱乐/互动/养成/排行/活动/服务器/工具/全部） |
 | `/玩法播报 开 [HH:MM]` / `关` / `现在` / 状态（管理员，`/玩法日报`、`/每日玩法`） | 把本群加入 / 移出每日玩法播报名单并开关、看状态、立刻给本群发一条；发到哪些群与时间也可在网页后台勾选 |
+| `/海龟汤 [问 问题\|提示\|猜 推理\|揭底\|换一题]`（`/汤`、`/soup`） | 海龟汤情境推理：不带参数＝开局 / 看进度；`问 问题` 让 AI 裁判只回「是 / 不是 / 无关」；`提示` 给一条线索；`猜 推理` 猜中 +15 积分；`揭底` 看答案；`换一题` 换题（题库 17,955 题） |
 | `/倒计时 名称 YYYY-MM-DD` | 创建倒计时；`/倒计时` 查看，`/倒计时 删除 名称` 删除 |
 | `/骰子 3d6` | 掷骰子，支持 `次数d面数`，直接 `/骰子` 掷 1d6 |
 | `/猜拳 石头\|剪刀\|布` | 猜拳 |
@@ -488,7 +513,11 @@ curl -X POST http://127.0.0.1:8788/send \
 后台「服务器 → 群服互通」（`?tab=server&svtab=bridge`）把现有的 **EasyBot 2.x 服务端插件**直接接到本机器人，不需要再单独跑 EasyBot 主程序：
 
 - **接入方式**：机器人 HTTP 服务在 `/bridge` 暴露 WebSocket 网关（复用现有端口，Caddy 反代 `wss://qqbot.mchappyhut.club/bridge` 即可），协议兼容 `easybot-team/easybot-bridge`：服务端发 Hello → 插件回 Identify（token 认出是哪台服务器）→ 回 IdentifySuccess → 双向 Packet/CallBack。
-- **后台每台服务器一组配置**：标识、显示名、token（6~128 位、不含空格）、对应 QQ 群、绑定平台（java / bedrock）、游戏聊天→QQ、QQ→游戏、进退服播报、死亡播报、允许游戏内绑定、强制绑定踢出与提示语、验证码有效期。保存写 `bot_settings.runtime.mcBridge.servers`，立即生效不用重启。
+- **后台全局配置**（`bot_settings.runtime.mcBridge.enabled` / `heartbeatSec`，网页「服务器 → 群服互通」顶部）：**群服互通总开关**（关掉后插件 Identify 一律被拒，关闭码 4002，重新打开插件会自动连回来）与**心跳间隔**（10~600 秒，写进握手 Hello 的 `interval`，默认 120）。
+- **后台每台服务器一组配置**：标识、显示名、token（6~128 位、不含空格）、对应 QQ 群、**绑定平台（可多选：java / bedrock，Java 基岩互通服两个都勾）**、**启用这台服务器**（关掉的服务器同样拒连、不转发）、游戏聊天→QQ、QQ→游戏、进退服播报、死亡播报、允许游戏内绑定、强制绑定踢出与提示语、验证码有效期、**QQ→游戏 转发间隔**（同一 QQ 用户连发只转第一条，0 = 不限）、**群里绑定关键词**（默认「绑定」，可改成「绑定角色」之类）、**文案模板**、**屏蔽词**。保存写 `bot_settings.runtime.mcBridge.servers`，立即生效不用重启。
+  - **文案模板**（留空 = 用默认，`{占位符}` 发消息时替换，不认识的占位符原样保留，单条最多 200 字）：`relayGameFormat` 游戏聊天→QQ（`{server}` `{player}` `{message}`，默认 `【{server}】{player}：{message}`）· `relayQQFormat` QQ→游戏（`{server}` `{name}` `{content}`，默认 `[QQ] {name}：{content}`）· `joinFormat` / `leaveFormat` 进退服播报（`{server}` `{player}`）· `deathFormat` 死亡播报（`{server}` `{player}` `{killer}` `{message}`，默认 `【{server}】{message}`）· `bindSuccessReply` 绑定成功群内回复（`{server}` `{player}` `{member}` `{platform}` `{uuid}` `{uuidNote}`）。
+  - **屏蔽词**（`qqBlockWords` 看群消息 / `gameBlockWords` 看游戏聊天与死亡播报；不分大小写、包含即不转；最多 50 个、每个 ≤30 字）：命中任意一个就跳过转发。
+  - **绑定平台多选（`platforms: ('java'|'bedrock')[]`）**：老配置的单个 `platform` 字段仍认（按单平台处理），新保存统一写 `platforms`。群里绑定验证码时自动认平台：① 这个角色名在某个平台已有绑定 → 沿用；② 名字以 `.` 开头（Floodgate/Geyser 基岩前缀）→ 基岩，其余 → Java（得在勾选的平台里）；③ 都不是 → 勾选列表里第一个。插件查询绑定状态（`QUERY_BIND_STATUS` / `IS_AUTHENTICATED` / `PLAYER_JOIN` 强制绑定判定）会在勾选平台 + java/bedrock 两边都查。
 - **MC 侧要做的**（每台后端服各配一份）：
   1. 确认 `plugins/` 里有 EasyBot 插件（云服务器备份里是 `EasyBot-2.4.0.jar.bak`，要改回 `EasyBot-2.4.0.jar` 才会加载；改完重启或重载服务器）；
   2. 改 `plugins/EasyBot/config.yml`：
@@ -505,7 +534,7 @@ curl -X POST http://127.0.0.1:8788/send \
   - **不会动玩家 UUID**：绑定只在机器人自己的 `bot_mc_bindings` 里记 QQ ↔ 角色名 / 平台 / UUID 的对应关系；UUID 取自插件 `PLAYER_JOIN` 上报的真实值（只保存不修改），不写服务器 `usercache.json`、正版/外置登录数据或任何玩家存档。
   - 绑定沿用现有名额限制（`QQBOT_MC_DEFAULT_JAVA` / `QQBOT_MC_DEFAULT_BEDROCK`，默认各 1；管理员 `/名额 @某人 java 3` 可调）；名额满了会直接回群提示。
   - 群里 `/我的绑定`、`/解绑`、后台「服务器 → MC 绑定」照常可用；开启「强制绑定」且插件 `ignore_error: false` 时，未绑定玩家登录会被踢出并显示后台填的提示语（踢出由插件执行，同样不改玩家数据）。
-- **消息转发**：群里的普通聊天以 `[QQ] 群名片：内容` 进游戏（`/` 开头的命令不转）；游戏聊天转成 `【服务器名】玩家：内容` 回群，进退服与死亡播报同理，开关都在后台独立控制。后台还能点「发测试消息到游戏」验证链路。
+- **消息转发**：群里的普通聊天按 `relayQQFormat` 进游戏（`/` 开头的命令不转、屏蔽词命中不转、同一人 `qqCooldownSec` 秒内不重复转）；游戏聊天按 `relayGameFormat` 回群，进退服与死亡播报按各自模板，开关都在后台独立控制。后台还能点「发测试消息到游戏」验证链路。
 
 签到与倒计时数据保存在 MySQL（见「六、数据库存储」），旧 JSON 会在首次启动时自动迁移。机器人被拉进群时会自动发欢迎语，可用 `QQBOT_WELCOME_ENABLED=false` 关闭，或用 `QQBOT_WELCOME_TEXT` 自定义。
 
@@ -612,7 +641,7 @@ npm run build && node scripts/gen-cards.cjs
 - **成就**：`bot_achievements`（openid+code 防重复）；14 个徽章，看 `/成就` 时自动检查并解锁、奖励积分（+10~50）。
 - **群周报**：`db.weekReportStats` 聚合最近 7 天的 `bot_messages`（条数/字数/小时分布/每日分布）与 `bot_command_usage`。
 - **每日塔罗**：22 张大阿尔卡那（正/逆位牌意写死在 `src/fun.ts`），按 `openid + 日期` 哈希，同天固定。
-- 纯规则（14 个成就定义、赛马赔率算法、奖池权重、宠物等级、塔罗牌库、130 命令的欢迎卡分类）都在 `src/fun.ts`；命令在 `src/features/fun.ts`，欢迎卡插件在 `src/features/guide.ts`。
+- 纯规则（14 个成就定义、赛马赔率算法、奖池权重、宠物等级、塔罗牌库、132 命令的欢迎卡分类）都在 `src/fun.ts`；命令在 `src/features/fun.ts`，欢迎卡插件在 `src/features/guide.ts`。
 - 数据表迁移：`deploy/migrations/015-fun.sql`（8 张表，幂等）；启动自动建表，不用手跑。
 - 后台看板：左侧「群玩法 → 🎮 趣味玩法」（`?tab=fun`），数据走 `/api/fun/*`（`src/features/funapi.ts`）；数据库没启用时接口回 503 并说明原因，不出假数据。
 - **每日玩法播报**：`RuntimeSettings.funDigest = { enabled, time(默认 12:00), groups[] }`（网页后台「趣味玩法」顶部配置卡，或 `/玩法播报` 命令改）。`Scheduler` 里每 30 秒的 tick 调用 `runFunDigestTick`（`src/features/funpush.ts`）：到点且当天没发过 → 给每个勾选的群发一条「今日玩法速报」（今日推荐 3 个 + 今日赛马 + 玩法一览，带欢迎卡同款分类按钮），发完把日期写进 `bot_settings` 的 `fun_digest_last`，同一天只发一次、重启也不重复发。
@@ -626,6 +655,29 @@ npm run build && node scripts/gen-cards.cjs
 - **网页后台**：左侧「群玩法 → 👋 新人欢迎」（`?tab=welcome`）：改文案 / 配图 / 按钮 / 开启群 → 保存立即生效；「预览当前文案」不保存先看效果；「发示例欢迎卡到群」选个群立刻发一张；还能看今日 / 累计入群、最近入群记录（读事件表 `GROUP_MEMBER_ADD`，不另建表）。
 - **命令**：`/入群欢迎`（管理员，别名 `/新人欢迎`、`/新成员欢迎`）看状态 · `关` · `开` · `测试`；平时在群里发 `/入群欢迎 关` 就是把本群从欢迎名单里拿掉（原本「所有群都发」会自动变成「指定群」，把已知的其它群先列进名单）。
 - **发送降级**：Markdown + 按钮 → 纯文本 + 按钮 → 纯文本，Markdown 权限没开也不至于把新人晾着；配图文件 `public/welcome-card.png`（`scripts/gen-welcomecard.cjs` 生成，1200×600），HTTP 路由 `/welcome-card.png` 免鉴权（QQ 服务器要来下载）。
+
+**海龟汤（情境推理，2.57.0 新增）**：约 1.8 万条开源题库（汤面 / 汤底 / 最多 3 条提示），每个会话一局，能一直换题玩下去。
+
+- 玩法：`/海龟汤` 开局 → 出示汤面 → `/海龟汤 问 <问题>` 提问（大模型当裁判，只回 **是 / 不是 / 无关**）→ `/海龟汤 提示` 拿线索（默认每局 3 次）→ `/海龟汤 猜 <推理>` 猜中拿积分（默认 +15）→ `/海龟汤 揭底` 看答案 → `/海龟汤 换一题` 无限换题。
+- 抽题会避开这个会话最近玩过的 120 题；对局落 `bot_soup_games`（status = playing / solved / revealed / abandoned）。
+- AI 裁判用「设置 → 大模型接入」里的那套（可关：网页「海龟汤」页的 AI 裁判开关），提问判定 / 猜底判定的调用流水记进 AI 记录（来源 `soup`）；AI 不可用时提问会提示，猜底退回本地字面相似度（照抄汤底仍能判对）。
+- 参数在 `RuntimeSettings.soup = { enabled, aiJudge, maxQuestions(30), maxHints(3), rewardPoints(15), cooldownSec(3), blocked([]) }`，网页后台「群玩法 → 🕵️ 海龟汤」可改，改完立即生效。
+- **屏蔽 / 下架题号**（`soup.blocked`）：网页「海龟汤」页填题号（`12, 20-30` 或一行一个，支持区间，最多 5000 道）保存 → 这些题**再也不会被抽到**；正在玩的那题被屏蔽后，下次交互会自动结束旧局并换一道新的；全库都被屏蔽时开局会直接提示。题库浏览每行也有「屏蔽 / 解禁」按钮、详情里有「屏蔽 / 下架」。只影响以后抽题，不删历史对局记录。`parseSoupBlockInput` 负责解析与校验（越界 / 非数字整批拒绝），`pickSoupPuzzle(exclude, random, blocked)` 抽题时跳过。
+
+题库来源（都来自开源项目；各题 RC / R18 内容未做人工复核，仅供娱乐）：
+
+| 来源 | 许可 | 条数 |
+| --- | --- | --- |
+| [lpj990/haiguitang](https://huggingface.co/datasets/lpj990/haiguitang) | Apache-2.0 | 16,434（主题库：汤面 / 汤底 / 线索） |
+| [neurostellar/haiguitang](https://huggingface.co/datasets/neurostellar/haiguitang) | — | 827（生成题） |
+| [ZeroTang05/Situation-Puzzle](https://github.com/ZeroTang05/Situation-Puzzle) | GPL-3.0 | 350 |
+| [solcat1007/haitao-puzzle](https://github.com/solcat1007/haitao-puzzle) | MIT | 143（带提示与关键事实） |
+| [skhdjsh/dsh-turtle-soup](https://github.com/skhdjsh/dsh-turtle-soup) | MIT | 100 |
+| [spoonnotfound/soupbase](https://github.com/spoonnotfound/soupbase) | CC BY-SA 4.0 | 50 |
+| [mazzzystar/TurtleBench](https://github.com/mazzzystar/TurtleBench) | — | 26 |
+| [Wangdajin11/turtle-soup](https://github.com/Wangdajin11/turtle-soup) | — | 25 |
+
+去重后共 17,955 条，生成在 `src/data/soup.ts`（约 10.9MB，随代码走）；重建脚本 `node scripts/build-soup-data.mjs`（源文件下载到 `.workbuddy/soup-src/`，见脚本头注释）。
 
 **好感度**（和积分是两套数值，互不扣减）：
 
@@ -922,7 +974,7 @@ bot.router.register({
 
 ## 六、数据库存储
 
-所有运行时信息都持久化到本机 MySQL。`qqbot` 库和 52 张表在首次启动时自动创建：
+所有运行时信息都持久化到本机 MySQL。`qqbot` 库和 54 张表在首次启动时自动创建：
 
 | 表（默认前缀 `bot_`） | 内容 |
 | --- | --- |
@@ -963,7 +1015,7 @@ bot.router.register({
 | `bot_favor_pairs` | 群友 ↔ 群友好感：有向一条（A→B），`score` 分数、`total_given` 送过几次、`last_date` 用于同一人每天一次 |
 | `bot_favor_logs` | 好感流水：`kind`（bot/pair）、来源、对象、delta、reason、留言、群、`day` |
 
-表数量会随功能增加（当前 52 张），启动时自动建表、老库自动补列，不需要手工执行 SQL。老库若没自动建出新表或新列，可手动执行 `deploy/migrations/` 下的增量脚本：002（自定义命令表）、003（补 `aliases` 列）、004（公会三张表）、005（公告历史表）、006（公会默认审批）、007（公会介绍列）、008（群友归属与群目录）、009（群友进退群状态）、010（公会战六张表）、011（群友 QQ 号与群号列）、012（活动三张表）、013（图库表）、014（好感度三张表）、015（趣味玩法八张表）——都幂等，重复执行安全。
+表数量会随功能增加（当前 54 张），启动时自动建表、老库自动补列，不需要手工执行 SQL。老库若没自动建出新表或新列，可手动执行 `deploy/migrations/` 下的增量脚本：002（自定义命令表）、003（补 `aliases` 列）、004（公会三张表）、005（公告历史表）、006（公会默认审批）、007（公会介绍列）、008（群友归属与群目录）、009（群友进退群状态）、010（公会战六张表）、011（群友 QQ 号与群号列）、012（活动三张表）、013（图库表）、014（好感度三张表）、015（趣味玩法八张表）、016（海龟汤对局表）、017（群友资料变更历史 + 被踢字段）——都幂等，重复执行安全。
 
 配置见 `.env.example` 的 `QQBOT_DB_*` 段：
 
@@ -1048,7 +1100,7 @@ cp deploy/deploy.env.example deploy/deploy.env && vi deploy/deploy.env
 sudo bash deploy/deploy.sh --caddy bot.example.com
 ```
 
-脚本自动完成：装 Node ≥18 与 MySQL、建库建账号、导入 `deploy/schema.sql`（48 张 `bot_` 表）、
+脚本自动完成：装 Node ≥18 与 MySQL、建库建账号、导入 `deploy/schema.sql`（49 张 `bot_` 表）、
 同步到 `/opt/qqbot`、`npm ci --omit=dev`、生成 `.env`、配 systemd 开机自启、健康检查；
 给了 `--caddy` 就顺手写 `/etc/caddy/qqbot.caddy`、在 `Caddyfile` 里加 `import` 并 reload。
 

@@ -219,6 +219,19 @@ export class QQApi {
     );
   }
 
+  /**
+   * 群成员批量移除（20260903 新接口）：POST /v2/groups/{group_openid}/batch_remove_members
+   * 官方限制：单次最多 20 个 openid、30 QPM；需机器人有「移除群成员」权限（否则 40103011/40103012/11253）。
+   * 成功响应 remove_members_result === 'success'。
+   */
+  batchRemoveGroupMembers(groupOpenid: string, memberOpenids: string[]): Promise<Record<string, any>> {
+    return this.request(
+      'POST',
+      `/v2/groups/${encodeURIComponent(groupOpenid)}/batch_remove_members`,
+      { member_openids: memberOpenids.slice(0, 20) },
+    );
+  }
+
   private async request<T>(method: string, endpoint: string, body?: unknown): Promise<T> {
     const token = await this.tokens.get();
     const response = await fetch(`${this.config.apiBase}${endpoint}`, {

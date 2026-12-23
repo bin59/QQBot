@@ -574,6 +574,45 @@ export class QQBot {
     return { fetched: list.length, added, left };
   }
 
+  /**
+   * 后台批量踢出群成员：走官方 POST /v2/groups/{group_openid}/batch_remove_members
+   * （官方单次上限 20 个 openid），超过自动分批；成功的标记成「已被踢出」（档案保留），失败的带原因回来。
+   */
+  async kickGroupMembers(
+    groupOpenid: string,
+    openids: string[],
+    by = '后台批量踢出',
+  ): Promise<{ removed: string[]; failed: Array<{ openid: string; error: string }>; batches: number }> {
+    const group = String(groupOpenid ?? '').trim();
+    const ids = [...new Set((openids ?? []).map((id) => String(id ?? '').trim()).filter(Boolean))].slice(0, 500);
+    const removed: string[] = [];
+    const failed: Array<{ openid: string; error: string }> = [];
+    let batches = 0;
+    if (!group || ids.length === 0) return { removed, failed, batches };
+    for (let i = 0; i < ids.length; i += 20) {
+      const chunk = ids.slice(i, i + 20);
+      batches += 1;
+      try {
+        const result = await this.api.batchRemoveGroupMembers(group, chunk);
+        if (String(result?.remove_members_result ?? '') === 'success') {
+          await this.db.markMembersKicked(group, chunk, by);
+          removed.push(...chunk);
+        } else {
+          const detail = JSON.stringify(result ?? {}).slice(0, 120);
+          for (const id of chunk) failed.push({ openid: id, error: `官方未确认成功：${detail}` });
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        for (const id of chunk) failed.push({ openid: id, error: message });
+      }
+      if (i + 20 < ids.length) await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    if (removed.length || failed.length) {
+      this.log.info('后台批量踢出群成员', { groupOpenid: group, removed: removed.length, failed: failed.length, batches });
+    }
+    return { removed, failed, batches };
+  }
+
   private async handleNonMessageEvent(payload: GatewayPayload): Promise<void> {
     const summary = describeEvent(payload);
     this.log.info('收到事件', { event: payload.t, summary });

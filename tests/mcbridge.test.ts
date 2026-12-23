@@ -8,7 +8,11 @@ import { QQBot } from '../src/bot';
 import { LocalHttpServer } from '../src/http';
 import { SettingsStore, applySettingsPatch, defaultSettings } from '../src/settings';
 import { McBridgeHub } from '../src/mcbridgehub';
-import { createMcBridgePlugin, parseBindCodeMessage, formatBridgeEvent } from '../src/features/mcbridge';
+import {
+  createMcBridgePlugin, parseBindCodeMessage, formatBridgeEvent, fillBridgeTemplate, hitsBlockWords,
+  pickBindPlatform,
+} from '../src/features/mcbridge';
+import { DEFAULT_BRIDGE_TEMPLATES } from '../src/settings';
 import type { MessageContext } from '../src/types';
 import { waitPort } from './support';
 
@@ -55,7 +59,7 @@ test('群服互通设置：校验 token、群与服务器标识', () => {
   const ok = applySettingsPatch(base, { mcBridge: { servers: [bridgeServer()] } });
   assert.deepEqual(ok.errors, []);
   assert.equal(ok.value.mcBridge.servers.length, 1);
-  assert.equal(ok.value.mcBridge.servers[0]!.platform, 'java');
+  assert.deepEqual(ok.value.mcBridge.servers[0]!.platforms, ['java'], '旧配置只写 platform 时按单平台处理');
 
   const bad = applySettingsPatch(base, {
     mcBridge: {
@@ -265,4 +269,284 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
     hub.stop();
     server.stop();
   }
+});
+
+test('群服互通新配置：模板 / 屏蔽词 / 冷却 / 绑定关键词 的默认值与校验', () => {
+  assert.equal(DEFAULT_BRIDGE_TEMPLATES.relayQQFormat, '[QQ] {name}：{content}');
+  const base = defaultSettings(loadConfig({ dryRun: true }));
+  assert.equal(base.mcBridge.enabled, true);
+  assert.equal(base.mcBridge.heartbeatSec, 120);
+
+  // 不传新字段 → 自动补默认值（老配置升级无感）
+  const filled = applySettingsPatch(base, { mcBridge: { servers: [bridgeServer()] } });
+  assert.deepEqual(filled.errors, []);
+  const srv = filled.value.mcBridge.servers[0]!;
+  assert.equal(srv.enabled, true);
+  assert.equal(srv.qqCooldownSec, 0);
+  assert.equal(srv.bindKeyword, '绑定');
+  assert.deepEqual(srv.qqBlockWords, []);
+  assert.deepEqual(srv.gameBlockWords, []);
+  assert.equal(srv.relayGameFormat, DEFAULT_BRIDGE_TEMPLATES.relayGameFormat);
+  assert.equal(srv.joinFormat, DEFAULT_BRIDGE_TEMPLATES.joinFormat);
+  assert.equal(srv.deathFormat, DEFAULT_BRIDGE_TEMPLATES.deathFormat);
+  assert.equal(srv.bindSuccessReply, DEFAULT_BRIDGE_TEMPLATES.bindSuccessReply);
+
+  // 自定义值原样保留（数组 / 逗号字符串都行）
+  const custom = applySettingsPatch(filled.value, {
+    mcBridge: {
+      enabled: false,
+      heartbeatSec: 45,
+      servers: [bridgeServer({
+        enabled: false, qqCooldownSec: 30, bindKeyword: '绑定角色', relayQQFormat: '{name}在群里说：{content}',
+        qqBlockWords: '广告, 刷屏', gameBlockWords: ['discord'], joinFormat: '{player} 来啦',
+      })],
+    },
+  });
+  assert.deepEqual(custom.errors, []);
+  assert.equal(custom.value.mcBridge.enabled, false);
+  assert.equal(custom.value.mcBridge.heartbeatSec, 45);
+  const c = custom.value.mcBridge.servers[0]!;
+  assert.equal(c.enabled, false);
+  assert.equal(c.qqCooldownSec, 30);
+  assert.equal(c.bindKeyword, '绑定角色');
+  assert.deepEqual(c.qqBlockWords, ['广告', '刷屏']);
+  assert.deepEqual(c.gameBlockWords, ['discord']);
+  assert.equal(c.relayQQFormat, '{name}在群里说：{content}');
+  assert.equal(c.joinFormat, '{player} 来啦');
+
+  // 非法值整批拒绝
+  const badKey = applySettingsPatch(filled.value, { mcBridge: { servers: [bridgeServer({ bindKeyword: '绑定 角色' })] } });
+  assert.ok(badKey.errors.some((item) => item.includes('绑定关键词')));
+  const badTimer = applySettingsPatch(filled.value, { mcBridge: { heartbeatSec: 3 } });
+  assert.ok(badTimer.errors.some((item) => item.includes('心跳间隔')));
+  const badTpl = applySettingsPatch(filled.value, { mcBridge: { servers: [bridgeServer({ relayQQFormat: 'x'.repeat(300) })] } });
+  assert.ok(badTpl.errors.some((item) => item.includes('QQ→游戏模板')));
+  const badWords = applySettingsPatch(filled.value, {
+    mcBridge: { servers: [bridgeServer({ qqBlockWords: Array.from({ length: 60 }, (_, i) => 'w' + i) })] },
+  });
+  assert.ok(badWords.errors.some((item) => item.includes('屏蔽词')));
+});
+
+test('模板替换 / 屏蔽词 / 事件文案：{占位符}、命中和关闭', () => {
+  assert.equal(fillBridgeTemplate('【{server}】{player}：{message}（{unknown}）', { server: '生存服', player: 'Steve', message: 'hi' }), '【生存服】Steve：hi（{unknown}）');
+  assert.equal(hitsBlockWords('买点广告吧', ['广告']), true);
+  assert.equal(hitsBlockWords('Discord 群', ['discord']), true);
+  assert.equal(hitsBlockWords('你好', ['广告']), false);
+  assert.equal(hitsBlockWords('你好', []), false);
+
+  const cfg = bridgeServer({
+    relayGameFormat: '「{server}」{player}说：{message}',
+    joinFormat: '{player} 来到 {server}',
+    leaveFormat: '{player} 走了',
+    deathFormat: '{player} 被 {killer} 干掉了',
+    gameBlockWords: ['discord'],
+  }) as any;
+  assert.equal(formatBridgeEvent(cfg, { kind: 'chat', serverId: 'survival', player: 'Steve', message: 'hi' }), '「生存服」Steve说：hi');
+  // 屏蔽词命中就不转发
+  assert.equal(formatBridgeEvent(cfg, { kind: 'chat', serverId: 'survival', player: 'Steve', message: '来 Discord 玩' }), null);
+  assert.equal(formatBridgeEvent(cfg, { kind: 'join', serverId: 'survival', player: 'Steve' }), 'Steve 来到 生存服');
+  assert.equal(formatBridgeEvent(cfg, { kind: 'leave', serverId: 'survival', player: 'Steve' }), 'Steve 走了');
+  assert.equal(formatBridgeEvent(cfg, { kind: 'death', serverId: 'survival', player: 'Steve', message: '', killer: 'Zombie' }), 'Steve 被 Zombie 干掉了');
+  // 停用的服务器什么都不转发
+  assert.equal(formatBridgeEvent({ ...cfg, enabled: false }, { kind: 'chat', serverId: 'survival', player: 'Steve', message: 'hi' }), null);
+
+  // 可自定义绑定关键词
+  assert.equal(parseBindCodeMessage('绑定角色 #123456', '绑定角色'), '123456');
+  assert.equal(parseBindCodeMessage('绑定 #123456', '绑定角色'), null);
+});
+
+test('插件：QQ→游戏 模板 / 屏蔽词 / 冷却；自定义绑定关键词与绑定成功回复', async () => {
+  const config = loadConfig({ dryRun: true }, { ...process.env, QQBOT_HTTP_PORT: '0', QQBOT_DB_ENABLED: 'false' });
+  const settings = new SettingsStore(config);
+  await settings.update({
+    mcBridge: {
+      servers: [bridgeServer({
+        relayQQFormat: '{name}(QQ)：{content}', qqBlockWords: ['广告'], qqCooldownSec: 30, bindKeyword: '绑定角色',
+        bindSuccessReply: '{server} 的 {player} 已绑定到 {member}（{platform}）{uuidNote}', joinFormat: '{player} 来啦',
+      })],
+    },
+  });
+  const chats: string[] = [];
+  const replies: string[] = [];
+  const toGroup: string[] = [];
+  const db: any = new NullDatabase();
+  db.addMcBinding = async (openid: string, platform: string, playerName: string, uuid: string) => ({
+    ok: true, message: 'ok', binding: { id: 1, qqOpenid: openid, platform, playerName, uuid, boundAt: '2026-12-23 10:00:00' },
+  });
+  let handler: ((event: any) => void) | null = null;
+  const hub: any = {
+    setEventHandler(fn: any) { handler = fn; },
+    sendToChat: (id: string, text: string) => { chats.push(`${id}|${text}`); return true; },
+    takeBindCode: (code: string) => (code === '123456' ? { code, serverId: 'survival', playerName: 'Steve', uuid: 'UUID-1', expiresAt: 0 } : null),
+    playerUuid: () => 'UUID-1',
+    notifyBindSuccess: () => true,
+  };
+  const bot: any = {
+    config: { commandPrefix: '/' },
+    settings,
+    sendTo: async (scene: string, openid: string, message: any) => { toGroup.push(`${scene}:${openid}|${message.content}`); return {}; },
+    reply: async (_ctx: any, text: string) => { replies.push(text); return {}; },
+  };
+  const plugin = createMcBridgePlugin(hub, db, logger);
+  plugin.setup?.(bot);
+
+  // QQ 聊天 → 游戏：自定义模板
+  await plugin.onMessage!(ctx('今晚打龙吗', 'G1', 'U1', '南瓜'), bot);
+  assert.deepEqual(chats, ['survival|南瓜(QQ)：今晚打龙吗']);
+  // 30 秒冷却内同一个人再发 → 不转
+  await plugin.onMessage!(ctx('有人吗', 'G1', 'U1', '南瓜'), bot);
+  assert.equal(chats.length, 1);
+  // 换个人不受影响
+  await plugin.onMessage!(ctx('来了', 'G1', 'U2', '阿鱼'), bot);
+  assert.equal(chats.length, 2);
+  // 屏蔽词命中 → 不转
+  await plugin.onMessage!(ctx('看广告', 'G1', 'U3', '南瓜3'), bot);
+  assert.equal(chats.length, 2);
+
+  // 绑定：默认关键词不再生效（被当普通聊天），改后的「绑定角色」生效
+  const pluginCfg = settings.get();
+  pluginCfg.mcBridge.servers[0]!.qqCooldownSec = 0;
+  await plugin.onMessage!(ctx('绑定 #123456', 'G1', 'U9', '路人'), bot);
+  assert.equal(replies.length, 0);
+  assert.equal(chats.length, 3, '没写「绑定角色」时被当成普通群聊转发');
+  const ok = await plugin.onMessage!(ctx('绑定角色 #123456', 'G1', 'U1', '南瓜'), bot);
+  assert.equal(ok, true);
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0], '生存服 的 Steve 已绑定到 南瓜（Java）（UUID UUID-1）');
+
+  // 游戏事件 → QQ：自定义进服模板
+  handler!({ kind: 'join', serverId: 'survival', player: 'Alex' });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.ok(toGroup.some((item) => item === 'group:G1|Alex 来啦'));
+});
+
+test('群服互通：总开关关闭 / 停用服务器 → 插件被拒（4002）；心跳间隔写进 Hello', async () => {
+  const config = loadConfig({ dryRun: true }, { ...process.env, QQBOT_HTTP_PORT: '0', QQBOT_DB_ENABLED: 'false' });
+  config.http.port = 0;
+  config.http.host = '127.0.0.1';
+  const settings = new SettingsStore(config);
+  await settings.update({ mcBridge: { enabled: false, heartbeatSec: 45, servers: [bridgeServer()] } });
+  const db: any = new NullDatabase();
+  const hub = new McBridgeHub({ settings: () => settings.get(), db, log: logger });
+  const bot = new QQBot(config, logger);
+  bot.db = db;
+  bot.settings = settings;
+  bot.mcBridgeHub = hub;
+  const server = new LocalHttpServer(bot, logger);
+  server.start();
+  const port = await waitPort(server);
+
+  const tryConnect = async (token: string): Promise<{ hello: any; closeCode: number }> => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/bridge`);
+    let hello: any = null;
+    const closed = new Promise<number>((resolve) => ws.once('close', (code) => resolve(code)));
+    ws.on('message', (data) => {
+      const msg = JSON.parse(String(data));
+      if (msg.op === 0) {
+        hello = msg;
+        ws.send(JSON.stringify({ op: 1, token, plugin_version: '2.4.0', server_description: 'x' }));
+      }
+    });
+    const code = await Promise.race([
+      closed,
+      new Promise<number>((resolve) => setTimeout(() => resolve(-1), 800)),
+    ]);
+    try { ws.terminate(); } catch { /* ignore */ }
+    return { hello, closeCode: code };
+  };
+
+  try {
+    // 总开关关闭：握手时带出自定义心跳，Identify 后被拒 4002
+    const denied = await tryConnect('tok-survival-123');
+    assert.equal(denied.hello.interval, 45);
+    assert.equal(denied.closeCode, 4002);
+    assert.equal(hub.state()[0]!.connected, false);
+
+    // 打开总开关，但停用这台服务器：仍然 4002
+    await settings.update({ mcBridge: { enabled: true, servers: [bridgeServer({ enabled: false })] } });
+    const offServer = await tryConnect('tok-survival-123');
+    assert.equal(offServer.closeCode, 4002);
+
+    // 都打开后能正常连上（IdentifySuccess）
+    await settings.update({ mcBridge: { servers: [bridgeServer()] } });
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/bridge`);
+    const got = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('等待 IdentifySuccess 超时')), 3000);
+      ws.on('message', (data) => {
+        const msg = JSON.parse(String(data));
+        if (msg.op === 0) ws.send(JSON.stringify({ op: 1, token: 'tok-survival-123', plugin_version: '2.4.0', server_description: 'x' }));
+        if (msg.op === 3) { clearTimeout(timer); resolve('ok'); }
+      });
+    });
+    assert.equal(got, 'ok');
+    assert.equal(hub.state()[0]!.connected, true);
+    ws.terminate();
+  } finally {
+    hub.stop();
+    server.stop();
+  }
+});
+
+test('绑定平台可多选：platforms 解析（数组 / 旧 platform 兼容 / 非法拒绝）', () => {
+  const base = defaultSettings(loadConfig({ dryRun: true }));
+  const both = applySettingsPatch(base, { mcBridge: { servers: [bridgeServer({ platforms: ['java', 'bedrock'] })] } });
+  assert.deepEqual(both.errors, []);
+  assert.deepEqual(both.value.mcBridge.servers[0]!.platforms, ['java', 'bedrock']);
+
+  const str = applySettingsPatch(base, { mcBridge: { servers: [bridgeServer({ platforms: '基岩, java' })] } });
+  assert.deepEqual(str.errors, []);
+  assert.deepEqual(str.value.mcBridge.servers[0]!.platforms, ['java', 'bedrock'], '统一按 Java、基岩排序');
+
+  // 只选基岩（旧 platform 字段也能用）
+  const onlyBe = applySettingsPatch(base, { mcBridge: { servers: [bridgeServer({ platform: 'bedrock' })] } });
+  assert.deepEqual(onlyBe.errors, []);
+  assert.deepEqual(onlyBe.value.mcBridge.servers[0]!.platforms, ['bedrock']);
+
+  // 不认识的值 / 空数组 → 空数组回落到 java，非法写法整批拒绝
+  const blank = applySettingsPatch(base, { mcBridge: { servers: [bridgeServer({ platforms: [] })] } });
+  assert.deepEqual(blank.value.mcBridge.servers[0]!.platforms, ['java']);
+  const bad = applySettingsPatch(base, { mcBridge: { servers: [bridgeServer({ platforms: ['java', 'switch'] })] } });
+  assert.ok(bad.errors.some((item) => item.includes('绑定平台')));
+  assert.equal(bad.value.mcBridge.servers.length, 0, '校验失败整批不保存');
+});
+
+test('互通服绑定时自动认平台：已有绑定 > 名字前缀（. = 基岩）> 第一个平台', async () => {
+  assert.equal(pickBindPlatform(['java', 'bedrock'], 'Steve'), 'java');
+  assert.equal(pickBindPlatform(['java', 'bedrock'], '.BedrockKid'), 'bedrock');
+  assert.equal(pickBindPlatform(['bedrock'], 'Steve'), 'bedrock');
+  assert.equal(pickBindPlatform(['java'], '.BedrockKid'), 'java', '没勾基岩就按勾的平台记');
+  assert.equal(pickBindPlatform(['java', 'bedrock'], 'Steve', ['bedrock']), 'bedrock', '同名已在基岩绑过 → 沿用');
+  assert.equal(pickBindPlatform(undefined, '.Kid'), 'java', '缺省只认 java');
+
+  // 走一遍插件绑定流程：互通服勾两个平台，基岩角色名（. 开头）落 bedrock
+  const config = loadConfig({ dryRun: true }, { ...process.env, QQBOT_HTTP_PORT: '0', QQBOT_DB_ENABLED: 'false' });
+  const settings = new SettingsStore(config);
+  await settings.update({ mcBridge: { servers: [bridgeServer({ platforms: ['java', 'bedrock'] })] } });
+  const added: Array<{ platform: string; player: string }> = [];
+  const replies: string[] = [];
+  const db: any = new NullDatabase();
+  db.getMcBindingByPlayer = async () => null;
+  db.addMcBinding = async (_openid: string, platform: string, playerName: string) => {
+    added.push({ platform, player: playerName });
+    return { ok: true, message: 'ok', binding: { id: 1, qqOpenid: _openid, platform, playerName, uuid: '', boundAt: '' } };
+  };
+  const hub: any = {
+    setEventHandler() {},
+    sendToChat: () => true,
+    takeBindCode: (code: string) => (code === '123456'
+      ? { code, serverId: 'survival', playerName: '.BedrockKid', uuid: '', expiresAt: 0 } : null),
+    playerUuid: () => '',
+    notifyBindSuccess: () => true,
+  };
+  const bot: any = {
+    config: { commandPrefix: '/' }, settings,
+    sendTo: async () => ({}),
+    reply: async (_ctx: any, text: string) => { replies.push(text); return {}; },
+  };
+  const plugin = createMcBridgePlugin(hub, db, logger);
+  plugin.setup?.(bot);
+  const ok = await plugin.onMessage!(ctx('绑定 #123456', 'G1', 'U1', '南瓜'), bot);
+  assert.equal(ok, true);
+  assert.deepEqual(added, [{ platform: 'bedrock', player: '.BedrockKid' }]);
+  assert.ok(replies[0]!.includes('基岩'), '回复里的 {platform} 显示为 基岩');
 });

@@ -155,6 +155,19 @@
   .si-groups label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 500; cursor: pointer; }
   .si-groups input[type="checkbox"] { width: auto; flex: none; }
   .sv-pane[hidden] { display: none; }
+  /* 服务器概况：每台服务器一张卡片 */
+  .sv-srv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
+  .sv-srv-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .sv-srv-head h3 { margin: 0; font-size: 14px; color: var(--text); font-weight: 700; display: inline; }
+  .sv-srv-meta { font-size: 11px; color: var(--muted); word-break: break-all; }
+  .sv-srv-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 8px 0 4px; }
+  .sv-srv-stats > div { background: var(--surface-2); border: 1px solid var(--border); border-radius: 3px; padding: 5px 6px; text-align: center; }
+  .sv-srv-stats b { display: block; font-size: 17px; line-height: 1.15; }
+  .sv-srv-stats span { font-size: 10px; color: var(--muted); }
+  .sv-srv-players { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; }
+  .sv-srv-players .tag { font-size: 11px; }
+  .sv-srv-empty { color: var(--muted); font-size: 12px; }
+  .sv-srv-line { font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.5; word-break: break-all; }
   .radio-group { display: flex; gap: 8px; flex-wrap: wrap; }
   .radio-group label {
     margin: 0; padding: 7px 12px; border: 1px solid var(--border); border-radius: 4px;
@@ -291,6 +304,9 @@
   .mcb-checks { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 10px 0; }
   .mcb-checks label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
   .mcb-checks input { width: auto; }
+  .mcb-card .field .mcb-plats { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .mcb-card .field .mcb-plats label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text); margin: 0; }
+  .mcb-card .field .mcb-plats input { width: auto; }
   .mcb-kick { margin-top: 4px; }
 
   /* MCSM 内嵌面板 */
@@ -313,6 +329,7 @@
     margin-top: 4px; max-height: 340px; overflow-y: auto;
     background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px;
   }
+  .picker-menu.pf-float { position: fixed; z-index: 9999; margin-top: 0; box-shadow: 0 10px 28px rgba(0, 0, 0, .45); min-width: 260px; }
   .picker-head {
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
     padding: 6px 10px; font-size: 11px; color: var(--muted);
@@ -591,6 +608,24 @@
   .star { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 3px; }
   .star.on { color: var(--orange); }
   .star:hover { color: var(--orange); }
+  /* 群友档案 v2：紧凑行 + 勾选批量 + 按维度踢人 */
+  .member-table.compact th, .member-table.compact td { padding: 3px 6px; font-size: 12px; line-height: 1.3; vertical-align: middle; white-space: nowrap; }
+  .member-table.compact th { font-size: 10px; }
+  .member-table.compact .member-who { gap: 6px; }
+  .member-table.compact .avatar { width: 22px; height: 22px; flex: 0 0 22px; font-size: 11px; box-shadow: none; }
+  .member-table.compact .member-note { max-width: 250px; font-size: 10px; }
+  .member-table.compact .member-tags { max-width: 200px; }
+  .member-table.compact tr.picked td { background: var(--accent-soft); }
+  .member-table.compact .pick-cell { width: 24px; text-align: center; padding-left: 2px; padding-right: 2px; }
+  .member-table.compact .pick-cell input, .member-table.compact .kick-pick { width: auto; margin: 0; }
+  .member-batch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .member-batch b { color: var(--text); }
+  .kick-confirm { margin-top: 10px; border: 1px solid var(--red); border-radius: 4px; padding: 10px 12px; background: rgba(255,95,130,.06); }
+  .kick-inline { display: flex; gap: 6px; }
+  .kick-inline select { flex: 1 1 0; min-width: 0; }
+  .kick-check { display: flex !important; align-items: center; gap: 5px; font-size: 12px; color: var(--text) !important; margin: 4px 0 0 !important; font-weight: 500; }
+  .kick-check input { width: auto; }
+  .detail-id { word-break: break-all; }
   .drawer-mask { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; z-index: 40; }
   .drawer-mask.show { display: block; }
   .drawer {
@@ -712,6 +747,7 @@
           <button class="nav-item" data-tab="fun"><span class="ico">🎮</span>趣味玩法</button>
           <button class="nav-item" data-tab="love"><span class="ico">💞</span>心动物语</button>
           <button class="nav-item" data-tab="welcome"><span class="ico">👋</span>新人欢迎</button>
+          <button class="nav-item" data-tab="soup"><span class="ico">🕵️</span>海龟汤</button>
         </div>
       </div>
       <div class="nav-group" data-group="cfg">
@@ -807,7 +843,7 @@
               <div class="field">
                 <label for="sendOpenid">目标 OpenID（群里 @机器人 发 /id 获取）</label>
                 <div class="input-row">
-                  <input id="sendOpenid" placeholder="例如 1234567890abcdef...">
+                  <input id="sendOpenid" placeholder="例如 1234567890abcdef...（或聚焦后直接选）" data-pick="target">
                   <input id="sendLabel" class="label-input" placeholder="备注名（可选）" maxlength="40">
                   <button class="btn sm" type="button" id="saveTargetBtn">保存</button>
                 </div>
@@ -869,7 +905,7 @@
           <div class="field">
             <label for="cmdTarget">目标 OpenID</label>
             <div class="input-row">
-              <input id="cmdTarget" placeholder="群 OpenID / 用户 OpenID">
+              <input id="cmdTarget" placeholder="群 OpenID / 用户 OpenID（或聚焦后直接选）" data-pick="cmdTarget">
               <select id="cmdTargetPick" style="max-width:200px"><option value="">选择常用目标…</option></select>
             </div>
             <div class="hint">群聊必填；常用目标来自「发消息」页保存的列表，也可以直接粘贴。</div>
@@ -929,7 +965,7 @@
                 <option value="all">全局生效</option>
                 <option value="group">仅本群生效</option>
               </select>
-              <input id="ccGroup" placeholder="群 OpenID（群里 @机器人 发 /id）" style="display:none;flex:1 1 260px">
+              <input id="ccGroup" placeholder="群 OpenID（聚焦后直接选）" style="display:none;flex:1 1 260px" data-pick="group">
             </div>
           </div>
           <div class="btn-row">
@@ -1065,20 +1101,30 @@
 
       <div class="section sv-pane" id="svPane-overview">
         <div class="grid">
+          <div class="card"><h3>在线玩家</h3><div class="stat" id="svOnline">—</div><div class="hint" id="svOnlineHint">全部服务器当前在线</div></div>
+          <div class="card"><h3>今日活跃</h3><div class="stat" id="svToday">—</div><div class="hint" id="svTodayHint">今天登录过的玩家（去重）</div></div>
+          <div class="card"><h3>总玩家</h3><div class="stat" id="svPlayers">—</div><div class="hint" id="svPlayersHint">—</div></div>
           <div class="card"><h3>TPS / MSPT</h3><div class="stat" id="svTps">—</div><div class="hint" id="svMspt">—</div></div>
-          <div class="card"><h3>在线 / 今日活跃</h3><div class="stat" id="svOnline">—</div><div class="hint" id="svActive">—</div></div>
           <div class="card"><h3>CPU / 内存</h3><div class="stat" id="svCpu">—</div><div class="hint" id="svRam">—</div></div>
           <div class="card"><h3>实体 / 区块</h3><div class="stat" id="svEntities">—</div><div class="hint" id="svChunks">—</div></div>
         </div>
-        <div class="card table-wrap" style="margin-top:14px">
-          <table><thead><tr><th>玩家</th><th>在线时长</th><th>延迟</th></tr></thead>
-            <tbody id="svOnlineBody"><tr><td colspan="3">加载中…</td></tr></tbody></table>
+
+        <div class="btn-row" style="justify-content:space-between;margin:18px 0 10px">
+          <h2 style="margin:0">服务器 <span class="hint" id="svServerCount"></span></h2>
+          <span class="hint">每台服务器一张卡片：在线 / 今日活跃 / 总玩家 / TPS + 在线玩家名单</span>
+        </div>
+        <div class="sv-srv-grid" id="svServerCards"><div class="hint">加载中…</div></div>
+
+        <h2 style="margin:18px 0 10px">当前在线玩家</h2>
+        <div class="card table-wrap">
+          <table><thead><tr><th>玩家</th><th>服务器</th><th>在线时长</th><th>延迟</th></tr></thead>
+            <tbody id="svOnlineBody"><tr><td colspan="4">加载中…</td></tr></tbody></table>
         </div>
       </div>
 
       <div class="section sv-pane" id="svPane-players" hidden>
         <div class="act-toolbar">
-          <input id="svPlayerQuery" placeholder="游戏 ID / 中文昵称 / UUID" style="width:260px">
+          <input id="svPlayerQuery" placeholder="游戏 ID / 中文昵称 / UUID（聚焦可选）" style="width:260px" data-pick="player">
           <button class="btn sm primary" id="svPlayerSearch">查玩家</button>
           <span class="hint grow" id="svPlayerHint">查到后显示档案，含南瓜币、在线时长与击杀数</span>
         </div>
@@ -1161,7 +1207,7 @@
               <form id="mcBindForm">
                 <div class="field">
                   <label for="mcBindQq">QQ OpenID（群里 @机器人 发 /id 获取）</label>
-                  <input id="mcBindQq" placeholder="例如 A9CD3F..." required>
+                  <input id="mcBindQq" placeholder="例如 A9CD3F...（聚焦后直接选群友）" required data-pick="member">
                 </div>
                 <div class="field">
                   <label for="mcBindPlatform">平台</label>
@@ -1172,7 +1218,7 @@
                 </div>
                 <div class="field">
                   <label for="mcBindName">角色名</label>
-                  <input id="mcBindName" placeholder="游戏内 ID" required>
+                  <input id="mcBindName" placeholder="游戏内 ID（可填可选手）" required data-pick="player" data-pick-uuid="mcBindUuid" data-pick-platform="mcBindPlatform">
                 </div>
                 <div class="field">
                   <label for="mcBindUuid">UUID / XUID（可选）</label>
@@ -1198,7 +1244,7 @@
           <h2>配置名额</h2>
           <div class="card">
             <form id="mcQuotaForm" class="btn-row" style="align-items:flex-end">
-              <div class="field" style="margin:0"><label for="mcQuotaQq">QQ OpenID</label><input id="mcQuotaQq" placeholder="填 我 需要用群里的 /名额 命令" required></div>
+              <div class="field" style="margin:0"><label for="mcQuotaQq">QQ OpenID</label><input id="mcQuotaQq" placeholder="填 我 需要用群里的 /名额 命令" required data-pick="member"></div>
               <div class="field" style="margin:0"><label for="mcQuotaJava">Java 上限</label><input id="mcQuotaJava" type="number" min="0" max="99" value="1" required></div>
               <div class="field" style="margin:0"><label for="mcQuotaBedrock">基岩上限</label><input id="mcQuotaBedrock" type="number" min="0" max="99" value="1" required></div>
               <div class="field" style="margin:0"><label for="mcQuotaNote">备注</label><input id="mcQuotaNote" placeholder="可选"></div>
@@ -1246,6 +1292,13 @@
             <button class="btn sm" id="mcBridgeReload">↻ 刷新状态</button>
             <span class="hint grow" id="mcBridgeHint">正在加载…</span>
           </div>
+          <div class="mcb-grid" style="margin-top:10px">
+            <div class="field"><label for="mcBridgeEnabled">群服互通总开关（全部服务器）</label>
+              <select id="mcBridgeEnabled"><option value="1">开启（允许插件连接、正常转发）</option><option value="0">关闭（插件一律连不上，也不转发）</option></select></div>
+            <div class="field"><label for="mcBridgeHeartbeat">心跳间隔（秒，10~600）</label>
+              <input id="mcBridgeHeartbeat" type="number" min="10" max="600" step="1" value="120"></div>
+          </div>
+          <div class="hint">总开关关掉后插件会被拒绝连接（关闭码 4002），重新打开后插件会自动连回来。心跳间隔写进握手 Hello 的 interval。每台服务器的文案模板、屏蔽词、转发冷却、绑定关键词在下面各自的卡片里，改完点「保存全部」立即生效。</div>
         </div>
         <div id="mcBridgeList"></div>
       </div>
@@ -1351,7 +1404,7 @@
             </select>
           </label>
           <label>OpenID
-            <input id="schOpenid" placeholder="群的 openid / 用户 openid">
+            <input id="schOpenid" placeholder="群的 openid / 用户 openid（聚焦后直接选）" data-pick="schedule">
           </label>
           <label>类型
             <select id="schKind">
@@ -1531,12 +1584,13 @@
         </div>
         <div class="member-toolbar">
           <input type="search" id="aiKeyword" placeholder="搜索问题 / 回复 / 昵称">
-          <input type="search" id="aiUser" placeholder="只看某位群友（昵称或 OpenID）">
+          <input type="search" id="aiUser" placeholder="只看某位群友（昵称或 OpenID）" data-pick="member">
           <select id="aiSource">
             <option value="">全部来源</option>
             <option value="chat">群聊闲聊</option>
             <option value="ai">/ai 命令</option>
             <option value="auto">自动回复</option>
+            <option value="soup">海龟汤裁判</option>
           </select>
           <select id="aiOk">
             <option value="">全部结果</option>
@@ -1613,6 +1667,7 @@
         <div class="btn-row" style="justify-content:space-between">
           <h2 style="margin:0">群友档案</h2>
           <div class="btn-row">
+            <button class="btn sm primary" id="memberFetchAllBtn" title="一键获取官方群成员名单存进数据库：新人补档、官方没有的标已退群，名字变了会记进资料变更历史">⚡ 一键获取群成员</button>
             <button class="btn sm" id="memberSyncBtn" title="拉官方群成员名单对账：新人补档，官方没有的人标记为已退群">同步群成员</button>
             <button class="btn sm" id="memberQunBtn" title="从 qun.qq.com（Q 群管家）补 QQ 号 / 群名片 / 入群时间 / 最后发言">从 Q群 导入</button>
             <button class="btn sm" id="memberGroupNamesBtn" title="调官方接口把群名刷新到本地（拿不到就用尾号）">刷新群名</button>
@@ -1641,7 +1696,7 @@
           </div>
           <div class="member-toolbar">
             <select id="qunGroup" title="要补哪个群的档案"></select>
-            <input type="text" id="qunGroupCode" placeholder="群号（#gid= 后面那串）">
+            <input type="text" id="qunGroupCode" placeholder="群号（#gid= 后面那串，聚焦可选群）" data-pick="groupcode">
             <label><input type="checkbox" id="qunMarkLeft"> 名单里没有的标成已退群</label>
             <label><input type="checkbox" id="qunDryRun" checked> 只预览不写库</label>
           </div>
@@ -1703,16 +1758,91 @@
           <label><input type="checkbox" id="memberBoundOnly">已绑 MC</label>
         </div>
         <div class="card table-wrap" style="margin-top:10px">
-          <table class="member-table">
+          <table class="member-table compact">
             <thead><tr>
-              <th>群友</th><th>所在群</th><th>发言 / 积分</th>
-              <th>命令</th><th>MC 角色</th><th>最近出现</th><th>收藏</th>
+              <th class="pick-cell"><input type="checkbox" id="memberPickAll" title="全选当前筛选结果"></th>
+              <th>群友 / QQ</th><th>状态 / 所在群</th><th>发言</th><th>积分</th><th>等级</th>
+              <th>命令</th><th>MC</th><th>最后发言</th><th>最近出现</th><th>收藏</th>
             </tr></thead>
-            <tbody id="memberBody"><tr><td colspan="7">加载中…</td></tr></tbody>
+            <tbody id="memberBody"><tr><td colspan="11">加载中…</td></tr></tbody>
           </table>
         </div>
-        <div class="hint" id="memberHint">点击任意一行查看完整档案（签到 / 命令 / 活跃 / 绑定 / 发言）</div>
+        <div class="member-batch" id="memberBatchBar">
+          <span>已选 <b id="memberPickCount">0</b> 人（表头可全选当前筛选结果）</span>
+          <button class="btn sm danger" id="memberKickBtn" disabled>批量踢出所选</button>
+          <button class="btn sm" id="memberPickClearBtn">清空选择</button>
+          <span class="hint">目标群在下面「批量管理」的群下拉里选；踢出前要二次确认（可设密码）</span>
+        </div>
+        <div class="hint" id="memberHint">点击任意一行查看完整档案（ID / 签到 / 命令 / 活跃 / 绑定 / 发言 / 每项资料的变更历史）</div>
         <div class="hint">进群 / 退群实时更新档案需要在 <span class="mono">.env</span> 的 <span class="mono">QQBOT_INTENTS</span> 里加上 <span class="mono">GROUP_MEMBER</span>；没订阅也能点「同步群成员」按官方名单对账（官方名单里没有的人标为已退群）。QQ 号 / 入群时间 / 群内最后发言官方接口不提供，点「从 Q群 导入」用 qun.qq.com 的名单补。</div>
+        <div class="card" style="margin-top:12px" id="kickCard">
+          <div class="btn-row" style="justify-content:space-between">
+            <h3 style="margin:0">批量管理 · 按维度筛人踢出</h3>
+            <span class="hint">官方接口单次最多 20 人（超过自动分批）；踢出后档案保留标「已被踢出」，自己退的标「已退出」</span>
+          </div>
+          <div class="member-toolbar" style="margin-top:8px">
+            <select id="kickGroup" title="要对哪个群踢人" style="min-width:260px"></select>
+            <label><input type="checkbox" id="kickProtectAdmins" checked> 保护管理员 / 群主</label>
+            <label><input type="checkbox" id="kickIncludeLeft"> 也筛已退群 / 已被踢的</label>
+          </div>
+          <div class="settings-grid" style="margin-top:10px">
+            <div class="field"><label for="kickLastSpeakDays">最后发言早于 N 天前</label><input id="kickLastSpeakDays" type="number" min="1" placeholder="例如 30"></div>
+            <div class="field"><label for="kickLastSeenDays">最近活跃早于 N 天前</label><input id="kickLastSeenDays" type="number" min="1" placeholder="例如 30"></div>
+            <div class="field"><label for="kickJoinedBeforeDays">入群早于 N 天前（Q群导入才有入群时间）</label><input id="kickJoinedBeforeDays" type="number" min="1" placeholder="例如 90"></div>
+            <div class="field"><label for="kickMaxMessages">本群发言 ≤ N</label><input id="kickMaxMessages" type="number" min="0" placeholder="例如 5"></div>
+            <div class="field"><label for="kickMaxPoints">签到积分 ≤ N</label><input id="kickMaxPoints" type="number" min="0" placeholder="例如 10"></div>
+            <div class="field"><label for="kickLastMcOnlineDays">MC 最后上线早于 N 天前（只筛绑了 MC 的）</label><input id="kickLastMcOnlineDays" type="number" min="1" placeholder="例如 60"></div>
+            <div class="field"><label for="kickActivity">活动报名（是否报名某个活动）</label>
+              <div class="kick-inline">
+                <select id="kickActivity"><option value="">（不按活动筛）</option></select>
+                <select id="kickActivityMode"><option value="signed">报名了</option><option value="notSigned">没报名</option></select>
+              </div>
+            </div>
+            <div class="field"><label for="kickNeverSpoke">其他</label>
+              <label class="kick-check"><input type="checkbox" id="kickNeverSpoke"> 从未在本群发言（本群发言 = 0）</label>
+            </div>
+          </div>
+          <div class="btn-row" style="margin-top:4px">
+            <button class="btn primary sm" id="kickPreviewBtn">筛选候选人</button>
+            <button class="btn sm" id="kickClearBtn">清空条件</button>
+            <span class="hint" id="kickPreviewHint">填至少一个条件再点筛选（不填就直接列出全群在群成员）</span>
+          </div>
+          <div id="kickResult" hidden style="margin-top:10px">
+            <div class="btn-row" style="justify-content:space-between">
+              <span class="hint" id="kickResultHint">—</span>
+              <div class="btn-row">
+                <label class="hint" style="margin:0;display:flex;align-items:center;gap:5px"><input type="checkbox" id="kickPickAll" style="width:auto"> 全选候选</label>
+                <button class="btn danger sm" id="kickSelectedBtn">踢出所选（0）</button>
+              </div>
+            </div>
+            <div class="card table-wrap" style="margin-top:8px">
+              <table class="member-table compact">
+                <thead><tr>
+                  <th class="pick-cell"><input type="checkbox" id="kickPickAllHead" title="全选候选"></th>
+                  <th>群友</th><th>QQ</th><th>本群发言</th><th>积分</th><th>最后发言</th><th>最近活跃</th><th>入群</th><th>身份</th><th>MC 角色</th>
+                </tr></thead>
+                <tbody id="kickBody"><tr><td colspan="10">—</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="kick-confirm" id="kickConfirmBox" hidden>
+            <div><b>⚠️ 二次确认：将踢出 <span id="kickConfirmCount">0</span> 人</b> <span class="hint" id="kickConfirmGroup"></span></div>
+            <div class="hint detail-id" id="kickConfirmNames" style="margin-top:4px"></div>
+            <div class="member-toolbar" style="margin-top:8px">
+              <input id="kickConfirmText" placeholder="输入「确认踢出」" autocomplete="off" style="max-width:170px">
+              <input id="kickPasswordInput" type="password" placeholder="踢出确认密码（如已设置）" autocomplete="off" style="max-width:230px">
+              <button class="btn danger sm" id="kickDoBtn">确认执行踢出</button>
+              <button class="btn sm" id="kickCancelBtn">取消</button>
+            </div>
+            <div class="hint" id="kickConfirmHint" style="margin-top:6px">踢出后群友档案仍保留（历史发言 / 积分 / 备注都在），标记为「已被踢出」；自己退群的显示「已退出」。失败会逐条说明原因（如机器人没开「移除群成员」权限）。</div>
+          </div>
+          <div class="member-toolbar" style="margin-top:8px">
+            <span class="hint">踢人确认密码（网页配置，留空 = 只需输入「确认踢出」）</span>
+            <input id="kickPasswordSet" type="password" placeholder="设置 / 修改密码（留空保存 = 清除）" autocomplete="off" style="max-width:260px">
+            <button class="btn sm" id="kickPasswordSaveBtn">保存密码</button>
+            <span class="hint" id="kickPasswordHint">—</span>
+          </div>
+        </div>
         <div class="card" style="margin-top:12px">
           <div class="btn-row" style="justify-content:space-between">
             <h3 style="margin:0">当前禁言</h3>
@@ -1757,7 +1887,7 @@
             <option value="R">R · 稀有</option>
             <option value="N">N · 常见</option>
           </select>
-          <input type="search" id="gachaUser" placeholder="按群友昵称筛选">
+          <input type="search" id="gachaUser" placeholder="按群友昵称筛选（聚焦可选）" data-pick="member">
           <select id="gachaLimit">
             <option value="50">最近 50 条</option>
             <option value="100">最近 100 条</option>
@@ -2107,6 +2237,125 @@
       </div>
     </section>
 
+<!-- 海龟汤 -->
+    <section class="tab" id="tab-soup">
+      <div class="section">
+        <div class="btn-row" style="justify-content:space-between">
+          <h2 style="margin:0">🕵️ 海龟汤 · 情境推理</h2>
+          <div class="btn-row">
+            <span class="hint" id="soupState">—</span>
+            <button class="btn sm" id="reloadSoupBtn">刷新</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:10px">
+          <h3 style="margin:0 0 6px">玩法配置</h3>
+          <div class="settings-grid" style="margin-top:8px">
+            <div class="field">
+              <label for="soupEnabled">开关</label>
+              <select id="soupEnabled"><option value="1">开启（群里可以玩 /海龟汤）</option><option value="0">关闭</option></select>
+            </div>
+            <div class="field">
+              <label for="soupAiJudge">AI 裁判（回答 是 / 不是 / 无关，判猜底）</label>
+              <select id="soupAiJudge"><option value="1">开启（用大模型，设置 → 大模型接入）</option><option value="0">关闭（只能提示 / 猜 / 揭底）</option></select>
+            </div>
+            <div class="field">
+              <label for="soupMaxQuestions">每局提问上限（0 = 不限）</label>
+              <input id="soupMaxQuestions" type="number" min="0" max="200" step="1" value="30">
+            </div>
+            <div class="field">
+              <label for="soupMaxHints">每局提示上限</label>
+              <input id="soupMaxHints" type="number" min="0" max="10" step="1" value="3">
+            </div>
+            <div class="field">
+              <label for="soupReward">猜中奖励积分</label>
+              <input id="soupReward" type="number" min="0" max="1000" step="1" value="15">
+            </div>
+            <div class="field">
+              <label for="soupCooldown">提问间隔（秒）</label>
+              <input id="soupCooldown" type="number" min="0" max="600" step="1" value="3">
+            </div>
+          </div>
+          <div class="btn-row" style="margin-top:10px">
+            <button class="btn primary" type="button" id="soupSaveBtn">保存配置</button>
+            <span class="hint" id="soupHint"></span>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:10px">
+          <div class="btn-row" style="justify-content:space-between">
+            <h3 style="margin:0">🚫 屏蔽 / 下架题号</h3>
+            <span class="hint" id="soupBlockedSummary">—</span>
+          </div>
+          <div class="hint" style="margin-top:6px">这里填过的题不会再被群里抽到（正在玩的那题也会自动换新）；下面题库浏览里每行也能一键「屏蔽 / 解禁」。只影响以后抽题，不会删掉已经玩过的记录。</div>
+          <textarea id="soupBlockedInput" rows="3" placeholder="例如：12, 20-30, 88（逗号 / 空格 / 换行分隔，支持 20-30 区间；题号 = 题库浏览里的 #编号）" style="margin-top:8px;min-height:64px;width:100%"></textarea>
+          <div class="btn-row" style="margin-top:10px">
+            <button class="btn primary" type="button" id="soupBlockedSaveBtn">保存屏蔽</button>
+            <button class="btn sm" type="button" id="soupBlockedClearBtn">全部解禁</button>
+            <span class="hint" id="soupBlockedHint"></span>
+          </div>
+          <div class="card table-wrap" id="soupBlockedCard" style="margin-top:10px;display:none">
+            <table class="member-table">
+              <thead><tr><th>题号</th><th>汤面</th><th>难度</th><th>来源</th><th></th></tr></thead>
+              <tbody id="soupBlockedBody"></tbody>
+            </table>
+          </div>
+          <div class="hint" id="soupBlockedEmpty">还没有屏蔽任何题。</div>
+        </div>
+
+        <div class="grid" style="margin-top:10px">
+          <div class="card"><h3>题库总数</h3><div class="stat" id="soupStatLibrary">—</div><div class="hint" id="soupStatLibHint">—</div></div>
+          <div class="card"><h3>今日开局</h3><div class="stat" id="soupStatToday">—</div><div class="hint" id="soupStatTodayHint">—</div></div>
+          <div class="card"><h3>正在玩</h3><div class="stat" id="soupStatPlaying">—</div><div class="hint">进行中的群 / 会话</div></div>
+          <div class="card"><h3>累计对局</h3><div class="stat" id="soupStatTotal">—</div><div class="hint" id="soupStatTotalHint">—</div></div>
+          <div class="card"><h3>可用题库</h3><div class="stat" id="soupStatAvailable">—</div><div class="hint" id="soupStatBlockedHint">—</div></div>
+        </div>
+
+        <h2 style="margin:18px 0 10px">对局记录</h2>
+        <div class="member-toolbar">
+          <select id="soupGameStatus">
+            <option value="">全部状态</option>
+            <option value="playing">进行中</option>
+            <option value="solved">已猜中</option>
+            <option value="revealed">已揭底</option>
+            <option value="abandoned">已放弃</option>
+          </select>
+          <input type="date" id="soupGameDay" title="按开局日筛选">
+          <button class="btn sm" id="soupGameSearchBtn">查询</button>
+          <span class="hint" id="soupGameHint"></span>
+        </div>
+        <div class="card table-wrap">
+          <table class="member-table">
+            <thead><tr><th>#</th><th>会话</th><th>题号 / 题目</th><th>状态</th><th>开局人</th><th>已问 / 已提示</th><th>猜中</th><th>时间</th></tr></thead>
+            <tbody id="soupGameBody"><tr><td colspan="8">加载中…</td></tr></tbody>
+          </table>
+        </div>
+
+        <h2 style="margin:18px 0 10px">题库浏览（<span id="soupLibCount">—</span> 题）</h2>
+        <div class="member-toolbar">
+          <input type="search" id="soupSearchInput" placeholder="搜汤面 / 汤底关键词（空 = 全部）" style="min-width:260px">
+          <input type="search" id="soupSearchId" placeholder="按题号看详情" style="width:140px;flex:0 0 140px">
+          <select id="soupSearchSize">
+            <option value="20">20 条/页</option>
+            <option value="50">50 条/页</option>
+          </select>
+          <button class="btn sm primary" id="soupSearchBtn">搜索</button>
+        </div>
+        <div class="card" id="soupPuzzleCard" style="display:none;margin-top:8px"></div>
+        <div class="card table-wrap">
+          <table class="member-table">
+            <thead><tr><th>题号</th><th>汤面</th><th>难度</th><th>来源</th><th></th></tr></thead>
+            <tbody id="soupLibBody"><tr><td colspan="5">加载中…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="btn-row" style="justify-content:space-between;margin-top:8px">
+          <div class="hint" id="soupLibHint"></div>
+          <div class="btn-row"><button class="btn sm" id="soupLibPrev">上一页</button><button class="btn sm" id="soupLibNext">下一页</button></div>
+        </div>
+        <div class="hint">群里发 /海龟汤 开局：主持人出示「汤面」，群友用 /海龟汤 问 &lt;问题&gt; 提问（大模型只回答 是 / 不是 / 无关），/海龟汤 提示 拿线索，/海龟汤 猜 &lt;推理&gt; 猜中拿积分，/海龟汤 揭底 看答案，/海龟汤 换一题 无限换题。题库来自 8 个开源项目，每个会话最近玩过的题不会马上重复。不想让人抽到的题在上面的「屏蔽 / 下架题号」里填题号即可（题库浏览每行也能一键屏蔽）。</div>
+      </div>
+    </section>
+
     <!-- 命令统计 -->
     <section class="tab" id="tab-usage">
       <div class="section">
@@ -2422,6 +2671,7 @@
     fun: ['趣味玩法', '每日玩法播报 / 群周报 / 成就徽章 / 赛马押注 / 幸运转盘 / 数字炸弹 / 群投票 / 群宠物 / 结缘'],
     love: ['心动物语', '恋爱模拟：6 位可攻略角色 × 3 章剧情 × 多结局，群里发 /心动物语 开始游玩（别名 /恋爱 /love）'],
     welcome: ['新人欢迎', '新人进群自动发欢迎卡：标题 / 欢迎语 / 配图 / 按钮 / 在哪些群发'],
+    soup: ['海龟汤', '情境推理：约 1.8 万条题库，猜汤底 / 提问 / 提示 / 对局记录与配置'],
     fortune: ['运势', '每日运势：等级分布、今日运势榜、群友运势查询与语料库'],
     usage: ['命令统计', '每条命令的调用记录'],
     logs: ['运行日志', 'MySQL + 按天文件双存档，可按级别、关键词、时间检索'],
@@ -2515,31 +2765,95 @@
     }
   }
 
+  function svServerHost(webAddress) {
+    var text = String(webAddress || '').replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+    return text;
+  }
+  function svServerCardHtml(srv, duplicateName) {
+    var displayName = srv.name || ('服务器 #' + srv.id);
+    if (duplicateName) {
+      var host = svServerHost(srv.webAddress);
+      if (host) displayName = srv.name + ' @ ' + host;
+    }
+    var liveTag = srv.live
+      ? '<span class="tag green">运行中</span>'
+      : (srv.lastSampleAt ? '<span class="tag red">离线</span>' : '<span class="tag ghost">无采样</span>');
+    var players = srv.onlinePlayers || [];
+    var playerHtml = players.length
+      ? players.map(function (p) {
+          var tip = '已在线 ' + svDuration(p.seconds) + (p.ping === null || p.ping === undefined ? '' : ' · ' + svNum(p.ping) + 'ms');
+          return '<span class="tag green" title="' + esc(tip) + '">' + esc(p.name) +
+            (p.platform === 'bedrock' ? ' ·基岩' : '') + '</span>';
+        }).join('')
+      : '<span class="sv-srv-empty">' + (srv.online > 0 ? '在线 ' + svNum(srv.online) + ' 人（名单采样滞后）' : '当前没人在线') + '</span>';
+    var todayNames = srv.todayPlayers || [];
+    var todayLine = srv.todayActive
+      ? '今日活跃（' + svNum(srv.todayActive) + ' 人）：' + todayNames.map(esc).join('、') +
+        (srv.todayActive > todayNames.length ? ' …等' : '')
+      : '今日活跃：今天还没人登录';
+    var sampleLine = srv.lastSampleAt
+      ? '最近采样：' + esc(svWhen(srv.lastSampleAt)) + (srv.live ? '' : '（采样已过期，服务器可能没开）') +
+        (srv.mspt === null || srv.mspt === undefined ? '' : ' · MSPT ' + svNum(srv.mspt, 1)) +
+        (srv.cpu === null || srv.cpu === undefined ? '' : ' · CPU ' + svNum(srv.cpu, 1) + '%')
+      : '还没有 TPS 采样';
+    return '<div class="card sv-srv-card">' +
+      '<div class="sv-srv-head"><h3>🖥 ' + esc(displayName) + '</h3>' + liveTag +
+        '<span class="sv-srv-meta">' + esc((duplicateName ? '' : (srv.webAddress || '')) +
+          (srv.version ? (duplicateName ? '' : ' · ') + 'Plan ' + srv.version : '')) + '</span></div>' +
+      '<div class="sv-srv-stats">' +
+        '<div><b style="color:var(--accent)">' + svNum(srv.online) + '</b><span>在线</span></div>' +
+        '<div><b>' + svNum(srv.todayActive) + '</b><span>今日活跃</span></div>' +
+        '<div><b>' + svNum(srv.totalPlayers) + '</b><span>总玩家</span></div>' +
+        '<div><b>' + (srv.tps === null || srv.tps === undefined ? '—' : Number(srv.tps).toFixed(1)) + '</b><span>TPS</span></div>' +
+      '</div>' +
+      '<div class="sv-srv-players">' + playerHtml + '</div>' +
+      '<div class="sv-srv-line">' + esc(todayLine) + '</div>' +
+      '<div class="sv-srv-line">' + sampleLine + '</div>' +
+      '</div>';
+  }
+
   async function svLoadOverview() {
     var data = await api('/api/server/overview');
     if (!data.available) {
-      ['svTps', 'svOnline', 'svCpu', 'svEntities'].forEach(function (id) { $(id).textContent = '—'; });
-      ['svMspt', 'svActive', 'svRam', 'svChunks'].forEach(function (id) { $(id).textContent = '未连接'; });
-      $('svOnlineBody').innerHTML = '<tr><td colspan="3">' + svUnavailable(data.reason) + '</td></tr>';
+      ['svOnline', 'svToday', 'svPlayers', 'svTps', 'svCpu', 'svEntities'].forEach(function (id) { $(id).textContent = '—'; });
+      ['svOnlineHint', 'svTodayHint', 'svPlayersHint', 'svMspt', 'svRam', 'svChunks'].forEach(function (id) { $(id).textContent = '未连接'; });
+      $('svServerCards').innerHTML = '<div class="hint">' + esc(data.reason || 'Plan 未连接') + '</div>';
+      $('svOnlineBody').innerHTML = '<tr><td colspan="4">' + svUnavailable(data.reason) + '</td></tr>';
       return;
     }
     var sum = data.summary || {};
+    var servers = data.servers || [];
     $('svStatus').textContent = (sum.serverName || '服务器') + ' · Plan ' + (sum.version || '—');
+    // 三张玩家卡分开展示：在线 / 今日活跃 / 总玩家 各是各的数，不再挤在一张卡里
+    $('svOnline').textContent = svNum(sum.online) + ' 人';
+    var busy = servers.filter(function (item) { return item.online > 0; }).length;
+    $('svOnlineHint').textContent = '全部服务器当前在线' + (servers.length > 1 ? ' · ' + busy + ' / ' + servers.length + ' 台有人' : '');
+    $('svToday').textContent = svNum(sum.todayActive) + ' 人';
+    $('svTodayHint').textContent = '今天登录过的玩家（去重）';
+    $('svPlayers').textContent = svNum(sum.players) + ' 人';
+    $('svPlayersHint').textContent = '注册玩家总数 · 7 天新增 ' + svNum(sum.weekNew);
     $('svTps').textContent = sum.tps === null || sum.tps === undefined ? '—' : Number(sum.tps).toFixed(1);
-    $('svMspt').textContent = 'MSPT ' + svNum(sum.mspt, 1) + ' · 目标 ≤ 50';
-    $('svOnline').textContent = svNum(sum.online) + ' / ' + svNum(sum.players);
-    $('svActive').textContent = '今日活跃 ' + svNum(sum.todayActive) + ' · 7 天新增 ' + svNum(sum.weekNew);
+    $('svMspt').textContent = 'MSPT ' + svNum(sum.mspt, 1) + ' · 主服务器';
     $('svCpu').textContent = svNum(sum.cpu, 1) + '%';
     $('svRam').textContent = '内存 ' + (sum.ramMb ? svNum(sum.ramMb / 1024, 1) + ' GB' : '—');
     $('svEntities').textContent = svNum(sum.entities);
     $('svChunks').textContent = '区块 ' + svNum(sum.chunks);
+
+    $('svServerCount').textContent = servers.length ? '共 ' + servers.length + ' 台' : '';
+    var nameCount = {};
+    servers.forEach(function (srv) { var n = srv.name || ''; nameCount[n] = (nameCount[n] || 0) + 1; });
+    $('svServerCards').innerHTML = servers.length
+      ? servers.map(function (srv) { return svServerCardHtml(srv, (nameCount[srv.name || ''] || 0) > 1); }).join('')
+      : '<div class="hint">Plan 库里还没有服务器记录</div>';
+
     var online = data.online || [];
     $('svOnlineBody').innerHTML = online.length
       ? online.map(function (row) {
           return '<tr><td>' + esc(row.name) + (row.platform === 'bedrock' ? ' ·基岩' : '') + '</td><td>' +
-            svDuration(row.seconds) + '</td><td>' + (row.ping === null ? '—' : svNum(row.ping) + ' ms') + '</td></tr>';
+            esc(row.serverName || ('服务器 #' + (row.serverId || '?'))) + '</td><td>' +
+            svDuration(row.seconds) + '</td><td>' + (row.ping === null || row.ping === undefined ? '—' : svNum(row.ping) + ' ms') + '</td></tr>';
         }).join('')
-      : '<tr><td colspan="3">当前没人在线</td></tr>';
+      : '<tr><td colspan="4">当前没人在线</td></tr>';
   }
 
   async function svLoadPlayers() {
@@ -2656,10 +2970,19 @@
           mcField('显示名称', 'name', srv.name) +
           mcField('Token（填插件 service.token）', 'token', srv.token) +
           '<div class="field"><label>对应 QQ 群</label><select data-mc-field="groupOpenid">' + mcGroupOptions(srv.groupOpenid || '') + '</select></div>' +
-          '<div class="field"><label>绑定平台</label><select data-mc-field="platform"><option value="java"' + (srv.platform !== 'bedrock' ? ' selected' : '') + '>Java</option><option value="bedrock"' + (srv.platform === 'bedrock' ? ' selected' : '') + '>基岩</option></select></div>' +
+          '<div class="field"><label>绑定平台（可多选；Java 基岩互通服两个都勾）</label><div class="mcb-plats">' +
+            ['java', 'bedrock'].map(function (p) {
+              var on = (srv.platforms && srv.platforms.length ? srv.platforms : ['java']).indexOf(p) >= 0;
+              return '<label><input type="checkbox" data-mc-plat="' + p + '"' + (on ? ' checked' : '') + '> ' +
+                (p === 'java' ? 'Java' : '基岩') + '</label>';
+            }).join('') +
+          '</div></div>' +
           mcField('验证码有效期（分钟）', 'bindMinutes', srv.bindMinutes || 5, 'number') +
+          mcField('QQ→游戏 转发间隔（秒，0=不限）', 'qqCooldownSec', srv.qqCooldownSec || 0, 'number') +
+          mcField('群里绑定关键词（默认 绑定）', 'bindKeyword', srv.bindKeyword || '绑定') +
         '</div>' +
         '<div class="mcb-checks">' +
+          mcCheck('启用这台服务器', 'enabled', srv.enabled !== false) +
           mcCheck('游戏聊天 → QQ', 'relayGameToQQ', srv.relayGameToQQ !== false) +
           mcCheck('QQ 聊天 → 游戏', 'relayQQToGame', srv.relayQQToGame !== false) +
           mcCheck('进退服播报', 'relayJoinLeave', srv.relayJoinLeave !== false) +
@@ -2668,6 +2991,19 @@
           mcCheck('强制绑定（未绑定踢出）', 'forceBind', srv.forceBind === true) +
         '</div>' +
         '<div class="field mcb-kick"><label>强制绑定踢出提示</label><input data-mc-field="bindKickMessage" value="' + esc(srv.bindKickMessage || '') + '"></div>' +
+        '<div class="mcb-grid mcb-tpl" style="margin-top:10px">' +
+          mcField('游戏→QQ 模板（{server} {player} {message}）', 'relayGameFormat', srv.relayGameFormat || '') +
+          mcField('QQ→游戏 模板（{server} {name} {content}）', 'relayQQFormat', srv.relayQQFormat || '') +
+          mcField('进服播报模板（{server} {player}）', 'joinFormat', srv.joinFormat || '') +
+          mcField('退服播报模板（{server} {player}）', 'leaveFormat', srv.leaveFormat || '') +
+          mcField('死亡播报模板（{server} {player} {killer} {message}）', 'deathFormat', srv.deathFormat || '') +
+          mcField('绑定成功回复模板（{server} {player} {member} {platform} {uuidNote}）', 'bindSuccessReply', srv.bindSuccessReply || '') +
+        '</div>' +
+        '<div class="mcb-grid" style="margin-top:10px">' +
+          mcField('QQ→游戏 屏蔽词（逗号分隔）', 'qqBlockWords', (srv.qqBlockWords || []).join(', ')) +
+          mcField('游戏→QQ 屏蔽词（逗号分隔）', 'gameBlockWords', (srv.gameBlockWords || []).join(', ')) +
+        '</div>' +
+        '<div class="hint" style="margin-top:4px">模板留空 = 用默认；占位符不认识的会原样保留。屏蔽词不分大小写，命中任意一个就不转（QQ→游戏看群消息，游戏→QQ看聊天和死亡播报）。</div>' +
         '<div class="act-toolbar" style="border:0;padding:0;margin:10px 0 0">' +
           '<button class="btn sm mc-test" data-idx="' + idx + '">发测试消息到游戏</button>' +
           '<button class="btn sm danger mc-del" data-idx="' + idx + '">删除这台</button>' +
@@ -2681,17 +3017,41 @@
     if (!card) return;
     var idx = Number(card.getAttribute('data-mc-idx'));
     var srv = mcBridgeState.servers[idx];
+    if (!srv) return;
+    var plat = target.getAttribute('data-mc-plat');
+    if (plat) {
+      // 绑定平台多选：至少留一个
+      var plats = [];
+      card.querySelectorAll('[data-mc-plat]').forEach(function (box) {
+        if (box.checked) plats.push(box.getAttribute('data-mc-plat'));
+      });
+      if (!plats.length) {
+        target.checked = true;
+        plats = [plat];
+        showAlert('绑定平台至少要选一个（Java / 基岩）', 'err');
+      }
+      srv.platforms = plats;
+      $('mcBridgeHint').textContent = '有改动，点「保存全部」生效';
+      return;
+    }
     var field = target.getAttribute('data-mc-field');
-    if (!srv || !field) return;
+    if (!field) return;
     if (target.type === 'checkbox') srv[field] = target.checked;
     else if (field === 'bindMinutes') srv[field] = Number(target.value) || 5;
+    else if (field === 'qqCooldownSec') srv[field] = Number(target.value) || 0;
+    else if (field === 'qqBlockWords' || field === 'gameBlockWords') srv[field] = target.value;
     else srv[field] = target.value;
     $('mcBridgeHint').textContent = '有改动，点「保存全部」生效';
+  }
+  function mcWords(value) {
+    if (Array.isArray(value)) return value;
+    return String(value || '').split(/[,，、;；\n]+/).map(function (item) { return item.trim(); }).filter(Boolean);
   }
   function mcBridgePayload() {
     return mcBridgeState.servers.map(function (s) {
       return {
         id: s.id, name: s.name, token: s.token, groupOpenid: s.groupOpenid || '',
+        enabled: s.enabled !== false,
         relayGameToQQ: s.relayGameToQQ !== false,
         relayQQToGame: s.relayQQToGame !== false,
         relayJoinLeave: s.relayJoinLeave !== false,
@@ -2700,7 +3060,17 @@
         forceBind: s.forceBind === true,
         bindKickMessage: s.bindKickMessage || '',
         bindMinutes: Number(s.bindMinutes) || 5,
-        platform: s.platform === 'bedrock' ? 'bedrock' : 'java'
+        platforms: (s.platforms && s.platforms.length) ? s.platforms : ['java'],
+        relayGameFormat: s.relayGameFormat || '',
+        relayQQFormat: s.relayQQFormat || '',
+        joinFormat: s.joinFormat || '',
+        leaveFormat: s.leaveFormat || '',
+        deathFormat: s.deathFormat || '',
+        bindSuccessReply: s.bindSuccessReply || '',
+        qqBlockWords: mcWords(s.qqBlockWords),
+        gameBlockWords: mcWords(s.gameBlockWords),
+        qqCooldownSec: Number(s.qqCooldownSec) || 0,
+        bindKeyword: s.bindKeyword || '绑定'
       };
     });
   }
@@ -2710,6 +3080,9 @@
     var groupsData = await api('/api/groups');
     mcBridgeState.groups = groupsData.groups || [];
     mcBridgeState.servers = (state.servers || []).map(function (srv) { return Object.assign({}, srv); });
+    var gcfg = state.config || {};
+    $('mcBridgeEnabled').value = gcfg.enabled === false ? '0' : '1';
+    $('mcBridgeHeartbeat').value = gcfg.heartbeatSec || 120;
     mcBridgeRender();
     $('mcBridgeHint').textContent = state.enabled
       ? ('已配置 ' + mcBridgeState.servers.length + ' 台服务器，在线 ' + mcBridgeState.servers.filter(function (s) { return s.connected; }).length + ' 台')
@@ -2745,14 +3118,24 @@
       id: 'server' + n, name: '新服务器 ' + n, token: mcToken(), groupOpenid: '',
       relayGameToQQ: true, relayQQToGame: true, relayJoinLeave: true, relayDeath: true,
       allowBind: true, forceBind: false, bindKickMessage: '请先在 QQ 群绑定账号后再进服：游戏内输入 /easybot bind',
-      bindMinutes: 5, platform: 'java', connected: false, players: [], pendingBinds: 0
+      bindMinutes: 5, platforms: ['java'], enabled: true, relayGameFormat: '', relayQQFormat: '',
+      joinFormat: '', leaveFormat: '', deathFormat: '', bindSuccessReply: '',
+      qqBlockWords: [], gameBlockWords: [], qqCooldownSec: 0, bindKeyword: '绑定',
+      connected: false, players: [], pendingBinds: 0
     });
     mcBridgeRender();
     $('mcBridgeHint').textContent = '已添加，填好后点「保存全部」';
   };
   $('mcBridgeSave').onclick = async function () {
     try {
-      await api('/api/mcbridge/settings', { method: 'POST', body: JSON.stringify({ servers: mcBridgePayload() }) });
+      await api('/api/mcbridge/settings', {
+        method: 'POST',
+        body: JSON.stringify({
+          servers: mcBridgePayload(),
+          enabled: $('mcBridgeEnabled').value !== '0',
+          heartbeatSec: Number($('mcBridgeHeartbeat').value) || 120,
+        }),
+      });
       await svLoadBridge();
       showAlert('群服互通配置已保存', 'ok');
     } catch (error) { showAlert(error.message, 'err'); }
@@ -2916,7 +3299,7 @@
 
   var NAV_GROUPS = {
     messages: 'chat', events: 'chat', ai: 'chat',
-    activity: 'play', schedule: 'play', gallery: 'play', members: 'play', gacha: 'play', favor: 'play', fortune: 'play', fun: 'play', welcome: 'play',
+    activity: 'play', schedule: 'play', gallery: 'play', members: 'play', gacha: 'play', favor: 'play', fortune: 'play', fun: 'play', welcome: 'play', soup: 'play',
     commands: 'cfg', custom: 'cfg', rules: 'cfg', usage: 'cfg',
     data: 'sys', logs: 'sys', settings: 'sys'
   };
@@ -2982,6 +3365,7 @@
     if (name === 'fortune') loadFortune();
     if (name === 'fun') loadFun();
     if (name === 'welcome') loadWelcome();
+    if (name === 'soup') { loadSoup(); loadSoupGames(); loadSoupLibrary(); }
     if (name === 'usage') loadUsage();
     if (name === 'logs') { loadLogs(0); startLogTimer(); } else { stopLogTimer(); }
     if (name === 'settings') { loadOverview(); loadSettings(); }
@@ -3605,6 +3989,7 @@
     if (source === 'chat') return { text: '闲聊', cls: 'green' };
     if (source === 'ai') return { text: '/ai', cls: 'orange' };
     if (source === 'auto') return { text: '自动回复', cls: '' };
+    if (source === 'soup') return { text: '海龟汤裁判', cls: 'green' };
     return { text: source || '—', cls: '' };
   }
 
@@ -3696,8 +4081,10 @@
 
   // ---- 群友档案 ----
   var memberCache = [];
-  // 全库群友状态（不受筛选影响）：{ total, active, left, c2cOnly }
-  var memberStats = { total: 0, active: 0, left: 0, c2cOnly: 0 };
+  // 全库群友状态（不受筛选影响）：{ total, active, left, kicked, c2cOnly }
+  var memberStats = { total: 0, active: 0, left: 0, kicked: 0, c2cOnly: 0 };
+  // 勾选用于批量踢出：key = openid|scene → { openid, scene, name }
+  var memberPicked = {};
   var memberDrawerKey = '';
   // 群目录（筛选下拉共用）：[{ groupOpenid, name, displayName, memberCount, messageCount, lastSeen }]
   var groupCache = [];
@@ -3786,7 +4173,7 @@
       if (favOnly && !m.favorite) return false;
       if (boundOnly && !m.bindingCount) return false;
       if (!q) return true;
-      return [m.name, m.groupName, m.c2cName, m.note, parseTags(m.tagsJson).join(' '), String(m.groupNames || '')]
+      return [m.name, m.groupName, m.c2cName, m.note, m.qqUin, m.openid, parseTags(m.tagsJson).join(' '), String(m.groupNames || '')]
         .some(function (field) { return String(field).toLowerCase().indexOf(q) >= 0; });
     });
   }
@@ -3804,7 +4191,7 @@
     $('mStatLeft').textContent = (memberStats.active || 0) + ' / ' + (memberStats.left || 0);
     var hints = [];
     if (memberStats.total) hints.push('全库 ' + memberStats.total + ' 位');
-    if (memberStats.left) hints.push('已退群 ' + memberStats.left + ' 位不删档');
+    if (memberStats.left) hints.push('已退群 ' + memberStats.left + ' 位不删档' + (memberStats.kicked ? '（含被踢 ' + memberStats.kicked + ' 位）' : ''));
     if (memberStats.c2cOnly) hints.push('只在私聊 ' + memberStats.c2cOnly + ' 位');
     $('mStatTotalHint').textContent = hints.length ? hints.join(' · ') : '当前筛选的群友';
     $('mStatGroups').textContent = String(groupCache.length) + (memberCache.some(function (m) { return m.c2cName; }) ? ' + 私聊' : '');
@@ -3813,59 +4200,82 @@
     $('mStatBindings').textContent = String(bindings);
     $('mStatFav').textContent = String(fav);
   }
+  function memberPickKey(openid, scene) { return String(openid) + '|' + String(scene || 'group'); }
+  function memberPickedList() {
+    return Object.keys(memberPicked).map(function (key) { return memberPicked[key]; });
+  }
+  function renderMemberBatchBar() {
+    var picked = memberPickedList();
+    if ($('memberPickCount')) $('memberPickCount').textContent = String(picked.length);
+    if ($('memberKickBtn')) $('memberKickBtn').disabled = picked.length === 0;
+  }
+  function memberRowStatus(m) {
+    var active = Number(m.activeGroups) || 0;
+    var kicked = Number(m.kickedGroups) || 0;
+    if (active > 0) {
+      return '<span class="tag green">在群</span>' + (kicked ? '<span class="tag red" title="有被踢出去的群（档案保留）">被踢 ' + kicked + '</span>' : '');
+    }
+    if (Number(m.groupCount) === 0) return '<span class="tag">私聊</span>';
+    if (kicked > 0) return '<span class="tag red" title="被管理员 / 机器人踢出去（档案保留）">已被踢出</span>';
+    return '<span class="tag ghost" title="自己退群（档案保留）">已退出</span>';
+  }
+  function memberPickAllVisible(checked) {
+    filteredMembers().forEach(function (m) {
+      var key = memberPickKey(m.openid, m.scene);
+      if (checked) memberPicked[key] = { openid: m.openid, scene: m.scene, name: m.groupName || m.c2cName || m.name || '' };
+      else delete memberPicked[key];
+    });
+    renderMemberTable();
+  }
   function renderMemberTable() {
     var rows = filteredMembers();
-    var maxMessage = Math.max.apply(null, [1].concat(rows.map(function (m) { return Number(m.messageCount) || 0; })));
-    $('memberHint').textContent = '显示 ' + rows.length + ' / ' + memberCache.length + ' 位 · 点击任意一行查看完整档案';
+    $('memberHint').textContent = '显示 ' + rows.length + ' / ' + memberCache.length + ' 位 · 点击任意一行看完整档案（ID / 每项资料变更历史）· 勾选左侧可批量踢出';
     $('memberBody').innerHTML = rows.map(function (m) {
       var lv = memberLevel(Number(m.exp) || 0);
       var tags = parseTags(m.tagsJson).slice(0, 3);
-      var pct = Math.round((Number(m.messageCount) || 0) / maxMessage * 100);
-      // 同一行按场景显示对应名字，另一个名字作为小标签，避免把群名片和 QQ 名字当成改名
       var primary = m.groupName || m.c2cName || m.name || '某位群友';
       var alt = (m.groupName && m.c2cName && m.c2cName !== m.groupName)
-        ? (m.scene === 'c2c' ? '群名片 ' + m.groupName : 'QQ名字 ' + m.c2cName)
-        : '';
-      // 所在群：groupList 带状态前缀（+ 在群 / - 已退群），退的群用虚线灰标签
+        ? (m.scene === 'c2c' ? '群名片 ' + m.groupName : 'QQ名字 ' + m.c2cName) : '';
       var groupIds = String(m.groupIds || '').split('|').filter(Boolean);
       var groupItems = String(m.groupList || '').split('|').filter(Boolean).map(function (item) {
-        return { name: item.slice(1), inGroup: item.charAt(0) === '+' };
+        return { flag: item.charAt(0), name: item.slice(1) };
       });
       if (!groupItems.length) {
-        groupItems = String(m.groupNames || '').split('|').filter(Boolean).map(function (name) {
-          return { name: name, inGroup: true };
-        });
+        groupItems = String(m.groupNames || '').split('|').filter(Boolean).map(function (name) { return { flag: '+', name: name }; });
       }
       var chips = groupItems.slice(0, 2).map(function (g) {
-        return '<span class="tag ' + (g.inGroup ? 'green' : 'ghost') + '" title="' +
-          esc(g.name + (g.inGroup ? '' : ' · 已退群（历史保留）')) + '">' + esc(g.name) + '</span>';
+        var cls = g.flag === '+' ? 'green' : (g.flag === 'x' ? 'red' : 'ghost');
+        var suffix = g.flag === '+' ? '' : (g.flag === 'x' ? ' · 已被踢出（档案保留）' : ' · 已退出（档案保留）');
+        return '<span class="tag ' + cls + '" title="' + esc(g.name + suffix) + '">' + esc(g.name) + '</span>';
       }).join('');
       if (groupItems.length > 2) {
         chips += '<span class="tag" title="' + esc(groupItems.map(function (g) {
-          return g.name + (g.inGroup ? '' : '（已退）');
+          return g.name + (g.flag === '+' ? '' : (g.flag === 'x' ? '（已被踢出）' : '（已退出）'));
         }).join(' / ')) + '">+' + (groupItems.length - 2) + '</span>';
       }
-      if (m.c2cName) chips += '<span class="tag orange" title="私聊过">私聊</span>';
-      if (!chips) chips = '<span class="tag">—</span>';
-      return '<tr data-openid="' + esc(m.openid) + '" data-scene="' + esc(m.scene) + '" data-group="' + esc(groupIds[0] || '') + '">' +
+      var key = memberPickKey(m.openid, m.scene);
+      var picked = !!memberPicked[key];
+      return '<tr data-openid="' + esc(m.openid) + '" data-scene="' + esc(m.scene) + '" data-group="' + esc(groupIds[0] || '') + '"' + (picked ? ' class="picked"' : '') + '>' +
+        '<td class="pick-cell"><input type="checkbox" class="member-pick" data-pick-openid="' + esc(m.openid) + '" data-pick-scene="' + esc(m.scene) + '" data-pick-name="' + esc(primary) + '"' + (picked ? ' checked' : '') + '></td>' +
         '<td><div class="member-who">' + avatarHtml(primary) + '<div><b>' + esc(primary) + '</b>' +
-          '<div class="member-note">' + (m.note ? esc(m.note) : 'Lv.' + lv.level + ' ' + lv.name) +
-            (alt ? ' <span class="tag" title="同一人的另一个名字">' + esc(alt) + '</span>' : '') +
-            (m.nameChanges ? ' <span class="tag" title="点开看改名记录">改名 ×' + m.nameChanges + '</span>' : '') +
-          '</div></div></div></td>' +
-        '<td>' + chips + '</td>' +
-        '<td class="mono">' + (m.messageCount || 0) + ' / ' + (m.points || 0) +
-          '<div class="mini-bar"><i style="width:' + pct + '%"></i></div></td>' +
+          (alt ? ' <span class="tag" title="同一人的另一个名字">' + esc(alt) + '</span>' : '') +
+          (m.nameChanges ? ' <span class="tag" title="点开看改名记录">改名×' + m.nameChanges + '</span>' : '') +
+          '<div class="member-note">' + (m.qqUin ? 'QQ ' + esc(m.qqUin) + ' · ' : '') + (m.note ? esc(m.note) : 'Lv.' + lv.level + ' ' + lv.name) +
+            (tags.length ? ' ' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join(' ') : '') + '</div>' +
+          '</div></div></td>' +
+        '<td>' + memberRowStatus(m) + ' ' + chips + (m.c2cName ? ' <span class="tag orange" title="私聊过">私聊</span>' : '') + '</td>' +
+        '<td class="mono">' + (m.messageCount || 0) + '</td>' +
+        '<td class="mono">' + (m.points || 0) + '</td>' +
+        '<td class="mono">Lv.' + lv.level + '</td>' +
         '<td class="mono">' + (m.commandCount || 0) + '</td>' +
-        '<td>' + (m.bindingCount ? '<span class="tag green">×' + m.bindingCount + ' 角色</span>' : '<span class="tag">—</span>') + '</td>' +
+        '<td>' + (m.bindingCount ? '<span class="tag green">×' + m.bindingCount + '</span>' : '<span class="tag">—</span>') + '</td>' +
+        '<td class="mono" style="font-size:11px">' + esc(shortTime(m.lastSpeakAt || m.lastSeen).slice(5, 16)) + '</td>' +
         '<td class="mono" style="font-size:11px">' + esc(shortTime(m.lastSeen).slice(5, 16)) + '</td>' +
-        '<td><button class="star' + (m.favorite ? ' on' : '') + '" data-star="' + esc(m.openid) + '" data-star-scene="' + esc(m.scene) + '" title="切换收藏">' + (m.favorite ? '★' : '☆') + '</button>' +
-          (tags.length ? '<div class="member-tags">' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
-        '</td></tr>';
-    }).join('') || '<tr><td colspan="7">没有符合条件的群友</td></tr>';
+        '<td><button class="star' + (m.favorite ? ' on' : '') + '" data-star="' + esc(m.openid) + '" data-star-scene="' + esc(m.scene) + '" title="切换收藏">' + (m.favorite ? '★' : '☆') + '</button></td></tr>';
+    }).join('') || '<tr><td colspan="11">没有符合条件的群友</td></tr>';
     $('memberBody').querySelectorAll('tr[data-openid]').forEach(function (tr) {
       tr.onclick = function (event) {
-        if (event.target.closest('[data-star]')) return;
+        if (event.target.closest('[data-star]') || event.target.closest('.pick-cell')) return;
         openMemberDetail(tr.dataset.openid, tr.dataset.scene, tr.dataset.group || '');
       };
     });
@@ -3875,6 +4285,27 @@
         toggleMemberStar(btn.dataset.star, btn.dataset.starScene);
       };
     });
+    $('memberBody').querySelectorAll('.member-pick').forEach(function (box) {
+      box.onchange = function (event) {
+        event.stopPropagation();
+        var key = memberPickKey(box.dataset.pickOpenid, box.dataset.pickScene);
+        if (box.checked) memberPicked[key] = { openid: box.dataset.pickOpenid, scene: box.dataset.pickScene, name: box.dataset.pickName || '' };
+        else delete memberPicked[key];
+        var tr = box.closest('tr');
+        if (tr) tr.classList.toggle('picked', box.checked);
+        renderMemberBatchBar();
+        var pickAll = $('memberPickAll');
+        if (pickAll) {
+          pickAll.checked = rows.length > 0 && rows.every(function (x) { return !!memberPicked[memberPickKey(x.openid, x.scene)]; });
+        }
+      };
+    });
+    var pickAll = $('memberPickAll');
+    if (pickAll) {
+      pickAll.checked = rows.length > 0 && rows.every(function (x) { return !!memberPicked[memberPickKey(x.openid, x.scene)]; });
+      pickAll.onchange = function () { memberPickAllVisible(pickAll.checked); };
+    }
+    renderMemberBatchBar();
   }
   function rarityBadge(rarity) {
     var r = String(rarity || 'N');
@@ -4190,6 +4621,9 @@
       if (results[1] && results[1].stats) memberStats = results[1].stats;
       memberCache = data.members;
       await fillGroupSelect($('memberScope'), '全部群聊与私聊', $('memberScope').value, function () { loadMembers(); });
+      await ensureKickGroups();
+      var scopeVal = $('memberScope').value;
+      if (scopeVal.indexOf('group:') === 0 && $('kickGroup')) $('kickGroup').value = scopeVal.slice(6);
       renderMemberStats();
       renderMemberTable();
     } catch (error) { showAlert(error.message, 'err'); }
@@ -4253,6 +4687,174 @@
       await loadMembers();
     } catch (error) { showAlert(error.message, 'err'); }
   }
+  // ---- 群友档案 · 批量管理：按维度筛人 + 二次确认批量踢出 ----
+  var kickCandidateRows = [];
+  var kickCandidatePicked = {};
+  var kickPending = null;
+  var kickMeta = { passwordRequired: false, confirmText: '确认踢出', maxPerRun: 200 };
+  var GROUP_ROLE_LABELS = { 0: '成员', 1: '管理员', 2: '群主' };
+
+  async function ensureKickGroups() {
+    var select = $('kickGroup');
+    if (!select || select.options.length > 0) return;
+    var list = await fetchGroups();
+    select.innerHTML = list.map(function (g) {
+      return '<option value="' + esc(g.groupOpenid) + '">' +
+        esc(groupLabel(g) + '（在群 ' + (g.memberCount || 0) + ' · 已退 ' + (g.leftCount || 0) + '）') + '</option>';
+    }).join('') || '<option value="">还没见到任何群</option>';
+  }
+  function kickFmtTime(value) { return value ? shortTime(value).slice(5, 16) : '—'; }
+  function kickFmtMs(ms) {
+    if (!ms) return '';
+    var d = new Date(Number(ms));
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function kickCriteriaFromInputs() {
+    var num = function (id) {
+      var raw = $(id).value.trim();
+      if (raw === '') return undefined;
+      var n = Number(raw);
+      return isFinite(n) ? n : undefined;
+    };
+    var criteria = {
+      neverSpoke: $('kickNeverSpoke').checked,
+      protectAdmins: $('kickProtectAdmins').checked,
+      includeLeft: $('kickIncludeLeft').checked,
+    };
+    var numeric = {
+      lastSpeakDays: num('kickLastSpeakDays'),
+      lastSeenDays: num('kickLastSeenDays'),
+      joinedBeforeDays: num('kickJoinedBeforeDays'),
+      maxMessages: num('kickMaxMessages'),
+      maxPoints: num('kickMaxPoints'),
+      lastMcOnlineDays: num('kickLastMcOnlineDays'),
+    };
+    Object.keys(numeric).forEach(function (k) { if (numeric[k] !== undefined) criteria[k] = numeric[k]; });
+    var act = $('kickActivity').value;
+    if (act) {
+      criteria.activityId = Number(act);
+      criteria.activityMode = $('kickActivityMode').value;
+    }
+    return criteria;
+  }
+  function kickFillActivities(list, keep) {
+    var select = $('kickActivity');
+    var current = keep === undefined ? select.value : keep;
+    select.innerHTML = '<option value="">（不按活动筛）</option>' + (list || []).map(function (a) {
+      return '<option value="' + esc(String(a.id)) + '">' +
+        esc('#' + a.id + ' ' + a.title + '（' + (a.status || '') + ' · ' + String(a.startAt || '').slice(5, 10) + '）') + '</option>';
+    }).join('');
+    select.value = current || '';
+    if (select.value !== (current || '')) select.value = '';
+  }
+  function kickSyncSelected() {
+    var n = Object.keys(kickCandidatePicked).length;
+    if ($('kickSelectedBtn')) {
+      $('kickSelectedBtn').textContent = '踢出所选（' + n + '）';
+      $('kickSelectedBtn').disabled = n === 0;
+    }
+    var all = kickCandidateRows.length > 0 && kickCandidateRows.every(function (r) { return !!kickCandidatePicked[r.openid]; });
+    ['kickPickAll', 'kickPickAllHead'].forEach(function (id) { var el = $(id); if (el) el.checked = all; });
+  }
+  function kickRenderCandidates() {
+    var box = $('kickBody');
+    box.innerHTML = kickCandidateRows.map(function (r) {
+      var picked = !!kickCandidatePicked[r.openid];
+      var mc = r.gameNames
+        ? esc(r.gameNames) + (r.lastMcOnline === null || r.lastMcOnline === undefined ? ''
+          : (r.lastMcOnline ? ' <span class="hint">' + kickFmtMs(r.lastMcOnline) + '</span>' : ' <span class="hint">从未上线</span>'))
+        : '—';
+      return '<tr data-openid="' + esc(r.openid) + '"' + (picked ? ' class="picked"' : '') + '>' +
+        '<td class="pick-cell"><input type="checkbox" class="kick-pick" data-kick-openid="' + esc(r.openid) + '"' + (picked ? ' checked' : '') + '></td>' +
+        '<td><b>' + esc(r.name || r.openid) + '</b>' +
+          (r.activitySigned === null || r.activitySigned === undefined ? ''
+            : ' <span class="tag ' + (r.activitySigned ? 'green' : 'ghost') + '">' + (r.activitySigned ? '已报名活动' : '未报名活动') + '</span>') + '</td>' +
+        '<td class="mono">' + esc(r.qqUin || '—') + '</td>' +
+        '<td class="mono">' + (r.messageCount || 0) + '</td>' +
+        '<td class="mono">' + (r.points || 0) + '</td>' +
+        '<td class="mono">' + kickFmtTime(r.lastSpeakAt || r.lastSeen) + '</td>' +
+        '<td class="mono">' + kickFmtTime(r.lastSeen) + '</td>' +
+        '<td class="mono">' + kickFmtTime(r.joinAt) + '</td>' +
+        '<td>' + esc(GROUP_ROLE_LABELS[r.qunRole] || '成员') + '</td>' +
+        '<td>' + mc + '</td></tr>';
+    }).join('') || '<tr><td colspan="10">没有符合条件的群友</td></tr>';
+    box.querySelectorAll('.kick-pick').forEach(function (cb) {
+      cb.onchange = function () {
+        if (cb.checked) kickCandidatePicked[cb.dataset.kickOpenid] = true;
+        else delete kickCandidatePicked[cb.dataset.kickOpenid];
+        var tr = cb.closest('tr');
+        if (tr) tr.classList.toggle('picked', cb.checked);
+        kickSyncSelected();
+      };
+    });
+    kickSyncSelected();
+  }
+  function kickToggleAll(checked) {
+    kickCandidatePicked = {};
+    if (checked) kickCandidateRows.forEach(function (r) { kickCandidatePicked[r.openid] = true; });
+    kickRenderCandidates();
+  }
+  async function kickPreview() {
+    var group = $('kickGroup').value;
+    if (!group) { showAlert('先在「批量管理」里选一个目标群', 'err'); return; }
+    var btn = $('kickPreviewBtn');
+    btn.disabled = true;
+    btn.textContent = '筛选中…';
+    try {
+      var data = await api('/api/members/kick/candidates', {
+        method: 'POST',
+        body: JSON.stringify({ groupOpenid: group, criteria: kickCriteriaFromInputs() }),
+      });
+      kickCandidateRows = data.rows || [];
+      kickCandidatePicked = {};
+      kickMeta.passwordRequired = !!data.passwordRequired;
+      kickMeta.confirmText = data.confirmText || '确认踢出';
+      kickMeta.maxPerRun = Number(data.maxPerRun) || 200;
+      $('kickPasswordHint').textContent = data.passwordRequired
+        ? '已设置：踢人时必须输入密码' : '未设置：只需输入「确认踢出」';
+      kickFillActivities(data.activities, $('kickActivity').value);
+      $('kickResult').hidden = false;
+      var warn = (data.warnings || []).join(' · ');
+      $('kickResultHint').textContent = '符合条件 ' + (data.total || 0) + ' 人' +
+        (data.protectedCount ? ' · 管理员/群主保护 ' + data.protectedCount + ' 人' : '') +
+        (data.filterApplied === false ? ' · 没填条件：列出全部在群成员' : '') +
+        (warn ? ' · ⚠ ' + warn : '');
+      $('kickPreviewHint').textContent = '共 ' + (data.total || 0) + ' 人符合 · 官方接口每批最多 ' +
+        (data.officialBatchSize || 20) + ' 人（自动分批）';
+      kickRenderCandidates();
+    } catch (error) { showAlert(error.message, 'err'); }
+    btn.disabled = false;
+    btn.textContent = '筛选候选人';
+  }
+  function openKickConfirm(groupOpenid, items) {
+    if (!groupOpenid) { showAlert('先选目标群（「批量管理」里的群下拉）', 'err'); if ($('kickGroup')) $('kickGroup').focus(); return; }
+    if (!items.length) { showAlert('没有选中任何群友', 'err'); return; }
+    if (items.length > (kickMeta.maxPerRun || 200)) {
+      showAlert('一次最多踢 ' + (kickMeta.maxPerRun || 200) + ' 人，当前选了 ' + items.length + ' 人', 'err');
+      return;
+    }
+    kickPending = { groupOpenid: groupOpenid, items: items };
+    $('kickConfirmCount').textContent = String(items.length);
+    $('kickConfirmGroup').textContent = '目标群：' + (groupLabelOf(groupOpenid) || groupOpenid.slice(-6));
+    $('kickConfirmNames').textContent = '名单：' + items.slice(0, 30).map(function (it) { return it.name || it.openid; }).join('、') +
+      (items.length > 30 ? ' …等 ' + items.length + ' 人' : '');
+    $('kickConfirmText').value = '';
+    $('kickPasswordInput').value = '';
+    var box = $('kickConfirmBox');
+    box.hidden = false;
+    if (box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('kickConfirmText').focus();
+  }
+  function kickResetResult() {
+    kickCandidateRows = [];
+    kickCandidatePicked = {};
+    kickPending = null;
+    $('kickResult').hidden = true;
+    $('kickConfirmBox').hidden = true;
+    $('kickPreviewHint').textContent = '填至少一个条件再点筛选（不填就直接列出全群在群成员）';
+  }
+
   function openDrawer(openid, scene) {
     memberDrawerKey = openid + '|' + scene;
     $('memberDrawer').classList.add('show');
@@ -4312,6 +4914,22 @@
       '<div><b>' + (m.violationCount || 0) + '</b><span>违规记录</span></div>' +
       '</div>');
 
+    var memberId = m.openid || openid || '';
+    out.push('<div class="block-title">ID</div>');
+    out.push('<div class="detail-list">' +
+      '<div class="detail-item"><span class="tag">OpenID</span> <b class="mono detail-id">' + esc(memberId) + '</b> ' +
+        '<button class="btn sm" data-copy="' + esc(memberId) + '">复制</button></div>' +
+      (m.qqUin
+        ? '<div class="detail-item"><span class="tag">QQ 号</span> <b class="mono">' + esc(m.qqUin) + '</b> ' +
+          '<button class="btn sm" data-copy="' + esc(m.qqUin) + '">复制</button></div>'
+        : '<div class="detail-item"><span class="tag">QQ 号</span> <span class="hint">未知（点了「从 Q群 导入」后才有）</span></div>') +
+      (groupOpenid
+        ? '<div class="detail-item"><span class="tag orange">群 OpenID</span> <b class="mono detail-id">' + esc(groupOpenid) + '</b> ' +
+          '<button class="btn sm" data-copy="' + esc(groupOpenid) + '">复制</button></div>'
+        : '') +
+      '<div class="detail-item"><span class="hint">档案主键：' + esc(String(d.profile.scene || 'group') + ':' + memberId) + '</span></div>' +
+      '</div>');
+
     out.push('<div class="block-title">名字</div>');
     var groupName = m.groupName || (m.scene === 'group' ? m.name : '');
     var c2cName = m.c2cName || (m.scene === 'c2c' ? m.name : '');
@@ -4335,12 +4953,20 @@
       if (qunRoleText[g.qunRole]) extras += '<span class="tag orange">' + qunRoleText[g.qunRole] + '</span>';
       if (g.joinAt) extras += '<span class="hint">入群 ' + esc(shortTime(g.joinAt).slice(0, 10)) + '</span>';
       if (g.lastSpeakAt) extras += '<span class="hint">最后发言 ' + esc(shortTime(g.lastSpeakAt).slice(5, 16)) + '</span>';
-      return '<div class="detail-item"><span class="tag ' + (inGroup ? 'green' : 'ghost') + '">' + esc(label) + '</span>' +
-        (inGroup ? '' : '<span class="tag red">已退群</span>') + extras +
+      var kicked = g.leaveKind === 'kicked';
+      if (kicked) {
+        extras += '<span class="hint">踢出 ' + esc(shortTime(g.kickedAt || g.leftAt).slice(5, 16)) +
+          (g.kickedBy ? ' · by ' + esc(g.kickedBy) : '') + '</span>';
+      }
+      return '<div class="detail-item"><span class="tag ' + (inGroup ? 'green' : 'ghost') + '" title="群 OpenID ' + esc(g.groupOpenid || '') + '">' +
+        esc(label) + '</span>' +
+        (inGroup ? '' : (kicked
+          ? '<span class="tag red" title="被踢出去的（档案与历史发言保留）">已被踢出</span>'
+          : '<span class="tag ghost" title="自己退出（档案与历史发言保留）">已退出</span>')) + extras +
         '<span>' + (g.messageCount || 0) + ' 条发言</span>' +
         '<span class="time">' + (inGroup
           ? '最近 ' + esc(shortTime(g.lastSeen).slice(5, 16))
-          : '退群 ' + esc(shortTime(g.leftAt).slice(5, 16))) + '</span></div>';
+          : (kicked ? '踢出 ' : '退群 ') + esc(shortTime(g.leftAt).slice(5, 16))) + '</span></div>';
     });
     if (m.c2cName) {
       groupLines.push('<div class="detail-item"><span class="tag orange">私聊</span>' +
@@ -4400,6 +5026,38 @@
         }).join('') + '</div>'
       : '<div class="hint">还没有改过名（群名片和 QQ 名字分开记，同一种名字真的变了才记一次）</div>');
 
+    var changes = d.changes || [];
+    var FIELD_LABELS = {
+      groupName: '群名片', c2cName: 'QQ 名字', name: '昵称', qqUin: 'QQ 号', joinAt: '入群时间',
+      lastSpeakAt: '最后发言', qunRole: '群身份', inGroup: '群状态',
+    };
+    var SOURCE_LABELS = {
+      official: '同步官方名单', qun: 'Q群导入', event: '进/退群事件', sync: '同步对账', kick: '后台踢出', message: '聊天',
+    };
+    out.push('<div class="block-title">资料变更历史（每项）' + (changes.length ? ' · ' + changes.length + ' 条' : '') + '</div>');
+    if (!changes.length) {
+      out.push('<div class="hint">还没有资料更新记录：点「⚡ 一键获取群成员」/「从 Q群 导入」/ 成员进出群之后，这里会把每个字段的「改前 → 改后」逐条列出来</div>');
+    } else {
+      var changeGroups = {};
+      var changeOrder = [];
+      changes.forEach(function (c) {
+        if (!changeGroups[c.field]) { changeGroups[c.field] = []; changeOrder.push(c.field); }
+        changeGroups[c.field].push(c);
+      });
+      out.push('<div class="detail-list">' + changeOrder.map(function (field) {
+        var list = changeGroups[field];
+        var rowsHtml = list.slice(0, 6).map(function (c) {
+          return '<div class="detail-item"><span class="time">' + esc(shortTime(c.changedAt).slice(5, 16)) + '</span>' +
+            '<span class="tag">' + esc(FIELD_LABELS[field] || field) + '</span>' +
+            (c.groupName ? '<span class="tag ghost" title="群 OpenID ' + esc(c.groupOpenid || '') + '">' + esc(c.groupName) + '</span>' : '') +
+            '<span class="hint">' + esc(c.oldValue || '（空）') + '</span> <span class="hint">→</span> <b>' + esc(c.newValue || '（空）') + '</b>' +
+            '<span class="time">' + esc(SOURCE_LABELS[c.source] || c.source || '') + '</span></div>';
+        }).join('');
+        return rowsHtml + (list.length > 6
+          ? '<div class="hint" style="padding-left:10px">… 还有 ' + (list.length - 6) + ' 条更早的记录</div>' : '');
+      }).join('') + '</div>');
+    }
+
     if (d.checkin) {
       out.push('<div class="block-title">签到 · 全站第 ' + d.checkinRank + ' 名</div>');
       out.push('<div class="detail-list"><div class="detail-item">最近签到 <b>' + esc(d.checkin.last || '—') + '</b> · 累计 <b>' + d.checkin.total + '</b> 次 · 积分 <b>' + d.checkin.points + '</b></div></div>');
@@ -4443,6 +5101,17 @@
     }
 
     $('memberDrawerBody').innerHTML = out.join('');
+    $('memberDrawerBody').querySelectorAll('[data-copy]').forEach(function (btn) {
+      btn.onclick = function () {
+        var text = btn.getAttribute('data-copy') || '';
+        var done = function () { btn.textContent = '已复制'; setTimeout(function () { btn.textContent = '复制'; }, 1200); };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(function () { showAlert('复制失败，请手动选中复制：' + text, 'err'); });
+        } else {
+          showAlert('这个浏览器不支持一键复制，请手动复制：' + text);
+        }
+      };
+    });
     $('memberSaveProfileBtn').onclick = function () {
       var openid = d.profile.openid;
       var scene = d.profile.scene;
@@ -4748,7 +5417,7 @@
         '<label class="hint">报名时长</label><input id="gwarOpenHours" type="number" min="1" max="168" value="24" style="width:70px"> 小时' +
         '<button class="btn primary sm" data-gwar-open>开战</button>' +
         '<span style="width:12px"></span>' +
-        '<input id="gwarChallengeName" placeholder="要约战的公会名" style="width:150px">' +
+        '<input id="gwarChallengeName" placeholder="要约战的公会名（可选）" style="width:150px" data-pick="guild">' +
         '<button class="btn sm" data-gwar-challenge>约战</button></div>' +
         '<div class="hint">规则：每会 8 人首发，三路据点；单路先到 1000 战功夺旗，三面旗定胜负；发言 / 捐献 / 军令都能加战功。</div>';
     }
@@ -5072,7 +5741,7 @@
 
     function optionHtml(item, index) {
       var groups = String(item.groupList || '').split('|').filter(Boolean).map(function (raw) {
-        return { name: raw.slice(1), inGroup: raw.charAt(0) === '+' };
+        return { name: raw.slice(1), inGroup: raw.charAt(0) === '+', kicked: raw.charAt(0) === 'x' };
       });
       if (!groups.length) {
         groups = String(item.groupNames || '').split('|').filter(Boolean).map(function (name) {
@@ -5210,6 +5879,303 @@
       focus: function () { input.focus(); },
     };
   }
+
+// ---- 所有「填群友 / 玩家 / 群」的地方：都能直接选（输入即搜的下拉），也能手填 ----
+  // 用法：给 <input> 加 data-pick="…"
+  //   member 群友 · group 群 · groupcode 群号 · player MC 玩家 · guild 公会
+  //   target 发送目标（群聊场景选群 / 私聊场景选群友）
+  //   cmdTarget 命令控制台目标（按 cmdScene 切）· schedule 定时任务目标（按 schScene 切）
+  // 联动：data-pick-name="inputId" 选中后把昵称填进另一个框；
+  //       data-pick-uuid / data-pick-platform 选中玩家后顺带填 UUID / 平台。
+  var PICK_OPEN = [];
+
+  function placePickMenu(menu, input, minWidth) {
+    if (!menu || menu.style.display === 'none') return;
+    var rect = input.getBoundingClientRect();
+    var width = Math.min(Math.max(rect.width, minWidth || 300), window.innerWidth - 16);
+    var left = Math.min(Math.max(8, rect.left), window.innerWidth - width - 8);
+    var height = Math.min(menu.scrollHeight || 240, 340);
+    var top = rect.bottom + 4;
+    if (top + height > window.innerHeight - 8 && rect.top > height + 12) top = rect.top - height - 4;
+    menu.style.position = 'fixed';
+    menu.style.zIndex = '9999';
+    menu.style.left = left + 'px';
+    menu.style.top = Math.max(8, top) + 'px';
+    menu.style.width = width + 'px';
+  }
+
+  document.addEventListener('mousedown', function (event) {
+    PICK_OPEN.forEach(function (entry) {
+      if (!entry.menu || entry.menu.style.display === 'none') return;
+      if (entry.menu.contains(event.target) || entry.input === event.target) return;
+      entry.close();
+    });
+  }, true);
+  document.addEventListener('scroll', function (event) {
+    var target = event.target;
+    if (target && target.classList && target.classList.contains('picker-menu')) return;
+    PICK_OPEN.forEach(function (entry) {
+      if (entry.menu && entry.menu.style.display !== 'none') entry.close();
+    });
+  }, true);
+  window.addEventListener('resize', function () {
+    PICK_OPEN.forEach(function (entry) {
+      if (entry.menu && entry.menu.style.display !== 'none') placePickMenu(entry.menu, entry.input, 300);
+    });
+  });
+
+  function pickMemberName(item) {
+    return item.name || item.groupName || item.c2cName || '某位群友';
+  }
+
+  function groupPickLabel(g) {
+    return g.displayName || g.name || ('群 ' + String(g.groupOpenid || '').slice(-6));
+  }
+
+  function pickRowHtml(kind, item) {
+    var name = '';
+    var tags = '';
+    var meta = '';
+    if (kind === 'member') {
+      name = pickMemberName(item);
+      var groups = String(item.groupNames || '').split('|').filter(Boolean);
+      if (groups.length) {
+        tags += '<span class="tag">' + esc(groups[0]) + '</span>';
+        if (groups.length > 1) tags += '<span class="tag">+' + (groups.length - 1) + '</span>';
+      }
+      if (item.c2cName) tags += '<span class="tag orange">私聊</span>';
+      if (item.gameName) tags += '<span class="tag green">' + esc(item.gameName) + '</span>';
+      meta = (item.messageCount ? item.messageCount + ' 条' : '没发过言') +
+        (item.lastSeen ? ' · ' + esc(String(item.lastSeen).slice(5, 16)) : '');
+    } else if (kind === 'group' || kind === 'groupcode') {
+      name = groupPickLabel(item);
+      if (item.groupCode) tags += '<span class="tag">群号 ' + esc(item.groupCode) + '</span>';
+      meta = kind === 'groupcode'
+        ? (item.memberCount || 0) + ' 人'
+        : (item.memberCount || 0) + ' 人 · …' + String(item.groupOpenid || '').slice(-6);
+    } else if (kind === 'player') {
+      name = item.name || '';
+      tags += '<span class="tag ' + (item.platform === 'bedrock' ? 'orange' : 'green') + '">' +
+        (item.platform === 'bedrock' ? '基岩' : 'Java') + '</span>';
+      meta = [item.note, item.uuid ? String(item.uuid).slice(0, 8) : ''].filter(Boolean).join(' · ');
+    } else if (kind === 'guild') {
+      name = item.name || '';
+      meta = (item.memberCount || 0) + ' 人' + (item.ownerName ? ' · 会长 ' + item.ownerName : '');
+    }
+    return '<span class="picker-name">' + esc(name) + '</span>' + tags +
+      (meta ? '<span class="picker-meta">' + esc(meta) + '</span>' : '');
+  }
+
+  async function fetchPickRows(kind, keyword, state) {
+    var kw = String(keyword || '').trim();
+    if (kind === 'member') {
+      var scope = (state && state.scopeValue === 'c2c') ? '&scene=c2c' : '&status=active';
+      var data = await api('/api/members/search?limit=30&q=' + encodeURIComponent(kw) + scope);
+      return data.members || [];
+    }
+    if (kind === 'group' || kind === 'groupcode') {
+      var groups = await fetchGroups();
+      var needle = kw.toLowerCase();
+      return groups.filter(function (g) {
+        if (kind === 'groupcode' && !g.groupCode) return false;
+        if (!needle) return true;
+        return (groupPickLabel(g) + ' ' + (g.groupOpenid || '') + ' ' + (g.groupCode || ''))
+          .toLowerCase().indexOf(needle) >= 0;
+      });
+    }
+    if (kind === 'guild') {
+      var gd = await api('/api/guilds?limit=200');
+      var list = gd.guilds || [];
+      var lower = kw.toLowerCase();
+      return list.filter(function (g) {
+        if (!lower) return true;
+        return (String(g.name || '') + ' ' + String(g.ownerName || '')).toLowerCase().indexOf(lower) >= 0;
+      });
+    }
+    if (kind === 'player') return await fetchPlayerPickRows(kw);
+    return [];
+  }
+
+  async function fetchPlayerPickRows(kw) {
+    var rows = [];
+    var seen = {};
+    function push(name, platform, uuid, note) {
+      if (!name) return;
+      var key = String(name).toLowerCase();
+      if (seen[key]) return;
+      seen[key] = 1;
+      rows.push({ name: String(name), platform: platform || 'java', uuid: uuid || '', note: note || '' });
+    }
+    try {
+      var bd = await api('/api/mc/bindings?limit=500');
+      (bd.bindings || []).forEach(function (b) {
+        push(b.playerName, b.platform, b.uuid, b.memberName ? ('已绑定 ' + b.memberName) : '已绑定');
+      });
+    } catch (error) { /* 读不到绑定表也能手填 */ }
+    if (kw) {
+      try {
+        var found = await api('/api/server/psearch?q=' + encodeURIComponent(kw));
+        (found.rows || []).forEach(function (p) {
+          push(p.name, p.platform, p.uuid, p.nickname ? ('昵称 ' + p.nickname) : 'Plan 玩家');
+        });
+      } catch (error) { /* Plan 没开就只列本地绑定过的玩家 */ }
+    }
+    var needle = kw.toLowerCase();
+    return rows.filter(function (r) { return !needle || r.name.toLowerCase().indexOf(needle) >= 0; }).slice(0, 40);
+  }
+
+  var PICK_AFTER = {
+    sendOpenid: function () { renderSendTargets(); },
+    svPlayerQuery: function () { var btn = $('svPlayerSearch'); if (btn) btn.click(); },
+    gachaUser: function () { loadGachaLogs(); },
+    schOpenid: function (item, state) {
+      if (!$('schFormHint')) return;
+      if (state.kind === 'group') $('schFormHint').textContent = '已选群聊：' + groupPickLabel(item);
+      else $('schFormHint').textContent = '已选群友：' + pickMemberName(item);
+    },
+    mcBindQq: function (item) {
+      var nameEl = $('mcBindName');
+      if (nameEl && !nameEl.value.trim() && item.gameName) nameEl.value = item.gameName;
+    }
+  };
+
+  function attachAnyPicker(input, resolver) {
+    var menu = document.createElement('div');
+    menu.className = 'picker-menu pf-float';
+    menu.style.display = 'none';
+    document.body.appendChild(menu);
+    var items = [];
+    var active = -1;
+    var seq = 0;
+    var timer = 0;
+    var state = resolver();
+
+    function close() { menu.style.display = 'none'; menu.innerHTML = ''; active = -1; }
+    function paint() {
+      if (!items.length) {
+        menu.innerHTML = '<div class="picker-empty">没找到匹配的，直接手填也可以</div>';
+        menu.style.display = 'block';
+        return;
+      }
+      menu.innerHTML = '<div class="picker-head"><span>找到 ' + items.length + ' 项</span><span>↑↓ 选 · 回车确认 · 也能手填</span></div>' +
+        items.map(function (item, i) {
+          return '<button type="button" class="picker-opt' + (i === active ? ' active' : '') + '" data-idx="' + i + '">' +
+            pickRowHtml(state.kind, item) + '</button>';
+        }).join('');
+      menu.style.display = 'block';
+      placePickMenu(menu, input, 300);
+    }
+    function load() {
+      var mine = ++seq;
+      Promise.resolve(fetchPickRows(state.kind, input.value.trim(), state)).then(function (rows) {
+        if (mine !== seq) return;
+        items = rows || [];
+        active = items.length ? 0 : -1;
+        paint();
+      }).catch(function (error) {
+        if (mine !== seq) return;
+        items = [];
+        menu.innerHTML = '<div class="picker-empty">' + esc((error && error.message) || '读取失败，直接手填也可以') + '</div>';
+        menu.style.display = 'block';
+        placePickMenu(menu, input, 300);
+      });
+    }
+    function pick(index) {
+      var item = items[index];
+      if (!item) return;
+      close();
+      if (state.kind === 'member') {
+        input.value = item.openid || '';
+        var nameId = input.getAttribute('data-pick-name');
+        if (nameId && $(nameId)) $(nameId).value = pickMemberName(item);
+      } else if (state.kind === 'group') {
+        input.value = item.groupOpenid || '';
+      } else if (state.kind === 'groupcode') {
+        input.value = item.groupCode || '';
+        rememberQunGroupCode();
+        var sel = $('qunGroup');
+        if (sel) {
+          for (var i = 0; i < sel.options.length; i += 1) {
+            if (sel.options[i].value === item.groupOpenid) { sel.selectedIndex = i; break; }
+          }
+        }
+      } else if (state.kind === 'player') {
+        input.value = item.name || '';
+        var uuidId = input.getAttribute('data-pick-uuid');
+        if (uuidId && $(uuidId) && item.uuid) $(uuidId).value = item.uuid;
+        var platId = input.getAttribute('data-pick-platform');
+        if (platId && $(platId) && item.platform) $(platId).value = item.platform;
+      } else if (state.kind === 'guild') {
+        input.value = item.name || '';
+      }
+      if (PICK_AFTER[input.id]) PICK_AFTER[input.id](item, state);
+    }
+    function open() { state = resolver(); load(); }
+
+    input.addEventListener('focus', open);
+    input.addEventListener('click', function () { if (menu.style.display === 'none') open(); });
+    input.addEventListener('input', function () {
+      clearTimeout(timer);
+      timer = setTimeout(open, 160);
+    });
+    input.addEventListener('keydown', function (event) {
+      if (menu.style.display === 'none') return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (!items.length) return;
+        event.preventDefault();
+        active = (active + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        paint();
+        var box = menu.querySelector('.picker-opt.active');
+        if (box) box.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      if (event.key === 'Enter') {
+        if (active >= 0 && items[active]) { event.preventDefault(); pick(active); }
+        return;
+      }
+      if (event.key === 'Escape') close();
+    });
+    menu.addEventListener('mousedown', function (event) {
+      var btn = event.target.closest('[data-idx]');
+      if (!btn) return;
+      event.preventDefault();
+      pick(Number(btn.getAttribute('data-idx')));
+    });
+    var obs = new MutationObserver(function () { if (menu.style.display === 'block') placePickMenu(menu, input, 300); });
+    obs.observe(menu, { attributes: true, attributeFilter: ['style'], childList: true });
+    PICK_OPEN.push({ input: input, menu: menu, close: close });
+    return { open: open, close: close };
+  }
+
+  function resolvePick(input) {
+    var kind = input.getAttribute('data-pick');
+    if (kind === 'target') {
+      return currentSendScene() === 'group' ? { kind: 'group' } : { kind: 'member', scopeValue: 'c2c' };
+    }
+    if (kind === 'cmdTarget') {
+      return cmdSceneValue() === 'group' ? { kind: 'group' } : { kind: 'member', scopeValue: 'c2c' };
+    }
+    if (kind === 'schedule') {
+      return ($('schScene') && $('schScene').value === 'group') ? { kind: 'group' } : { kind: 'member', scopeValue: 'c2c' };
+    }
+    return { kind: kind };
+  }
+
+  // 任何带 data-pick 的输入框（含之后动态生成的）一聚焦就挂上候选下拉
+  document.addEventListener('focusin', function (event) {
+    var input = event.target;
+    if (!input || input.tagName !== 'INPUT' || !input.getAttribute) return;
+    if (!input.getAttribute('data-pick')) return;
+    PICK_OPEN = PICK_OPEN.filter(function (entry) { return entry.input && entry.input.isConnected; });
+    // 焦点换到别的框（Tab 键 / 脚本 focus 不会触发 mousedown）：把之前打开的下拉先收起来
+    PICK_OPEN.forEach(function (entry) {
+      if (entry.input !== input && entry.menu && entry.menu.style.display !== 'none') entry.close();
+    });
+    if (input.__pickAttached) return;
+    input.__pickAttached = true;
+    var handle = attachAnyPicker(input, function () { return resolvePick(input); });
+    handle.open();
+  });
 
   function wireGuildPicker() {
     if (!guildState.adding || !guildState.detail) return;
@@ -5599,7 +6565,7 @@
           + '</tbody></table></div>'
         : '<div class="act-empty">还没有人报名</div>')
       + '<div class="act-tpl" style="border-bottom:0;margin-top:8px">'
-      + '<div class="act-tpl-main"><input id="actAddOpenid" placeholder="补录 openid" style="min-width:200px"> '
+      + '<div class="act-tpl-main"><input id="actAddOpenid" placeholder="补录 openid（聚焦可选群友）" style="min-width:200px" data-pick="member" data-pick-name="actAddName"> '
       + '<input id="actAddName" placeholder="昵称（可选）" style="min-width:120px"></div>'
       + '<button class="btn sm" data-act="add-signup" data-id="' + a.id + '">➕ 补录</button></div>'
       + '</div>';
@@ -6677,6 +7643,111 @@
     btn.disabled = false;
     btn.textContent = '同步群成员';
   };
+  // ---- 群友档案 v2：一键获取群成员 / 勾选批量踢出 / 按维度筛人踢出 ----
+  $('memberFetchAllBtn').onclick = async function () {
+    var btn = $('memberFetchAllBtn');
+    var scope = scopeGroup($('memberScope').value);
+    btn.disabled = true;
+    btn.textContent = '获取中…';
+    try {
+      var result = await api('/api/members/sync', {
+        method: 'POST',
+        body: JSON.stringify(scope ? { groupOpenid: scope } : { allGroups: true }),
+      });
+      groupCache = [];
+      await loadMembers();
+      var failed = (result.failed || []).length;
+      showAlert(
+        '已获取 ' + (scope ? '「' + groupLabelOf(scope) + '」' : (result.groups || 1) + ' 个群') + ' 的成员名单（官方 ' + (result.fetched || 0) + ' 人）\n' +
+        '新增 ' + (result.added || 0) + ' 人 · 标记已退出 ' + (result.left || 0) + ' 人 · 资料变更已写进「资料变更历史」' +
+        (failed ? '\n' + failed + ' 个群拉取失败（机器人可能不在群里 / 没权限）' : ''),
+        failed ? 'err' : '',
+      );
+    } catch (error) { showAlert(error.message, 'err'); }
+    btn.disabled = false;
+    btn.textContent = '⚡ 一键获取群成员';
+  };
+  $('memberKickBtn').onclick = function () {
+    var items = memberPickedList().map(function (p) { return { openid: p.openid, name: p.name }; });
+    openKickConfirm($('kickGroup').value, items);
+  };
+  $('memberPickClearBtn').onclick = function () { memberPicked = {}; renderMemberTable(); };
+  $('kickPreviewBtn').onclick = kickPreview;
+  $('kickClearBtn').onclick = function () {
+    ['kickLastSpeakDays', 'kickLastSeenDays', 'kickJoinedBeforeDays', 'kickMaxMessages', 'kickMaxPoints', 'kickLastMcOnlineDays']
+      .forEach(function (id) { $(id).value = ''; });
+    $('kickNeverSpoke').checked = false;
+    $('kickActivity').value = '';
+    kickResetResult();
+  };
+  $('kickSelectedBtn').onclick = function () {
+    var items = kickCandidateRows.filter(function (r) { return kickCandidatePicked[r.openid]; })
+      .map(function (r) { return { openid: r.openid, name: r.name }; });
+    openKickConfirm($('kickGroup').value, items);
+  };
+  ['kickPickAll', 'kickPickAllHead'].forEach(function (id) {
+    var el = $(id);
+    if (el) el.onchange = function () { kickToggleAll(el.checked); };
+  });
+  $('kickCancelBtn').onclick = function () { kickPending = null; $('kickConfirmBox').hidden = true; };
+  $('kickDoBtn').onclick = async function () {
+    if (!kickPending) return;
+    var confirmText = $('kickConfirmText').value.trim();
+    if (confirmText !== (kickMeta.confirmText || '确认踢出')) {
+      showAlert('请输入「' + (kickMeta.confirmText || '确认踢出') + '」完成二次确认', 'err');
+      $('kickConfirmText').focus();
+      return;
+    }
+    var btn = $('kickDoBtn');
+    btn.disabled = true;
+    btn.textContent = '踢出中…';
+    try {
+      var data = await api('/api/members/kick', {
+        method: 'POST',
+        body: JSON.stringify({
+          groupOpenid: kickPending.groupOpenid,
+          openids: kickPending.items.map(function (it) { return it.openid; }),
+          confirm: confirmText,
+          password: $('kickPasswordInput').value,
+        }),
+      });
+      var removed = data.removed || [];
+      var failed = data.failed || [];
+      var msg = '已踢出 ' + removed.length + ' 人（官方分 ' + (data.batches || 0) + ' 批，每批最多 20 人）';
+      if (failed.length) {
+        msg += '\n失败 ' + failed.length + ' 人：' + failed.slice(0, 3).map(function (f) {
+          return String(f.openid).slice(0, 10) + '… ' + f.error;
+        }).join('；');
+      }
+      showAlert(msg, failed.length ? 'err' : '');
+      $('kickConfirmHint').textContent = msg;
+      if (failed.length === 0) $('kickConfirmBox').hidden = true;
+      kickPending = null;
+      memberPicked = {};
+      kickCandidatePicked = {};
+      kickRenderCandidates();
+      loadMembers();
+    } catch (error) {
+      showAlert(error.message, 'err');
+    }
+    btn.disabled = false;
+    btn.textContent = '确认执行踢出';
+  };
+  $('kickPasswordSaveBtn').onclick = async function () {
+    var value = $('kickPasswordSet').value.trim();
+    var btn = $('kickPasswordSaveBtn');
+    btn.disabled = true;
+    try {
+      var data = await api('/api/settings', { method: 'POST', body: JSON.stringify({ memberAdmin: { kickPassword: value } }) });
+      var set = !!(data.settings && data.settings.memberAdmin && data.settings.memberAdmin.kickPassword);
+      $('kickPasswordHint').textContent = set ? '已设置：踢人时必须输入密码' : '未设置：只需输入「确认踢出」';
+      kickMeta.passwordRequired = set;
+      $('kickPasswordSet').value = '';
+      showAlert(set ? '踢人确认密码已保存' : '踢人确认密码已清除');
+    } catch (error) { showAlert(error.message, 'err'); }
+    btn.disabled = false;
+  };
+
   // ---------- Q 群管家（qun.qq.com）导入 ----------
   var QUN_COOKIE_KEY = 'qqbot.qun.cookie';
   var QUN_GROUPCODE_KEY = 'qqbot.qun.groupcode';
@@ -7315,6 +8386,250 @@
   $('wcPreviewBtn').onclick = previewWelcome;
   $('wcTestBtn').onclick = sendWelcomeTest;
   $('wcGroups').onchange = function () { wcState.picked = wcPicked(); };
+
+// ---- 海龟汤（群玩法 → 🕵️ 海龟汤） ----
+  var soupLibState = { page: 0, size: 20, q: '', total: 0 };
+
+  function soupStatusLabel(status) {
+    if (status === 'playing') return { text: '进行中', cls: 'green' };
+    if (status === 'solved') return { text: '已猜中', cls: 'orange' };
+    if (status === 'revealed') return { text: '已揭底', cls: '' };
+    if (status === 'abandoned') return { text: '已放弃', cls: 'ghost' };
+    return { text: status || '—', cls: '' };
+  }
+
+  function soupSceneLabel(sceneKey) {
+    var key = String(sceneKey || '');
+    if (key.indexOf('group:') === 0) return groupLabelOf(key.slice(6));
+    if (key.indexOf('c2c:') === 0) return '私聊 · ' + key.slice(4, 12) + '…';
+    return key || '—';
+  }
+
+  async function loadSoup() {
+    try {
+      var data = await api('/api/soup/overview');
+      var s = data.settings || {};
+      $('soupEnabled').value = s.enabled === false ? '0' : '1';
+      $('soupAiJudge').value = s.aiJudge === false ? '0' : '1';
+      $('soupMaxQuestions').value = s.maxQuestions ?? 30;
+      $('soupMaxHints').value = s.maxHints ?? 3;
+      $('soupReward').value = s.rewardPoints ?? 15;
+      $('soupCooldown').value = s.cooldownSec ?? 3;
+      var stats = data.stats || {};
+      var lib = data.library || {};
+      $('soupState').textContent = (s.enabled === false ? '已关闭' : '开启中') +
+        (data.aiReady ? '' : ' · 没配大模型（裁判 / 猜底只能走本地判断）');
+      $('soupStatLibrary').textContent = guildNum(lib.total || 0);
+      $('soupStatLibHint').textContent = (Object.keys(lib.bySource || {}).length || 0) + ' 个开源题库 · 简单 ' +
+        (lib.byDifficulty && lib.byDifficulty['1'] ? guildNum(lib.byDifficulty['1']) : 0) + ' / 中等 ' +
+        (lib.byDifficulty && lib.byDifficulty['2'] ? guildNum(lib.byDifficulty['2']) : 0) + ' / 烧脑 ' +
+        (lib.byDifficulty && lib.byDifficulty['3'] ? guildNum(lib.byDifficulty['3']) : 0);
+      $('soupStatToday').textContent = guildNum(stats.todayTotal || 0);
+      $('soupStatTodayHint').textContent = '今日猜中 ' + guildNum(stats.todaySolved || 0) + ' 局';
+      $('soupStatPlaying').textContent = guildNum(stats.playing || 0);
+      $('soupStatTotal').textContent = guildNum(stats.total || 0);
+      $('soupStatTotalHint').textContent = '猜中 ' + guildNum(stats.solved || 0) + ' · 揭底 ' + guildNum(stats.revealed || 0);
+      $('soupLibCount').textContent = guildNum(lib.total || 0);
+      $('soupHint').textContent = '';
+      var blockedIds = (s && s.blocked) ? s.blocked : [];
+      $('soupBlockedInput').value = blockedIds.join(', ');
+      var blockedCount = (data.blocked && data.blocked.count) || blockedIds.length;
+      var available = (data.blocked && data.blocked.available !== undefined) ? data.blocked.available : (Number(lib.total || 0) - blockedCount);
+      $('soupStatAvailable').textContent = guildNum(available);
+      $('soupStatBlockedHint').textContent = '已屏蔽 ' + guildNum(blockedCount) + ' 道 · 题库 ' + guildNum(lib.total || 0) + ' 道';
+      $('soupBlockedSummary').textContent = '已屏蔽 ' + guildNum(blockedCount) + ' 道 · 可用 ' + guildNum(available) + ' 道（上限 ' + guildNum((data.blocked && data.blocked.max) || 5000) + '）';
+      loadSoupBlockedList();
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  // ---- 海龟汤：屏蔽 / 下架题号 ----
+  async function loadSoupBlockedList() {
+    try {
+      var data = await api('/api/soup/blocked?limit=200');
+      var rows = data.rows || [];
+      $('soupBlockedCard').style.display = rows.length ? '' : 'none';
+      $('soupBlockedEmpty').style.display = rows.length ? 'none' : '';
+      $('soupBlockedEmpty').textContent = rows.length ? '' : '还没有屏蔽任何题。';
+      $('soupBlockedBody').innerHTML = rows.map(function (row) {
+        return '<tr><td class="mono">#' + row.id + '</td><td>' + esc(row.riddle) + '</td><td style="white-space:nowrap"><span class="tag">' +
+          esc(row.difficultyLabel || '') + '</span></td><td class="hint" style="white-space:nowrap" title="' + esc(row.sourceLabel || '') + '">' +
+          esc(row.source || '') + '</td>' +
+          '<td style="white-space:nowrap"><button class="btn sm" data-soup-puzzle="' + row.id + '">看汤底</button> ' +
+          '<button class="btn sm" data-soup-unblock="' + row.id + '">解禁</button></td></tr>';
+      }).join('');
+      $('soupBlockedBody').querySelectorAll('[data-soup-puzzle]').forEach(function (btn) {
+        btn.onclick = function () { showSoupPuzzle(btn.getAttribute('data-soup-puzzle')); };
+      });
+      $('soupBlockedBody').querySelectorAll('[data-soup-unblock]').forEach(function (btn) {
+        btn.onclick = function () { toggleSoupBlock(btn.getAttribute('data-soup-unblock'), true); };
+      });
+      if (data.total > rows.length) {
+        $('soupBlockedEmpty').style.display = '';
+        $('soupBlockedEmpty').textContent = '只列出前 200 道，共 ' + data.total + ' 道（剩下的可在上面的输入框里按题号解禁）。';
+      }
+    } catch (error) { /* 列表加载失败不影响配置 */ }
+  }
+
+  function soupBlockedHint(text, isErr) {
+    $('soupBlockedHint').textContent = text || '';
+    if (isErr) showAlert(text, 'err');
+  }
+
+  async function saveSoupBlocked() {
+    var text = String($('soupBlockedInput').value || '').trim();
+    if (!text) { soupBlockedHint('要屏蔽哪些题？先填题号再保存（全部解禁要点右边的按钮）', true); return; }
+    try {
+      var data = await api('/api/soup/block', { method: 'POST', body: JSON.stringify({ ids: text }) });
+      await loadSoup();
+      await loadSoupLibrary();
+      soupBlockedHint('已保存 ✅ 现在共屏蔽 ' + guildNum(data.blockedCount) + ' 道，可用 ' + guildNum(data.available) + ' 道（新增 ' + (data.added || 0) + ' 道）');
+    } catch (error) { soupBlockedHint(error.message, true); }
+  }
+
+  async function clearSoupBlocked() {
+    if (!confirm('把屏蔽 / 下架的题号全部解禁？（所有题都会重新能被抽到）')) return;
+    try {
+      var data = await api('/api/soup/unblock', { method: 'POST', body: JSON.stringify({ all: true }) });
+      await loadSoup();
+      await loadSoupLibrary();
+      soupBlockedHint('已全部解禁 ✅ 可用 ' + guildNum(data.available) + ' 道');
+    } catch (error) { soupBlockedHint(error.message, true); }
+  }
+
+  async function toggleSoupBlock(id, unblock) {
+    try {
+      var data = await api(unblock ? '/api/soup/unblock' : '/api/soup/block', {
+        method: 'POST', body: JSON.stringify({ ids: [Number(id)] }),
+      });
+      await loadSoup();
+      await loadSoupLibrary();
+      soupBlockedHint((unblock ? '已解禁 #' : '已屏蔽 #') + id + ' · 现在共屏蔽 ' + guildNum(data.blockedCount) + ' 道');
+    } catch (error) { soupBlockedHint(error.message, true); }
+  }
+
+  async function saveSoupConfig() {
+    var payload = {
+      soup: {
+        enabled: $('soupEnabled').value === '1',
+        aiJudge: $('soupAiJudge').value === '1',
+        maxQuestions: Number($('soupMaxQuestions').value || 0),
+        maxHints: Number($('soupMaxHints').value || 0),
+        rewardPoints: Number($('soupReward').value || 0),
+        cooldownSec: Number($('soupCooldown').value || 0),
+      },
+    };
+    try {
+      await api('/api/settings', { method: 'POST', body: JSON.stringify(payload) });
+      await loadSoup();
+      $('soupHint').textContent = '已保存 ✅ 立即生效';
+    } catch (error) {
+      $('soupHint').textContent = error.message;
+      showAlert(error.message, 'err');
+    }
+  }
+
+  async function loadSoupGames() {
+    try {
+      var params = new URLSearchParams();
+      if ($('soupGameStatus').value) params.set('status', $('soupGameStatus').value);
+      if ($('soupGameDay').value) params.set('day', $('soupGameDay').value);
+      params.set('limit', '30');
+      var data = await api('/api/soup/games?' + params.toString());
+      $('soupGameHint').textContent = '共 ' + guildNum(data.total || 0) + ' 局，显示最近 ' + ((data.rows || []).length) + ' 局';
+      $('soupGameBody').innerHTML = (data.rows || []).map(function (row, index) {
+        var st = soupStatusLabel(row.status);
+        return '<tr><td>' + (index + 1) + '</td><td>' + esc(soupSceneLabel(row.sceneKey)) + '</td><td><span class="mono">#' +
+          row.puzzleId + '</span> ' + esc(row.title || '') + ' <span class="tag">' + esc(row.difficultyLabel || '') + '</span></td><td><span class="tag ' +
+          st.cls + '">' + st.text + '</span></td><td>' + esc(row.startedByName || '—') + '</td><td>问 ' +
+          (row.questions || 0) + ' · 提示 ' + (row.hints || 0) + '</td><td>' + esc(row.solvedByName || '—') +
+          '</td><td class="mono">' + esc(String(row.createdAt || '').slice(5, 16)) + '</td></tr>';
+      }).join('') || '<tr><td colspan="8">还没有海龟汤对局～ 去群里发 /海龟汤 试试</td></tr>';
+    } catch (error) {
+      $('soupGameBody').innerHTML = '<tr><td colspan="8">' + esc(error.message) + '</td></tr>';
+    }
+  }
+
+  async function showSoupPuzzle(id) {
+    try {
+      var row = await api('/api/soup/puzzle?id=' + encodeURIComponent(id));
+      $('soupPuzzleCard').style.display = '';
+      $('soupPuzzleCard').innerHTML =
+        '<div class="btn-row" style="justify-content:space-between"><h3 style="margin:0">#' + row.id + ' · ' +
+        esc(row.difficultyLabel || '') + ' · ' + esc(row.sourceLabel || row.source || '') +
+        (row.blocked ? ' <span class="tag red">已屏蔽 / 下架</span>' : '') + '</h3>' +
+        '<div class="btn-row"><button class="btn sm" id="soupPuzzleToggle">' + (row.blocked ? '解禁' : '屏蔽 / 下架') +
+        '</button><button class="btn sm" id="soupPuzzleClose">收起</button></div></div>' +
+        '<div style="margin-top:8px"><b>汤面</b><div style="white-space:pre-wrap">' + esc(row.riddle) + '</div></div>' +
+        '<div style="margin-top:8px"><b>汤底</b><div style="white-space:pre-wrap">' + esc(row.answer) + '</div></div>' +
+        ((row.clues && row.clues.length) ? '<div style="margin-top:8px"><b>提示</b><div>' +
+          row.clues.map(function (c) { return esc(c); }).join('<br>') + '</div></div>' : '');
+      $('soupPuzzleClose').onclick = function () { $('soupPuzzleCard').style.display = 'none'; };
+      $('soupPuzzleToggle').onclick = function () {
+        toggleSoupBlock(row.id, !!row.blocked).then(function () {
+          $('soupPuzzleCard').style.display = 'none';
+        });
+      };
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  async function loadSoupLibrary() {
+    try {
+      var params = new URLSearchParams();
+      params.set('limit', soupLibState.size);
+      params.set('offset', soupLibState.page * soupLibState.size);
+      if (soupLibState.q) params.set('q', soupLibState.q);
+      var data = await api('/api/soup/search?' + params.toString());
+      soupLibState.total = Number(data.total || 0);
+      var pages = Math.max(1, Math.ceil(soupLibState.total / soupLibState.size));
+      $('soupLibHint').textContent = (soupLibState.q ? '匹配 ' : '共 ') + guildNum(soupLibState.total) +
+        ' 题 · 第 ' + (soupLibState.page + 1) + ' / ' + pages + ' 页';
+      $('soupLibBody').innerHTML = (data.rows || []).map(function (row) {
+        return '<tr' + (row.blocked ? ' style="opacity:.55"' : '') + '><td class="mono">#' + row.id +
+          (row.blocked ? ' <span class="tag red">已屏蔽</span>' : '') + '</td><td>' + esc(row.riddle) +
+          '</td><td style="white-space:nowrap"><span class="tag">' +
+          esc(row.difficultyLabel || '') + '</span></td><td class="hint" style="white-space:nowrap" title="' + esc(row.sourceLabel || '') + '">' +
+          esc(row.source || '') + '</td>' +
+          '<td style="white-space:nowrap"><button class="btn sm" data-soup-puzzle="' + row.id + '">看汤底</button> ' +
+          '<button class="btn sm" data-soup-toggle="' + row.id + '" data-soup-blocked="' + (row.blocked ? '1' : '') + '">' +
+          (row.blocked ? '解禁' : '屏蔽') + '</button></td></tr>';
+      }).join('') || '<tr><td colspan="5">没有匹配的题</td></tr>';
+      $('soupLibBody').querySelectorAll('[data-soup-puzzle]').forEach(function (btn) {
+        btn.onclick = function () { showSoupPuzzle(btn.getAttribute('data-soup-puzzle')); };
+      });
+      $('soupLibBody').querySelectorAll('[data-soup-toggle]').forEach(function (btn) {
+        btn.onclick = function () {
+          toggleSoupBlock(btn.getAttribute('data-soup-toggle'), btn.getAttribute('data-soup-blocked') === '1');
+        };
+      });
+    } catch (error) {
+      $('soupLibBody').innerHTML = '<tr><td colspan="5">' + esc(error.message) + '</td></tr>';
+    }
+  }
+
+  $('reloadSoupBtn').onclick = function () { loadSoup(); loadSoupGames(); loadSoupLibrary(); };
+  $('soupSaveBtn').onclick = saveSoupConfig;
+  $('soupBlockedSaveBtn').onclick = saveSoupBlocked;
+  $('soupBlockedClearBtn').onclick = clearSoupBlocked;
+  $('soupGameSearchBtn').onclick = loadSoupGames;
+  $('soupGameStatus').onchange = loadSoupGames;
+  $('soupSearchBtn').onclick = function () {
+    soupLibState.q = $('soupSearchInput').value.trim();
+    soupLibState.page = 0;
+    loadSoupLibrary();
+  };
+  $('soupSearchInput').onkeydown = function (event) { if (event.key === 'Enter') $('soupSearchBtn').click(); };
+  $('soupSearchSize').onchange = function () { soupLibState.size = Number(this.value) || 20; soupLibState.page = 0; loadSoupLibrary(); };
+  $('soupLibPrev').onclick = function () { if (soupLibState.page > 0) { soupLibState.page -= 1; loadSoupLibrary(); } };
+  $('soupLibNext').onclick = function () {
+    var pages = Math.max(1, Math.ceil(soupLibState.total / soupLibState.size));
+    if (soupLibState.page + 1 < pages) { soupLibState.page += 1; loadSoupLibrary(); }
+  };
+  $('soupSearchId').onkeydown = function (event) {
+    if (event.key !== 'Enter') return;
+    var id = Number(String(this.value || '').trim());
+    if (!Number.isFinite(id) || id < 1) { showAlert('填正确的题号（1 ~ 题库总数）', 'err'); return; }
+    showSoupPuzzle(Math.trunc(id));
+  };
 
   $('reloadFavorBtn').onclick = loadFavor;
   $('reloadFunBtn').onclick = function () { loadFun(); loadFunDigestConfig(); };

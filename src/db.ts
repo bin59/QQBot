@@ -233,6 +233,29 @@ export interface LoveSaveRow {
   updatedAt: string;
 }
 
+/** 海龟汤对局：每开一局插一行，status='playing' 的那行就是当前进行中的一局。 */
+export interface SoupGameRow {
+  id: number;
+  /** group:<群openid> 或 c2c:<用户openid>：每个会话各自一局 */
+  sceneKey: string;
+  puzzleId: number;
+  /** playing / solved / revealed / abandoned */
+  status: string;
+  startedBy: string;
+  startedByName: string;
+  solvedBy: string;
+  solvedByName: string;
+  /** 已提问次数 */
+  questions: number;
+  /** 已用提示次数 */
+  hints: number;
+  /** 开局日（YYYY-MM-DD，东八区） */
+  day: string;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string;
+}
+
 export interface MessageRow {
   id: string;
   scene: string;
@@ -288,6 +311,10 @@ export interface MemberRow {
   activeGroups: number;
   /** 已经退出的群数量 */
   leftGroups: number;
+  /** 其中有几个群是被踢出去的（thinking 状态里标「已被踢出」） */
+  kickedGroups: number;
+  /** 最近一次发言（优先 Q 群管家的群内最后发言，没有就用最近活跃） */
+  lastSpeakAt: string;
 }
 
 /** 群目录：机器人见过的群 + 名字（名字靠官方接口刷新，拿不到就留空用尾号兜底）。 */
@@ -354,8 +381,47 @@ export interface MemberGroupRow {
   lastSpeakAt: string;
   /** 群身份：0 成员 / 1 管理员 / 2 群主（Q 群管家口径） */
   qunRole: number;
+  /** 离开方式：'' 还在群里 / 'left' 自己退的（或同步发现不在了）/ 'kicked' 被踢出 */
+  leaveKind: string;
+  /** 谁踢的（仅 leaveKind='kicked' 有值） */
+  kickedBy: string;
+  /** 被踢时间，未知空串 */
+  kickedAt: string;
   firstSeen: string;
   lastSeen: string;
+}
+
+/** 群友资料变更流水（每个字段一条）：改名前 → 改名后，谁改的 / 什么时候。 */
+export interface MemberChangeRow {
+  id: number;
+  openid: string;
+  /** 群相关字段（inGroup / joinAt / lastSpeakAt / qunRole …）属于哪个群；跨群的字段为空串 */
+  groupOpenid: string;
+  groupName: string;
+  /** groupName / c2cName / qqUin / joinAt / lastSpeakAt / qunRole / inGroup … */
+  field: string;
+  oldValue: string;
+  newValue: string;
+  /** official（同步官方名单）/ qun（Q群导入）/ event（进出群事件）/ kick（后台踢出） */
+  source: string;
+  changedAt: string;
+}
+
+/** 后台「批量管理」筛人用的：某群某人的群内档案 + 积分 + 绑定的游戏名。 */
+export interface MemberGroupProfileRow {
+  openid: string;
+  name: string;
+  qqUin: string;
+  messageCount: number;
+  inGroup: boolean;
+  leaveKind: string;
+  lastSeen: string;
+  lastSpeakAt: string;
+  joinAt: string;
+  qunRole: number;
+  points: number;
+  /** 绑定的 MC 角色名，逗号分隔（没绑就是空串） */
+  gameNames: string;
 }
 
 /** 后台「选群友」组件用的精简成员：一个 OpenID 一行，带游戏角色与公会归属。 */
@@ -497,6 +563,8 @@ export interface MemberDetail {
   nameHistory: MemberNameRow[];
   /** 待过的群（含各自发言数），新的在前。 */
   groups: MemberGroupRow[];
+  /** 资料变更历史（每个字段的改前 → 改后），新的在前。 */
+  changes: MemberChangeRow[];
 }
 
 /** 钓鱼收入只有 20% 计入等级经验，避免钓得多的人等级虚高。 */
@@ -1221,6 +1289,20 @@ export class Database {
           KEY \`idx_group_code\` (\`group_code\`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+        `CREATE TABLE IF NOT EXISTS ${this.t('member_changes')} (
+          \`id\` BIGINT NOT NULL AUTO_INCREMENT,
+          \`openid\` VARCHAR(255) NOT NULL,
+          \`group_openid\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`field\` VARCHAR(32) NOT NULL DEFAULT '',
+          \`old_value\` VARCHAR(500) NOT NULL DEFAULT '',
+          \`new_value\` VARCHAR(500) NOT NULL DEFAULT '',
+          \`source\` VARCHAR(24) NOT NULL DEFAULT '',
+          \`changed_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`id\`),
+          KEY \`idx_member_changes_openid\` (\`openid\`, \`id\`),
+          KEY \`idx_member_changes_field\` (\`field\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
         `CREATE TABLE IF NOT EXISTS ${this.t('member_names')} (
           \`id\` BIGINT NOT NULL AUTO_INCREMENT,
           \`openid\` VARCHAR(255) NOT NULL,
@@ -1839,6 +1921,26 @@ export class Database {
           \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
           PRIMARY KEY (\`openid\`, \`character_id\`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+        'CREATE TABLE IF NOT EXISTS ' + this.t('soup_games') + ' (' +
+          ' id BIGINT NOT NULL AUTO_INCREMENT,' +
+          ' scene_key VARCHAR(255) NOT NULL,' +
+          ' puzzle_id INT NOT NULL,' +
+          " status VARCHAR(16) NOT NULL DEFAULT 'playing'," +
+          " started_by VARCHAR(255) NOT NULL DEFAULT ''," +
+          " started_by_name VARCHAR(255) NOT NULL DEFAULT ''," +
+          " solved_by VARCHAR(255) NOT NULL DEFAULT ''," +
+          " solved_by_name VARCHAR(255) NOT NULL DEFAULT ''," +
+          ' questions INT NOT NULL DEFAULT 0,' +
+          ' hints INT NOT NULL DEFAULT 0,' +
+          " day VARCHAR(10) NOT NULL DEFAULT ''," +
+          ' finished_at DATETIME(3) DEFAULT NULL,' +
+          ' created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),' +
+          ' updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),' +
+          ' PRIMARY KEY (id),' +
+          ' KEY idx_soup_scene (scene_key, status),' +
+          ' KEY idx_soup_day (day)' +
+        ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
       ];
       for (const statement of ddl) await conn.query(statement);
       this.log.info('数据库表已就绪', { database: this.dbName, prefix: this.prefix, tables: ddl.length });
@@ -1856,6 +1958,10 @@ export class Database {
       await this.ensureColumn(conn, 'member_groups', 'last_speak_at', '`last_speak_at` DATETIME(3) DEFAULT NULL');
       await this.ensureColumn(conn, 'member_groups', 'qun_role', '`qun_role` TINYINT NOT NULL DEFAULT 0');
       await this.ensureColumn(conn, 'member_groups', 'qun_synced_at', '`qun_synced_at` DATETIME(3) DEFAULT NULL');
+      // 20261223：离开方式（自己退的 left / 被踢的 kicked）与踢人记录
+      await this.ensureColumn(conn, 'member_groups', 'leave_kind', "`leave_kind` VARCHAR(16) NOT NULL DEFAULT ''");
+      await this.ensureColumn(conn, 'member_groups', 'kicked_by', "`kicked_by` VARCHAR(255) NOT NULL DEFAULT ''");
+      await this.ensureColumn(conn, 'member_groups', 'kicked_at', '`kicked_at` DATETIME(3) DEFAULT NULL');
       await this.ensureColumn(conn, 'groups', 'group_code', "`group_code` VARCHAR(20) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'custom_commands', 'aliases', "`aliases` VARCHAR(1000) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'guilds', 'description', "`description` VARCHAR(1000) NOT NULL DEFAULT ''");
@@ -2939,6 +3045,135 @@ export class Database {
     return result.affectedRows;
   }
 
+  // ---- 海龟汤（soup_games） ----
+
+  private soupGameSelect(): string {
+    const T = this.t('soup_games');
+    return 'SELECT id, scene_key AS sceneKey, puzzle_id AS puzzleId, status,' +
+      ' started_by AS startedBy, started_by_name AS startedByName,' +
+      ' solved_by AS solvedBy, solved_by_name AS solvedByName,' +
+      ' questions, hints, day,' +
+      " DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS createdAt," +
+      " DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updatedAt," +
+      " IFNULL(DATE_FORMAT(finished_at, '%Y-%m-%d %H:%i:%s'), '') AS finishedAt" +
+      ' FROM ' + T;
+  }
+
+  private normalizeSoupRow(row: RowDataPacket): SoupGameRow {
+    return {
+      id: Number(row.id ?? 0),
+      sceneKey: String(row.sceneKey ?? ''),
+      puzzleId: Number(row.puzzleId ?? 0),
+      status: String(row.status ?? 'playing'),
+      startedBy: String(row.startedBy ?? ''),
+      startedByName: String(row.startedByName ?? ''),
+      solvedBy: String(row.solvedBy ?? ''),
+      solvedByName: String(row.solvedByName ?? ''),
+      questions: Number(row.questions ?? 0),
+      hints: Number(row.hints ?? 0),
+      day: String(row.day ?? ''),
+      createdAt: String(row.createdAt ?? ''),
+      updatedAt: String(row.updatedAt ?? ''),
+      finishedAt: String(row.finishedAt ?? ''),
+    };
+  }
+
+  async getSoupGame(id: number): Promise<SoupGameRow | null> {
+    const rows = await this.q<RowDataPacket[]>(this.soupGameSelect() + ' WHERE id = ? LIMIT 1', [id]);
+    return rows[0] ? this.normalizeSoupRow(rows[0]) : null;
+  }
+
+  /** 当前会话进行中的那一局。 */
+  async getActiveSoup(sceneKey: string): Promise<SoupGameRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      this.soupGameSelect() + " WHERE scene_key = ? AND status = 'playing' ORDER BY id DESC LIMIT 1",
+      [sceneKey],
+    );
+    return rows[0] ? this.normalizeSoupRow(rows[0]) : null;
+  }
+
+  /** 开一局，返回新行 id。 */
+  async startSoupGame(input: { sceneKey: string; puzzleId: number; startedBy: string; startedByName: string; day: string }): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      'INSERT INTO ' + this.t('soup_games') + ' (scene_key, puzzle_id, started_by, started_by_name, day) VALUES (?, ?, ?, ?, ?)',
+      [input.sceneKey.slice(0, 255), Math.trunc(input.puzzleId), input.startedBy.slice(0, 255),
+        input.startedByName.slice(0, 255), input.day.slice(0, 10)],
+    );
+    return Number(result.insertId ?? 0);
+  }
+
+  /** 提问 / 提示次数 +1。 */
+  async bumpSoupProgress(id: number, kind: 'questions' | 'hints'): Promise<void> {
+    const column = kind === 'hints' ? 'hints' : 'questions';
+    await this.q(
+      'UPDATE ' + this.t('soup_games') + ' SET ' + column + ' = ' + column + " + 1 WHERE id = ? AND status = 'playing'",
+      [id],
+    );
+  }
+
+  /** 结束一局：solved（猜中）/ revealed（揭底）/ abandoned（放弃）。 */
+  async finishSoupGame(id: number, input: { status: 'solved' | 'revealed' | 'abandoned'; solvedBy?: string; solvedByName?: string }): Promise<void> {
+    await this.q(
+      'UPDATE ' + this.t('soup_games') + ' SET status = ?, solved_by = ?, solved_by_name = ?, finished_at = NOW(3) WHERE id = ?',
+      [input.status, (input.solvedBy ?? '').slice(0, 255), (input.solvedByName ?? '').slice(0, 255), id],
+    );
+  }
+
+  /** 这个会话最近玩过的题号（抽新题时避开）。 */
+  async listRecentSoupIds(sceneKey: string, limit = 120): Promise<number[]> {
+    const size = Math.max(1, Math.min(1000, Math.floor(limit)));
+    const rows = await this.q<RowDataPacket[]>(
+      'SELECT puzzle_id AS puzzleId FROM ' + this.t('soup_games') + ' WHERE scene_key = ? ORDER BY id DESC LIMIT ?',
+      [sceneKey, size],
+    );
+    return rows.map((row) => Number(row.puzzleId) || 0);
+  }
+
+  /** 后台对局记录：按状态 / 日期筛，倒序分页。 */
+  async querySoupGames(filter: { status?: string; day?: string; limit?: number; offset?: number } = {}): Promise<Paged<SoupGameRow>> {
+    const limit = Math.max(1, Math.min(200, Math.floor(filter.limit ?? 30)));
+    const offset = Math.max(0, Math.floor(filter.offset ?? 0));
+    const where: string[] = [];
+    const params: Array<string | number> = [];
+    const allowed = ['playing', 'solved', 'revealed', 'abandoned'];
+    if (filter.status && allowed.includes(filter.status)) {
+      where.push('status = ?');
+      params.push(filter.status);
+    }
+    if (filter.day) {
+      where.push('day = ?');
+      params.push(String(filter.day).slice(0, 10));
+    }
+    const clause = where.length ? ' WHERE ' + where.join(' AND ') : '';
+    const rows = await this.q<RowDataPacket[]>(
+      this.soupGameSelect() + clause + ' ORDER BY id DESC LIMIT ? OFFSET ?',
+      [...params, limit, offset],
+    );
+    const [count] = await this.q<RowDataPacket[]>(
+      'SELECT COUNT(*) AS n FROM ' + this.t('soup_games') + clause, params,
+    );
+    return { rows: rows.map((row) => this.normalizeSoupRow(row)), total: Number(count?.n ?? 0) };
+  }
+
+  /** 后台概览：全网 / 当日 的对局数、进行中、已解出。 */
+  async soupStats(day: string): Promise<{ total: number; playing: number; solved: number; revealed: number; todayTotal: number; todaySolved: number }> {
+    const rows = await this.q<RowDataPacket[]>(
+      'SELECT COUNT(*) AS total,' +
+      " COALESCE(SUM(status = 'playing'), 0) AS playing," +
+      " COALESCE(SUM(status = 'solved'), 0) AS solved," +
+      " COALESCE(SUM(status = 'revealed'), 0) AS revealed," +
+      ' COALESCE(SUM(day = ?), 0) AS todayTotal,' +
+      " COALESCE(SUM(day = ? AND status = 'solved'), 0) AS todaySolved" +
+      ' FROM ' + this.t('soup_games'),
+      [day, day],
+    );
+    const row = rows[0] ?? {};
+    return {
+      total: Number(row.total ?? 0), playing: Number(row.playing ?? 0), solved: Number(row.solved ?? 0),
+      revealed: Number(row.revealed ?? 0), todayTotal: Number(row.todayTotal ?? 0), todaySolved: Number(row.todaySolved ?? 0),
+    };
+  }
+
   // ---- 趣味玩法 · 后台统计 ----
 
   /** 后台「趣味玩法」概览：成就 / 赛马 / 转盘 / 投票 / 宠物 / 结缘 / 炸弹的汇总数。 */
@@ -3417,7 +3652,9 @@ export class Database {
                    COALESCE(gg.\`groupList\`, '') AS \`groupList\`,
                    COALESCE(gg.\`groupIds\`, '') AS \`groupIds\`,
                    COALESCE(gg.\`activeGroups\`, 0) AS \`activeGroups\`,
-                   COALESCE(gg.\`leftGroups\`, 0) AS \`leftGroups\`
+                   COALESCE(gg.\`leftGroups\`, 0) AS \`leftGroups\`,
+                   COALESCE(gg.\`kickedGroups\`, 0) AS \`kickedGroups\`,
+                   COALESCE(gg.\`lastSpeakAt\`, '') AS \`lastSpeakAt\`
             FROM ${this.t('members')} m
             LEFT JOIN ${this.t('checkins')} c ON c.\`key\` = CONCAT(m.\`scene\`, ':', m.\`openid\`)
             LEFT JOIN (SELECT \`qq_openid\`, COUNT(*) AS \`bindingCount\` FROM ${this.t('mc_bindings')} GROUP BY \`qq_openid\`) b
@@ -3436,7 +3673,9 @@ export class Database {
                               SUM(mg.\`in_group\` = 0) AS \`leftGroups\`,
                               GROUP_CONCAT(COALESCE(NULLIF(g.\`name\`, ''), CONCAT('群 ', RIGHT(mg.\`group_openid\`, 6)))
                                            ORDER BY mg.\`last_seen\` DESC SEPARATOR '|') AS \`groupNames\`,
-                              GROUP_CONCAT(CONCAT(IF(mg.\`in_group\` = 1, '+', '-'),
+                              SUM(mg.\`in_group\` = 0 AND mg.\`leave_kind\` = 'kicked') AS \`kickedGroups\`,
+                              COALESCE(DATE_FORMAT(COALESCE(GREATEST(MAX(mg.\`last_speak_at\`), MAX(mg.\`last_seen\`)), MAX(mg.\`last_seen\`)), '%Y-%m-%d %H:%i:%s'), '') AS \`lastSpeakAt\`,
+                              GROUP_CONCAT(CONCAT(IF(mg.\`in_group\` = 1, '+', IF(mg.\`leave_kind\` = 'kicked', 'x', '-')),
                                                   COALESCE(NULLIF(g.\`name\`, ''), CONCAT('群 ', RIGHT(mg.\`group_openid\`, 6))))
                                            ORDER BY mg.\`last_seen\` DESC SEPARATOR '|') AS \`groupList\`,
                               GROUP_CONCAT(mg.\`group_openid\` ORDER BY mg.\`last_seen\` DESC SEPARATOR '|') AS \`groupIds\`
@@ -3461,6 +3700,8 @@ export class Database {
     result.groupIds = String(result.groupIds ?? '');
     result.activeGroups = Number(result.activeGroups ?? 0);
     result.leftGroups = Number(result.leftGroups ?? 0);
+    result.kickedGroups = Number(result.kickedGroups ?? 0);
+    result.lastSpeakAt = String(result.lastSpeakAt ?? '');
     result.tagsJson = typeof result.tagsJson === 'string' ? result.tagsJson : '[]';
     // 列表与档案用同一套经验口径，钓鱼积分只按 20% 计
     result.exp = memberExp({
@@ -3484,8 +3725,173 @@ export class Database {
     return rows as unknown as MemberNameRow[];
   }
 
+  /** 记一条群友资料变更（改前 → 改后）；old === new 不记。返回是否真的写入。 */
+  async recordMemberChange(input: {
+    openid: string;
+    field: string;
+    oldValue?: string;
+    newValue?: string;
+    source?: string;
+    groupOpenid?: string;
+  }): Promise<boolean> {
+    const oldValue = String(input.oldValue ?? '').slice(0, 500);
+    const newValue = String(input.newValue ?? '').slice(0, 500);
+    if (oldValue === newValue) return false;
+    await this.q(
+      `INSERT INTO ${this.t('member_changes')} (\`openid\`, \`group_openid\`, \`field\`, \`old_value\`, \`new_value\`, \`source\`)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [String(input.openid ?? '').slice(0, 255), String(input.groupOpenid ?? '').slice(0, 255),
+        String(input.field ?? '').slice(0, 32), oldValue, newValue, String(input.source ?? '').slice(0, 24)],
+    );
+    return true;
+  }
+
+  /** 批量记变更（每 100 条一条 INSERT）。返回写入条数。 */
+  async recordMemberChanges(items: Array<{
+    openid: string; field: string; oldValue?: string; newValue?: string; source?: string; groupOpenid?: string;
+  }>): Promise<number> {
+    const rows: string[][] = [];
+    for (const item of items) {
+      const oldValue = String(item.oldValue ?? '').slice(0, 500);
+      const newValue = String(item.newValue ?? '').slice(0, 500);
+      if (oldValue === newValue) continue;
+      rows.push([
+        String(item.openid ?? '').slice(0, 255), String(item.groupOpenid ?? '').slice(0, 255),
+        String(item.field ?? '').slice(0, 32), oldValue, newValue, String(item.source ?? '').slice(0, 24),
+      ]);
+    }
+    for (let i = 0; i < rows.length; i += 100) {
+      const chunk = rows.slice(i, i + 100);
+      const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?)').join(', ');
+      const params: string[] = [];
+      for (const row of chunk) params.push(...row);
+      await this.q(
+        `INSERT INTO ${this.t('member_changes')}
+           (\`openid\`, \`group_openid\`, \`field\`, \`old_value\`, \`new_value\`, \`source\`)
+         VALUES ${placeholders}`,
+        params,
+      );
+    }
+    return rows.length;
+  }
+
+  /** 某位群友的资料变更历史（每个字段的改前→改后），新的在前。 */
+  async getMemberChanges(openid: string, limit = 200): Promise<MemberChangeRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT c.\`id\`, c.\`openid\`, c.\`group_openid\` AS \`groupOpenid\`,
+              CASE WHEN c.\`group_openid\` = '' THEN ''
+                   ELSE COALESCE(NULLIF(g.\`name\`, ''), CONCAT('群 ', RIGHT(c.\`group_openid\`, 6))) END AS \`groupName\`,
+              c.\`field\`, c.\`old_value\` AS \`oldValue\`, c.\`new_value\` AS \`newValue\`,
+              c.\`source\`, DATE_FORMAT(c.\`changed_at\`, '%Y-%m-%d %H:%i:%s') AS \`changedAt\`
+       FROM ${this.t('member_changes')} c
+       LEFT JOIN ${this.t('groups')} g ON g.\`group_openid\` = c.\`group_openid\`
+       WHERE c.\`openid\` = ? ORDER BY c.\`id\` DESC LIMIT ?`,
+      [openid, Math.max(1, Math.min(1000, Math.floor(limit)))],
+    );
+    return rows.map((row) => ({
+      id: Number(row.id ?? 0),
+      openid: String(row.openid ?? openid),
+      groupOpenid: String(row.groupOpenid ?? ''),
+      groupName: String(row.groupName ?? ''),
+      field: String(row.field ?? ''),
+      oldValue: String(row.oldValue ?? ''),
+      newValue: String(row.newValue ?? ''),
+      source: String(row.source ?? ''),
+      changedAt: String(row.changedAt ?? ''),
+    }));
+  }
+
   /**
-   * sort: messages 发言数 / points 积分 / recent 最近活跃 / commands 命令数。
+   * 后台批量踢人：把 member_groups 标成「已踢出」并留下踢人记录，档案与历史发言都保留。
+   * 以前没在这个群建档的也会补一条被踢记录。返回处理人数。
+   */
+  async markMembersKicked(groupOpenid: string, openids: string[], by = ''): Promise<number> {
+    const group = String(groupOpenid ?? '').trim().slice(0, 255);
+    const ids = [...new Set((openids ?? []).map((id) => String(id ?? '').trim()).filter(Boolean))].slice(0, 2000);
+    if (!group || ids.length === 0) return 0;
+    const byText = String(by ?? '').slice(0, 255);
+    const before = new Map<string, boolean>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const chunk = ids.slice(i, i + 200);
+      const rows = await this.q<RowDataPacket[]>(
+        `SELECT \`openid\`, \`in_group\` AS \`inGroup\`, COALESCE(\`leave_kind\`, '') AS \`leaveKind\`
+         FROM ${this.t('member_groups')} WHERE \`group_openid\` = ? AND \`openid\` IN (${chunk.map(() => '?').join(',')})`,
+        [group, ...chunk],
+      );
+      for (const row of rows) before.set(String(row.openid), Number(row.inGroup) === 1);
+    }
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      // 一条语句同时处理「已有记录」与「没建过档」：都标成被踢，档案本身留着
+      const values = chunk.map(() => "(?, ?, 0, 0, NOW(3), 'kicked', ?, NOW(3))").join(', ');
+      const params: string[] = [];
+      for (const id of chunk) params.push(id, group, byText);
+      await this.q(
+        `INSERT INTO ${this.t('member_groups')}
+           (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`left_at\`, \`leave_kind\`, \`kicked_by\`, \`kicked_at\`)
+         VALUES ${values}
+         ON DUPLICATE KEY UPDATE
+           \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3)),
+           \`leave_kind\` = 'kicked', \`kicked_by\` = VALUES(\`kicked_by\`), \`kicked_at\` = NOW(3)`,
+        params,
+      );
+    }
+    await this.recordMemberChanges(ids.map((id) => ({
+      openid: id, groupOpenid: group, field: 'inGroup',
+      oldValue: before.get(id) === false ? '已退出' : '在群',
+      newValue: byText ? `已被踢出（${byText}）` : '已被踢出',
+      source: 'kick',
+    })));
+    return ids.length;
+  }
+
+  /**
+   * 后台「批量管理」筛人用：某群里所有人的群内档案 + 积分 + 绑定的游戏名。
+   * 包含已退群 / 已被踢的人（调用方按 includeLeft 过滤）。
+   */
+  async listGroupMemberProfiles(groupOpenid: string): Promise<MemberGroupProfileRow[]> {
+    const group = String(groupOpenid ?? '').trim().slice(0, 255);
+    if (!group) return [];
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT mg.\`openid\`,
+              COALESCE(NULLIF(m.\`group_name\`, ''), NULLIF(m.\`name\`, ''), mg.\`openid\`) AS \`name\`,
+              COALESCE(NULLIF(m.\`qq_uin\`, ''), mg.\`qq_uin\`, '') AS \`qqUin\`,
+              mg.\`message_count\` AS \`messageCount\`,
+              mg.\`in_group\` AS \`inGroup\`,
+              COALESCE(mg.\`leave_kind\`, '') AS \`leaveKind\`,
+              COALESCE(DATE_FORMAT(mg.\`last_seen\`, '%Y-%m-%d %H:%i:%s'), '') AS \`lastSeen\`,
+              COALESCE(DATE_FORMAT(mg.\`last_speak_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`lastSpeakAt\`,
+              COALESCE(DATE_FORMAT(mg.\`join_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`joinAt\`,
+              COALESCE(mg.\`qun_role\`, 0) AS \`qunRole\`,
+              COALESCE(c.\`points\`, 0) AS \`points\`,
+              COALESCE((SELECT GROUP_CONCAT(b.\`player_name\` ORDER BY b.\`platform\`, b.\`player_name\`)
+                        FROM ${this.t('mc_bindings')} b WHERE b.\`qq_openid\` = mg.\`openid\`), '') AS \`gameNames\`
+       FROM ${this.t('member_groups')} mg
+       LEFT JOIN ${this.t('members')} m ON m.\`openid\` = mg.\`openid\`
+       LEFT JOIN ${this.t('checkins')} c ON c.\`key\` = CONCAT('group:', mg.\`openid\`)
+       WHERE mg.\`group_openid\` = ?
+       ORDER BY mg.\`in_group\` DESC, mg.\`last_seen\` DESC
+       LIMIT 5000`,
+      [group],
+    );
+    return rows.map((row) => ({
+      openid: String(row.openid ?? ''),
+      name: String(row.name ?? ''),
+      qqUin: String(row.qqUin ?? ''),
+      messageCount: Number(row.messageCount ?? 0),
+      inGroup: Number(row.inGroup ?? 0) === 1,
+      leaveKind: String(row.leaveKind ?? ''),
+      lastSeen: String(row.lastSeen ?? ''),
+      lastSpeakAt: String(row.lastSpeakAt ?? ''),
+      joinAt: String(row.joinAt ?? ''),
+      qunRole: Number(row.qunRole ?? 0),
+      points: Number(row.points ?? 0),
+      gameNames: String(row.gameNames ?? ''),
+    }));
+  }
+
+  /**
+   * sort: messages 发言数 / points 积分 / recent 最近活跃 / commands 命令数.
    * filter.group 传群 OpenID 只看那个群的人；filter.scene 传 group / c2c 按最近场景筛；
    * filter.status 传 active（还在群）/ left（已退群）只挑对应状态的档案。
    */
@@ -3611,7 +4017,7 @@ export class Database {
                          SUM(mg.\`in_group\` = 0) AS \`leftGroups\`,
                          GROUP_CONCAT(COALESCE(NULLIF(g.\`name\`, ''), CONCAT('群 ', RIGHT(mg.\`group_openid\`, 6)))
                                       ORDER BY mg.\`last_seen\` DESC SEPARATOR '|') AS \`groupNames\`,
-                         GROUP_CONCAT(CONCAT(IF(mg.\`in_group\` = 1, '+', '-'),
+                         GROUP_CONCAT(CONCAT(IF(mg.\`in_group\` = 1, '+', IF(mg.\`leave_kind\` = 'kicked', 'x', '-')),
                                              COALESCE(NULLIF(g.\`name\`, ''), CONCAT('群 ', RIGHT(mg.\`group_openid\`, 6))))
                                       ORDER BY mg.\`last_seen\` DESC SEPARATOR '|') AS \`groupList\`,
                          GROUP_CONCAT(mg.\`group_openid\` ORDER BY mg.\`last_seen\` DESC SEPARATOR '|') AS \`groupIds\`
@@ -3672,6 +4078,31 @@ export class Database {
     if (rows.length === 0) return 0;
     const group = String(groupOpenid ?? '').trim().slice(0, 255);
 
+    // 先记下官方名单里这些人的旧名字 / 本群旧归属：后面写变更历史用（每个字段一条）
+    const priorNames = new Map<string, string>();
+    const priorGroups = new Map<string, { inGroup: boolean; leaveKind: string }>();
+    for (let i = 0; i < rows.length; i += 200) {
+      const chunk = rows.slice(i, i + 200);
+      const ids = chunk.map((item) => item.openid);
+      const marks = ids.map(() => '?').join(',');
+      const nameRows = await this.q<RowDataPacket[]>(
+        `SELECT \`openid\`, \`group_name\` AS \`groupName\` FROM ${this.t('members')} WHERE \`openid\` IN (${marks})`,
+        ids,
+      );
+      for (const row of nameRows) priorNames.set(String(row.openid), String(row.groupName ?? ''));
+      if (!group) continue;
+      const groupRows = await this.q<RowDataPacket[]>(
+        `SELECT \`openid\`, \`in_group\` AS \`inGroup\`, COALESCE(\`leave_kind\`, '') AS \`leaveKind\`
+         FROM ${this.t('member_groups')} WHERE \`group_openid\` = ? AND \`openid\` IN (${marks})`,
+        [group, ...ids],
+      );
+      for (const row of groupRows) {
+        priorGroups.set(String(row.openid), {
+          inGroup: Number(row.inGroup ?? 0) === 1, leaveKind: String(row.leaveKind ?? ''),
+        });
+      }
+    }
+
     let added = 0;
     for (let i = 0; i < rows.length; i += 100) {
       const chunk = rows.slice(i, i + 100);
@@ -3709,6 +4140,22 @@ export class Database {
       );
     }
 
+    // 官方名单里名字变了（群名片改了）：更新并记一条变更历史
+    for (const item of rows) {
+      if (!item.name) continue;
+      const prior = priorNames.get(item.openid) ?? '';
+      if (prior && prior !== item.name) {
+        await this.q(
+          `UPDATE ${this.t('members')} SET \`group_name\` = ?, \`name\` = ? WHERE \`openid\` = ?`,
+          [item.name, item.name, item.openid],
+        );
+        await this.recordMemberChange({
+          openid: item.openid, groupOpenid: group, field: 'groupName',
+          oldValue: prior, newValue: item.name, source: 'official',
+        });
+      }
+    }
+
     // 官方名单里的人未必发过言，但确实在这个群：补一条「群归属」，筛选这个群时能看到他们。
     if (group) {
       for (let i = 0; i < rows.length; i += 100) {
@@ -3719,9 +4166,23 @@ export class Database {
         await this.q(
           `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`)
            VALUES ${placeholders}
-           ON DUPLICATE KEY UPDATE \`openid\` = \`openid\`, \`in_group\` = 1, \`left_at\` = NULL`,
+           ON DUPLICATE KEY UPDATE \`openid\` = \`openid\`, \`in_group\` = 1, \`left_at\` = NULL,
+             \`leave_kind\` = '', \`kicked_by\` = '', \`kicked_at\` = NULL`,
           params,
         );
+        // 以前退出 / 被踢的人又回到名单里了：记一条「回来了」
+        const back = chunk.filter((item) => {
+          const prev = priorGroups.get(item.openid);
+          return prev !== undefined && !prev.inGroup;
+        });
+        for (const item of back) {
+          const prev = priorGroups.get(item.openid)!;
+          await this.recordMemberChange({
+            openid: item.openid, groupOpenid: group, field: 'inGroup',
+            oldValue: prev.leaveKind === 'kicked' ? '已被踢出' : '已退出',
+            newValue: '在群', source: 'official',
+          });
+        }
       }
       await this.q(
         `INSERT INTO ${this.t('groups')} (\`group_openid\`, \`last_seen\`) VALUES (?, NOW(3))
@@ -3813,6 +4274,9 @@ export class Database {
               CASE WHEN mg.\`last_speak_at\` IS NULL THEN ''
                    ELSE DATE_FORMAT(mg.\`last_speak_at\`, '%Y-%m-%d %H:%i:%s') END AS \`lastSpeakAt\`,
               COALESCE(mg.\`qun_role\`, 0) AS \`qunRole\`,
+              COALESCE(mg.\`leave_kind\`, '') AS \`leaveKind\`,
+              COALESCE(mg.\`kicked_by\`, '') AS \`kickedBy\`,
+              COALESCE(DATE_FORMAT(mg.\`kicked_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`kickedAt\`,
               DATE_FORMAT(mg.\`first_seen\`, '%Y-%m-%d %H:%i:%s') AS \`firstSeen\`,
               DATE_FORMAT(mg.\`last_seen\`, '%Y-%m-%d %H:%i:%s') AS \`lastSeen\`
        FROM ${this.t('member_groups')} mg
@@ -3831,13 +4295,16 @@ export class Database {
       joinAt: String(row.joinAt ?? ''),
       lastSpeakAt: String(row.lastSpeakAt ?? ''),
       qunRole: Number(row.qunRole ?? 0),
+      leaveKind: String(row.leaveKind ?? ''),
+      kickedBy: String(row.kickedBy ?? ''),
+      kickedAt: String(row.kickedAt ?? ''),
       firstSeen: String(row.firstSeen ?? ''),
       lastSeen: String(row.lastSeen ?? ''),
     }));
   }
 
   /** 全库群友状态统计：总数 / 还在至少一个群 / 已退群 / 只有私聊记录（与当前筛选无关）。 */
-  async getMemberStatusStats(): Promise<{ total: number; active: number; left: number; c2cOnly: number }> {
+  async getMemberStatusStats(): Promise<{ total: number; active: number; left: number; kicked: number; c2cOnly: number }> {
     const rows = await this.q<RowDataPacket[]>(
       `SELECT COUNT(*) AS \`total\`,
               SUM(EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg
@@ -3846,6 +4313,10 @@ export class Database {
                               WHERE mg.\`openid\` = m.\`openid\` AND mg.\`in_group\` = 1)
                   AND EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg2
                               WHERE mg2.\`openid\` = m.\`openid\`)) AS \`left\`,
+              SUM(NOT EXISTS (SELECT 1 FROM ${this.t('member_groups')} mgk
+                              WHERE mgk.\`openid\` = m.\`openid\` AND mgk.\`in_group\` = 1)
+                  AND EXISTS (SELECT 1 FROM ${this.t('member_groups')} mgk2
+                              WHERE mgk2.\`openid\` = m.\`openid\` AND mgk2.\`leave_kind\` = 'kicked')) AS \`kicked\`,
               SUM(NOT EXISTS (SELECT 1 FROM ${this.t('member_groups')} mg3
                               WHERE mg3.\`openid\` = m.\`openid\`)) AS \`c2cOnly\`
        FROM ${this.t('members')} m`,
@@ -3854,6 +4325,7 @@ export class Database {
       total: Number(rows[0]?.total ?? 0),
       active: Number(rows[0]?.active ?? 0),
       left: Number(rows[0]?.left ?? 0),
+      kicked: Number(rows[0]?.kicked ?? 0),
       c2cOnly: Number(rows[0]?.c2cOnly ?? 0),
     };
   }
@@ -3867,6 +4339,12 @@ export class Database {
     const group = String(groupOpenid ?? '').trim().slice(0, 255);
     const nickname = String(name ?? '').trim().slice(0, 255);
     if (!id || !group) return;
+    const prior = await this.q<RowDataPacket[]>(
+      `SELECT (SELECT \`in_group\` FROM ${this.t('member_groups')} WHERE \`openid\` = ? AND \`group_openid\` = ? LIMIT 1) AS \`inGroup\`,
+              (SELECT COALESCE(\`leave_kind\`, '') FROM ${this.t('member_groups')} WHERE \`openid\` = ? AND \`group_openid\` = ? LIMIT 1) AS \`leaveKind\`,
+              (SELECT \`group_name\` FROM ${this.t('members')} WHERE \`openid\` = ? LIMIT 1) AS \`groupName\``,
+      [id, group, id, group, id],
+    );
     await this.q(
       `INSERT INTO ${this.t('members')} (\`openid\`, \`name\`, \`scene\`, \`group_name\`, \`last_group_openid\`, \`message_count\`)
        VALUES (?, ?, 'group', ?, ?, 0)
@@ -3877,9 +4355,9 @@ export class Database {
       [id, nickname, nickname, group],
     );
     await this.q(
-      `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`left_at\`)
-       VALUES (?, ?, 0, 1, NULL)
-       ON DUPLICATE KEY UPDATE \`in_group\` = 1, \`left_at\` = NULL`,
+      `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`left_at\`, \`leave_kind\`, \`kicked_by\`, \`kicked_at\`)
+       VALUES (?, ?, 0, 1, NULL, '', '', NULL)
+       ON DUPLICATE KEY UPDATE \`in_group\` = 1, \`left_at\` = NULL, \`leave_kind\` = '', \`kicked_by\` = '', \`kicked_at\` = NULL`,
       [id, group],
     );
     await this.q(
@@ -3887,6 +4365,22 @@ export class Database {
        ON DUPLICATE KEY UPDATE \`last_seen\` = NOW(3)`,
       [group],
     );
+    // 以前退出 / 被踢的人又进来了：记一条「回来了」
+    const prevIn = prior[0]?.inGroup;
+    if (prevIn !== null && prevIn !== undefined && Number(prevIn) === 0) {
+      await this.recordMemberChange({
+        openid: id, groupOpenid: group, field: 'inGroup',
+        oldValue: String(prior[0]?.leaveKind ?? '') === 'kicked' ? '已被踢出' : '已退出',
+        newValue: '在群', source: 'event',
+      });
+    }
+    const priorName = String(prior[0]?.groupName ?? '');
+    if (nickname && priorName && priorName !== nickname) {
+      await this.recordMemberChange({
+        openid: id, groupOpenid: group, field: 'groupName',
+        oldValue: priorName, newValue: nickname, source: 'event',
+      });
+    }
   }
 
   /**
@@ -3897,22 +4391,37 @@ export class Database {
     const id = String(openid ?? '').trim().slice(0, 255);
     const group = String(groupOpenid ?? '').trim().slice(0, 255);
     if (!id || !group) return false;
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`in_group\` AS \`inGroup\`, COALESCE(\`leave_kind\`, '') AS \`leaveKind\`
+       FROM ${this.t('member_groups')} WHERE \`openid\` = ? AND \`group_openid\` = ? LIMIT 1`,
+      [id, group],
+    );
+    const existed = rows.length > 0;
     const result = await this.q<ResultSetHeader>(
       `UPDATE ${this.t('member_groups')}
-       SET \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3))
+       SET \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3)),
+           \`leave_kind\` = 'left', \`kicked_by\` = '', \`kicked_at\` = NULL
        WHERE \`openid\` = ? AND \`group_openid\` = ? AND \`in_group\` = 1`,
       [id, group],
     );
     if (Number(result.affectedRows ?? 0) === 0) {
+      if (existed) return false; // 本来就不在群里（已退 / 已被踢），不重复记
       // 没发过言就退了：补一条「退群」记录，档案里能看出他来过
       await this.q(
-        `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`left_at\`)
-         VALUES (?, ?, 0, 0, NOW(3))
-         ON DUPLICATE KEY UPDATE \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3))`,
+        `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`left_at\`, \`leave_kind\`)
+         VALUES (?, ?, 0, 0, NOW(3), 'left')
+         ON DUPLICATE KEY UPDATE \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3)), \`leave_kind\` = 'left'`,
         [id, group],
       );
+      await this.recordMemberChange({
+        openid: id, groupOpenid: group, field: 'inGroup', oldValue: '未建档', newValue: '已退出', source: 'event',
+      });
       return false;
     }
+    // 自己退出（事件 / 同步发现）：标「已退出」，状态变更记一条
+    await this.recordMemberChange({
+      openid: id, groupOpenid: group, field: 'inGroup', oldValue: '在群', newValue: '已退出', source: 'event',
+    });
     return true;
   }
 
@@ -3925,13 +4434,26 @@ export class Database {
     const ids = [...new Set(officialOpenids.map((id) => String(id ?? '').trim()).filter(Boolean))].slice(0, 5000);
     if (!group || ids.length === 0) return 0;
     const placeholders = ids.map(() => '?').join(',');
+    // 先拿到会被标成退群的人（用来记变更历史），再统一更新
+    const missingRows = await this.q<RowDataPacket[]>(
+      `SELECT \`openid\` FROM ${this.t('member_groups')}
+       WHERE \`group_openid\` = ? AND \`in_group\` = 1 AND \`openid\` NOT IN (${placeholders})`,
+      [group, ...ids],
+    );
     const result = await this.q<ResultSetHeader>(
       `UPDATE ${this.t('member_groups')}
-       SET \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3))
+       SET \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3)),
+           \`leave_kind\` = 'left', \`kicked_by\` = '', \`kicked_at\` = NULL
        WHERE \`group_openid\` = ? AND \`in_group\` = 1
          AND \`openid\` NOT IN (${placeholders})`,
       [group, ...ids],
     );
+    const missing = missingRows.map((row) => String(row.openid ?? '')).filter(Boolean);
+    if (missing.length > 0) {
+      await this.recordMemberChanges(missing.map((openid) => ({
+        openid, groupOpenid: group, field: 'inGroup', oldValue: '在群', newValue: '已退出', source: 'sync',
+      })));
+    }
     return Number(result.affectedRows ?? 0);
   }
 
@@ -4026,6 +4548,9 @@ export class Database {
     };
 
     const touched = new Set<string>();
+    // 第一遍：先解析出每行要对谁动手（新增 / 认领 / 更新），这遍不写库
+    type QunPlan = { row: QunMemberRow; openid: string; action: 'added' | 'updated' | 'claimed' };
+    const plans: QunPlan[] = [];
     for (const row of list) {
       let openid = existing.get(row.uin) ?? '';
       let action: 'added' | 'updated' | 'claimed' = 'updated';
@@ -4049,60 +4574,163 @@ export class Database {
           label: row.card || row.nickname || row.uin,
         });
       }
-      if (dryRun) continue;
+      plans.push({ row, openid, action });
+    }
+    if (dryRun) return result;
+
+    // 第二遍：批量取旧值（每项字段一条「资料变更历史」），再统一落库
+    const priorMember = new Map<string, { qqUin: string; groupName: string; name: string }>();
+    const priorGroup = new Map<string, {
+      qqUin: string; inGroup: boolean; leaveKind: string; joinAt: string; lastSpeakAt: string; qunRole: number;
+    }>();
+    const planIds = [...new Set(plans.map((item) => item.openid))];
+    for (let i = 0; i < planIds.length; i += 200) {
+      const chunk = planIds.slice(i, i + 200);
+      const marks = chunk.map(() => '?').join(',');
+      const memRows = await this.q<RowDataPacket[]>(
+        `SELECT @@openid@@, COALESCE(@@qq_uin@@, '') AS @@qqUin@@, COALESCE(@@group_name@@, '') AS @@groupName@@,
+                COALESCE(@@name@@, '') AS @@name@@
+         FROM ${this.t('members')} WHERE @@openid@@ IN (${marks})`,
+        chunk,
+      );
+      for (const row of memRows) {
+        priorMember.set(String(row.openid), {
+          qqUin: String(row.qqUin ?? ''), groupName: String(row.groupName ?? ''), name: String(row.name ?? ''),
+        });
+      }
+      const grpRows = await this.q<RowDataPacket[]>(
+        `SELECT @@openid@@, COALESCE(@@qq_uin@@, '') AS @@qqUin@@, @@in_group@@ AS @@inGroup@@,
+                COALESCE(@@leave_kind@@, '') AS @@leaveKind@@,
+                COALESCE(DATE_FORMAT(@@join_at@@, '%Y-%m-%d %H:%i:%s'), '') AS @@joinAt@@,
+                COALESCE(DATE_FORMAT(@@last_speak_at@@, '%Y-%m-%d %H:%i:%s'), '') AS @@lastSpeakAt@@,
+                COALESCE(@@qun_role@@, 0) AS @@qunRole@@
+         FROM ${this.t('member_groups')} WHERE @@group_openid@@ = ? AND @@openid@@ IN (${marks})`,
+        [group, ...chunk],
+      );
+      for (const row of grpRows) {
+        priorGroup.set(String(row.openid), {
+          qqUin: String(row.qqUin ?? ''), inGroup: Number(row.inGroup ?? 1) === 1,
+          leaveKind: String(row.leaveKind ?? ''), joinAt: String(row.joinAt ?? ''),
+          lastSpeakAt: String(row.lastSpeakAt ?? ''), qunRole: Number(row.qunRole ?? 0),
+        });
+      }
+    }
+
+    const roleLabel = (role: number): string => (role === 2 ? '群主' : role === 1 ? '管理员' : '成员');
+    const changes: Array<{
+      openid: string; groupOpenid: string; field: string; oldValue: string; newValue: string; source: string;
+    }> = [];
+
+    for (const plan of plans) {
+      const { row, openid, action } = plan;
+      const isNew = action === 'added';
+      const pm = priorMember.get(openid);
+      const pg = priorGroup.get(openid);
+      const card = String(row.card ?? '').trim();
+      const nickname = String(row.nickname ?? '').trim();
+      const role = Number(row.role ?? 0);
 
       if (isNew) {
         await this.q(
           `INSERT INTO ${this.t('members')}
-             (\`openid\`, \`qq_uin\`, \`name\`, \`scene\`, \`group_name\`, \`c2c_name\`, \`last_group_openid\`, \`message_count\`)
+             (@@openid@@, @@qq_uin@@, @@name@@, @@scene@@, @@group_name@@, @@c2c_name@@, @@last_group_openid@@, @@message_count@@)
            VALUES (?, ?, ?, 'group', ?, '', ?, 0)
            ON DUPLICATE KEY UPDATE
-             \`qq_uin\` = VALUES(\`qq_uin\`),
-             \`name\` = IF(\`name\` = '', VALUES(\`name\`), \`name\`),
-             \`group_name\` = IF(\`group_name\` = '', VALUES(\`group_name\`), \`group_name\`),
-             \`last_group_openid\` = VALUES(\`last_group_openid\`)`,
-          [openid, row.uin, row.nickname || row.card, row.card, group],
+             @@qq_uin@@ = VALUES(@@qq_uin@@),
+             @@name@@ = IF(@@name@@ = '', VALUES(@@name@@), @@name@@),
+             @@group_name@@ = IF(@@group_name@@ = '', VALUES(@@group_name@@), @@group_name@@),
+             @@last_group_openid@@ = VALUES(@@last_group_openid@@)`,
+          [openid, row.uin, nickname || card, card, group],
         );
       } else {
         await this.q(
           `UPDATE ${this.t('members')} SET
-             \`qq_uin\` = ?,
-             \`name\` = IF(\`name\` = '', ?, \`name\`),
-             \`group_name\` = IF(\`group_name\` = '', ?, \`group_name\`)
-           WHERE \`openid\` = ?`,
-          [row.uin, row.nickname || row.card, row.card, openid],
+             @@qq_uin@@ = ?,
+             @@name@@ = IF(@@name@@ = '', ?, @@name@@),
+             @@group_name@@ = CASE WHEN ? = '' THEN @@group_name@@ ELSE ? END
+           WHERE @@openid@@ = ?`,
+          [row.uin, nickname || card, card, card, openid],
         );
       }
 
       await this.q(
         `INSERT INTO ${this.t('member_groups')}
-           (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`qq_uin\`, \`join_at\`, \`last_speak_at\`, \`qun_role\`, \`qun_synced_at\`)
+           (@@openid@@, @@group_openid@@, @@message_count@@, @@in_group@@, @@qq_uin@@, @@join_at@@, @@last_speak_at@@, @@qun_role@@, @@qun_synced_at@@)
          VALUES (?, ?, 0, 1, ?, ?, ?, ?, NOW(3))
          ON DUPLICATE KEY UPDATE
-           \`qq_uin\` = VALUES(\`qq_uin\`),
-           \`join_at\` = COALESCE(VALUES(\`join_at\`), \`join_at\`),
-           \`last_speak_at\` = COALESCE(VALUES(\`last_speak_at\`), \`last_speak_at\`),
-           \`qun_role\` = VALUES(\`qun_role\`),
-           \`qun_synced_at\` = NOW(3),
-           \`in_group\` = 1,
-           \`left_at\` = NULL`,
-        [openid, group, row.uin, row.joinAt, row.lastSpeakAt, Number(row.role ?? 0)],
+           @@qq_uin@@ = VALUES(@@qq_uin@@),
+           @@join_at@@ = COALESCE(VALUES(@@join_at@@), @@join_at@@),
+           @@last_speak_at@@ = COALESCE(VALUES(@@last_speak_at@@), @@last_speak_at@@),
+           @@qun_role@@ = VALUES(@@qun_role@@),
+           @@qun_synced_at@@ = NOW(3),
+           @@in_group@@ = 1,
+           @@left_at@@ = NULL,
+           @@leave_kind@@ = '',
+           @@kicked_by@@ = '',
+           @@kicked_at@@ = NULL`,
+        [openid, group, row.uin, row.joinAt, row.lastSpeakAt, role],
       );
+
+      if (pg) {
+        const oldCard = pm?.groupName || pm?.name || '';
+        if (!pg.inGroup) {
+          changes.push({
+            openid, groupOpenid: group, field: 'inGroup',
+            oldValue: pg.leaveKind === 'kicked' ? '已被踢出' : '已退出', newValue: '在群', source: 'qun',
+          });
+        }
+        if (card && oldCard && card !== oldCard) {
+          changes.push({ openid, groupOpenid: group, field: 'groupName', oldValue: oldCard, newValue: card, source: 'qun' });
+        }
+        const oldUin = pm?.qqUin || pg.qqUin || '';
+        if (row.uin && oldUin !== row.uin) {
+          changes.push({ openid, groupOpenid: group, field: 'qqUin', oldValue: oldUin, newValue: row.uin, source: 'qun' });
+        }
+        if (row.joinAt && row.joinAt !== pg.joinAt) {
+          changes.push({ openid, groupOpenid: group, field: 'joinAt', oldValue: pg.joinAt, newValue: row.joinAt, source: 'qun' });
+        }
+        if (row.lastSpeakAt && row.lastSpeakAt !== pg.lastSpeakAt) {
+          changes.push({
+            openid, groupOpenid: group, field: 'lastSpeakAt',
+            oldValue: pg.lastSpeakAt, newValue: row.lastSpeakAt, source: 'qun',
+          });
+        }
+        if (role !== pg.qunRole) {
+          changes.push({
+            openid, groupOpenid: group, field: 'qunRole',
+            oldValue: roleLabel(pg.qunRole), newValue: roleLabel(role), source: 'qun',
+          });
+        }
+      }
     }
+    if (changes.length > 0) await this.recordMemberChanges(changes);
 
     // 3) 对账：名单里没有、但本地还标着在群的人 → 已退群
     if (!dryRun && input.markLeft) {
       const ids = [...touched];
       for (let i = 0; i < ids.length; i += 500) {
         const chunk = ids.slice(i, i + 500);
+        const marks = chunk.map(() => '?').join(',');
+        const goneRows = await this.q<RowDataPacket[]>(
+          `SELECT @@openid@@ FROM ${this.t('member_groups')}
+           WHERE @@group_openid@@ = ? AND @@in_group@@ = 1 AND @@openid@@ NOT IN (${marks})`,
+          [group, ...chunk],
+        );
         const updated = await this.q<ResultSetHeader>(
           `UPDATE ${this.t('member_groups')}
-           SET \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3))
-           WHERE \`group_openid\` = ? AND \`in_group\` = 1
-             AND \`openid\` NOT IN (${chunk.map(() => '?').join(',')})`,
+           SET @@in_group@@ = 0, @@left_at@@ = COALESCE(@@left_at@@, NOW(3)),
+               @@leave_kind@@ = 'left', @@kicked_by@@ = '', @@kicked_at@@ = NULL
+           WHERE @@group_openid@@ = ? AND @@in_group@@ = 1
+             AND @@openid@@ NOT IN (${marks})`,
           [group, ...chunk],
         );
         result.left += Number(updated.affectedRows ?? 0);
+        const gone = goneRows.map((row) => String(row.openid ?? '')).filter(Boolean);
+        if (gone.length > 0) {
+          await this.recordMemberChanges(gone.map((openid) => ({
+            openid, groupOpenid: group, field: 'inGroup', oldValue: '在群', newValue: '已退出', source: 'qun',
+          })));
+        }
       }
     }
 
@@ -4294,6 +4922,7 @@ export class Database {
       recentMessages: await this.getMemberMessages(openid, 10),
       nameHistory: await this.getMemberNames(openid, 30),
       groups: await this.getMemberGroups(openid),
+      changes: await this.getMemberChanges(openid, 200),
     };
   }
 
@@ -7595,7 +8224,7 @@ export class Database {
   }
 
   async counts(): Promise<Record<string, number>> {
-    const names = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'member_groups', 'groups', 'command_usage', 'mc_bindings', 'mc_quota', 'group_config', 'send_targets', 'events', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'activities', 'activity_signups', 'activity_templates', 'greeting_images', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'guild_wars', 'settings', 'meta', 'favor_bot', 'favor_pairs', 'favor_logs', 'achievements', 'race_bets', 'wheel_logs', 'bombs', 'votes', 'vote_ballots', 'pets', 'bonds', 'love_saves'];
+    const names = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'member_groups', 'groups', 'command_usage', 'mc_bindings', 'mc_quota', 'group_config', 'send_targets', 'events', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'activities', 'activity_signups', 'activity_templates', 'greeting_images', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'guild_wars', 'settings', 'meta', 'favor_bot', 'favor_pairs', 'favor_logs', 'achievements', 'race_bets', 'wheel_logs', 'bombs', 'votes', 'vote_ballots', 'pets', 'bonds', 'love_saves', 'soup_games'];
     const output: Record<string, number> = {};
     for (const name of names) {
       const rows = await this.q<RowDataPacket[]>(`SELECT COUNT(*) AS \`n\` FROM ${this.t(name)}`);
@@ -7683,6 +8312,16 @@ export class NullDatabase {
   async listLoveSaves(): Promise<LoveSaveRow[]> { return []; }
   async saveLoveSave(): Promise<boolean> { return false; }
   async deleteLoveSave(): Promise<number> { return 0; }
+  async getSoupGame(): Promise<SoupGameRow | null> { return null; }
+  async getActiveSoup(): Promise<SoupGameRow | null> { return null; }
+  async startSoupGame(): Promise<number> { return 0; }
+  async bumpSoupProgress(): Promise<void> {}
+  async finishSoupGame(): Promise<void> {}
+  async listRecentSoupIds(): Promise<number[]> { return []; }
+  async querySoupGames(): Promise<Paged<SoupGameRow>> { return { rows: [], total: 0 }; }
+  async soupStats(): Promise<{ total: number; playing: number; solved: number; revealed: number; todayTotal: number; todaySolved: number }> {
+    return { total: 0, playing: 0, solved: 0, revealed: 0, todayTotal: 0, todaySolved: 0 };
+  }
   async funOverviewStats(): Promise<{
     unlocked: number; achievers: number; raceBetsToday: number; raceStakeToday: number; raceUnsettledToday: number;
     raceWonToday: number; wheelToday: number; wheelTotal: number; openVotes: number; totalVotes: number;
@@ -7731,12 +8370,17 @@ export class NullDatabase {
   async getGroups(): Promise<GroupRow[]> { return []; }
   async saveGroupName(): Promise<void> {}
   async getMemberGroups(): Promise<MemberGroupRow[]> { return []; }
-  async getMemberStatusStats(): Promise<{ total: number; active: number; left: number; c2cOnly: number }> {
-    return { total: 0, active: 0, left: 0, c2cOnly: 0 };
+  async getMemberStatusStats(): Promise<{ total: number; active: number; left: number; kicked: number; c2cOnly: number }> {
+    return { total: 0, active: 0, left: 0, kicked: 0, c2cOnly: 0 };
   }
   async markMemberJoined(): Promise<void> {}
   async markMemberLeft(): Promise<boolean> { return false; }
   async markMissingMembers(): Promise<number> { return 0; }
+  async markMembersKicked(): Promise<number> { return 0; }
+  async recordMemberChange(): Promise<boolean> { return false; }
+  async recordMemberChanges(): Promise<number> { return 0; }
+  async getMemberChanges(): Promise<MemberChangeRow[]> { return []; }
+  async listGroupMemberProfiles(): Promise<MemberGroupProfileRow[]> { return []; }
   async importQunMembers(input: {
     groupOpenid: string;
     groupCode?: string;
@@ -7766,7 +8410,7 @@ export class NullDatabase {
       level: 1, levelName: '潜水', exp: 0, expCurrent: 0, expNext: 10,
       activity: [], weekMessages: 0, monthMessages: 0, activeDays: 0,
       checkin: null, checkinRank: 0, commands: [], bindings: [], violations: [], events: [],
-      gameStats: {}, recentMessages: [], nameHistory: [], groups: [],
+      gameStats: {}, recentMessages: [], nameHistory: [], groups: [], changes: [],
     };
   }
   async getCommandUsage(): Promise<CommandUsageRow[]> { return []; }

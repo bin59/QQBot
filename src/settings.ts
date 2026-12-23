@@ -5,6 +5,7 @@ import { FISH_DAILY_LIMIT, GACHA_COST, GACHA_DAILY_LIMIT } from './features/game
 import { MAX_MUTE_SECONDS, MIN_MUTE_SECONDS } from './features/mute';
 import { cloneDefaultChatRules, type ChatRuleSetting } from './features/chatrules';
 import { DEFAULT_GUIDE_INTRO, DEFAULT_GUIDE_TITLE } from './fun';
+import { parseSoupBlockInput } from './soup';
 import {
   DEFAULT_WELCOME_GREETING, DEFAULT_WELCOME_IMAGE, DEFAULT_WELCOME_NOTES, DEFAULT_WELCOME_TITLE,
 } from './welcome';
@@ -72,6 +73,25 @@ export interface ServerInfoSettings {
   mcsmUrl: string;
 }
 
+/** 群服互通模板默认值：`{server}` `{player}` `{message}` 等占位符在发消息时替换。 */
+export const DEFAULT_BRIDGE_TEMPLATES = {
+  /** QQ 群 → 游戏内聊天：{server} {name} {content} */
+  relayQQFormat: '[QQ] {name}：{content}',
+  /** 游戏聊天 → QQ 群：{server} {player} {message} */
+  relayGameFormat: '【{server}】{player}：{message}',
+  /** 进服播报 → QQ 群：{server} {player} */
+  joinFormat: '【{server}】{player} 加入了服务器',
+  /** 退服播报 → QQ 群：{server} {player} */
+  leaveFormat: '【{server}】{player} 离开了服务器',
+  /** 死亡播报 → QQ 群：{server} {player} {killer} {message} */
+  deathFormat: '【{server}】{message}',
+  /** 群里绑定成功的回复：{server} {player} {member} {platform} {uuid} {uuidNote} */
+  bindSuccessReply: '绑定成功：【{server}】{platform} 角色「{player}」{uuidNote} 已绑定到 {member}。',
+} as const;
+
+/** 群服互通默认心跳间隔（秒）：写进握手 Hello 的 interval，也用于判断插件是否掉线。 */
+export const DEFAULT_BRIDGE_HEARTBEAT = 120;
+
 /** 自研群服互通：每个 MC 服务器（EasyBot 插件 2.x 协议）对应一个 QQ 群。 */
 export interface McBridgeServerConfig {
   /** 唯一标识，英文/数字/短横线 */
@@ -80,6 +100,8 @@ export interface McBridgeServerConfig {
   /** 插件 config.yml 里 service.token（机器人靠它认出是哪台服务器） */
   token: string;
   groupOpenid: string;
+  /** 这台服务器是否启用：关掉后插件连不上（会被拒绝），也不转发任何消息 */
+  enabled: boolean;
   relayGameToQQ: boolean;
   relayQQToGame: boolean;
   relayJoinLeave: boolean;
@@ -90,10 +112,36 @@ export interface McBridgeServerConfig {
   bindKickMessage: string;
   /** 绑定验证码有效期（分钟） */
   bindMinutes: number;
-  platform: 'java' | 'bedrock';
+  /**
+   * 绑定平台（可多选）：这台服务器的玩家会记到哪些平台的绑定里。
+   * Java 基岩互通服（Geyser）两个都勾；绑定时会自动认平台（名字带 `.` 开头 → 基岩，其余 Java）。
+   */
+  platforms: Array<'java' | 'bedrock'>;
+  /** 游戏聊天 → QQ 群 的文案模板（{server} {player} {message}） */
+  relayGameFormat: string;
+  /** QQ 群 → 游戏内聊天 的文案模板（{server} {name} {content}） */
+  relayQQFormat: string;
+  /** 进服 / 退服 / 死亡播报模板（{server} {player} {killer} {message}） */
+  joinFormat: string;
+  leaveFormat: string;
+  deathFormat: string;
+  /** QQ→游戏 屏蔽词：群消息包含任意一个就不转进游戏 */
+  qqBlockWords: string[];
+  /** 游戏→QQ 屏蔽词：游戏消息包含任意一个就不转发到群 */
+  gameBlockWords: string[];
+  /** 同一 QQ 用户连续发言转进游戏的最小间隔（秒，0 = 不限） */
+  qqCooldownSec: number;
+  /** 群里绑定指令的关键词（默认「绑定」，例如改成「绑定角色」） */
+  bindKeyword: string;
+  /** 群里绑定成功的回复模板（{server} {player} {member} {platform} {uuid} {uuidNote}） */
+  bindSuccessReply: string;
 }
 
 export interface McBridgeSettings {
+  /** 群服互通总开关：关掉后插件一律连不上，也不转发（网页「服务器 → 群服互通」可改） */
+  enabled: boolean;
+  /** 心跳间隔（秒，10~600）：写进 Hello 的 interval */
+  heartbeatSec: number;
   servers: McBridgeServerConfig[];
 }
 
@@ -132,6 +180,29 @@ export interface WelcomeSettings {
   groups: string[];
 }
 
+/** 海龟汤（情境推理）：内置约 1.8 万条开源题库，每局一题、可无限换题。 */
+export interface SoupSettings {
+  enabled: boolean;
+  /** 用大模型当裁判（回答 是/不是/无关，并判定猜测对错）；关掉就只能看提示 / 揭底 */
+  aiJudge: boolean;
+  /** 每局最多提问次数（0 = 不限） */
+  maxQuestions: number;
+  /** 每局最多提示次数 */
+  maxHints: number;
+  /** 猜中奖励积分（0 = 不奖励） */
+  rewardPoints: number;
+  /** 同一会话两次提问之间至少要隔多少秒 */
+  cooldownSec: number;
+  /** 屏蔽 / 下架题号：这些题不会再被抽到（1 起的题库题号，升序去重） */
+  blocked: number[];
+}
+
+/** 群友档案 · 批量管理（后台「群友档案 → 批量踢出」）。 */
+export interface MemberAdminSettings {
+  /** 踢人确认密码：设了就必填；空 = 只需手动输入「确认踢出」 */
+  kickPassword: string;
+}
+
 export interface RuntimeSettings {
   chat: ChatSettings;
   ai: AiSettings;
@@ -143,6 +214,8 @@ export interface RuntimeSettings {
   funDigest: FunDigestSettings;
   guide: GuideSettings;
   welcome: WelcomeSettings;
+  soup: SoupSettings;
+  memberAdmin: MemberAdminSettings;
 }
 
 export const DEFAULT_FUN_DIGEST_TIME = '12:00';
@@ -176,9 +249,19 @@ export function defaultSettings(config: Config): RuntimeSettings {
     repeat: { ...DEFAULT_REPEAT_SETTINGS },
     wordcloud: { blocked: [...DEFAULT_WORDCLOUD_BLOCKED] },
     serverInfo: { groups: [], mcsmUrl: '' },
-    mcBridge: { servers: [] },
+    mcBridge: { enabled: true, heartbeatSec: DEFAULT_BRIDGE_HEARTBEAT, servers: [] },
     funDigest: { enabled: false, time: DEFAULT_FUN_DIGEST_TIME, groups: [] },
     guide: { title: DEFAULT_GUIDE_TITLE, intro: DEFAULT_GUIDE_INTRO },
+    memberAdmin: { kickPassword: '' },
+    soup: {
+      enabled: true,
+      aiJudge: true,
+      maxQuestions: 30,
+      maxHints: 3,
+      rewardPoints: 15,
+      cooldownSec: 3,
+      blocked: [],
+    },
     welcome: {
       enabled: true,
       title: DEFAULT_WELCOME_TITLE,
@@ -326,6 +409,36 @@ function asChatRules(value: unknown, errors: string[]): ChatRuleSetting[] | unde
 
 const DEFAULT_BIND_KICK = '请先在 QQ 群绑定账号后再进服：游戏内输入 /easybot bind';
 
+/**
+ * 绑定平台解析：数组 / 逗号字符串，可多选（['java','bedrock']）；也兼容旧配置里单个 platform 字段。
+ * 不认识的写法返回 null（整批拒绝）；没填默认只认 java。
+ */
+function normalizeBridgePlatforms(value: unknown): Array<'java' | 'bedrock'> | null {
+  if (value === undefined || value === null || value === '') return ['java'];
+  const raw = Array.isArray(value) ? value : String(value).split(/[,，、\s]+/);
+  const picked = new Set<string>();
+  for (const item of raw) {
+    const text = String(item ?? '').trim().toLowerCase();
+    if (!text) continue;
+    if (text === 'java' || text === 'je' || text === 'java版') picked.add('java');
+    else if (text === 'bedrock' || text === 'be' || text === '基岩' || text === '基岩版') picked.add('bedrock');
+    else return null;
+  }
+  if (picked.size === 0) return ['java'];
+  return (['java', 'bedrock'] as const).filter((item) => picked.has(item));
+}
+
+/** 模板字符串：空 = 用默认；最多 maxLen 字（占位符原样保留，不校验是否认识）。 */
+function bridgeTemplate(value: unknown, fallback: string, errors: string[], label: string, maxLen = 200): string {
+  const raw = String(value ?? '').trim();
+  if (!raw) return fallback;
+  if (raw.length > maxLen) {
+    errors.push(`${label}最多 ${maxLen} 个字`);
+    return fallback;
+  }
+  return raw;
+}
+
 function asMcBridgeServers(value: unknown, errors: string[]): McBridgeServerConfig[] | undefined {
   if (!Array.isArray(value)) {
     errors.push('群服互通服务器列表需要是数组');
@@ -379,10 +492,38 @@ function asMcBridgeServers(value: unknown, errors: string[]): McBridgeServerConf
     };
     const minutesRaw = Number(row.bindMinutes);
     const bindMinutes = Number.isFinite(minutesRaw) && minutesRaw >= 1 && minutesRaw <= 60 ? Math.floor(minutesRaw) : 5;
-    const platform = String(row.platform ?? '').toLowerCase() === 'bedrock' ? 'bedrock' : 'java';
+    // 绑定平台可多选；没填 platforms 时退回旧的单个 platform 字段
+    const platforms = normalizeBridgePlatforms(row.platforms !== undefined ? row.platforms : row.platform);
+    if (!platforms) {
+      errors.push(`服务器「${id}」的绑定平台只能选 java / bedrock（可以两个都选，写法如 ["java","bedrock"]）`);
+      continue;
+    }
     const bindKickMessage = (String(row.bindKickMessage ?? '').trim() || DEFAULT_BIND_KICK).slice(0, 200);
+    const qqCooldownRaw = Number(row.qqCooldownSec);
+    const qqCooldownSec = Number.isFinite(qqCooldownRaw) && qqCooldownRaw >= 0 && qqCooldownRaw <= 600
+      ? Math.floor(qqCooldownRaw) : 0;
+    const keywordRaw = String(row.bindKeyword ?? '').trim() || '绑定';
+    if (keywordRaw.length > 12 || /\s/.test(keywordRaw)) {
+      errors.push(`服务器「${id}」的绑定关键词要 1~12 个字且不能含空格`);
+      continue;
+    }
+    let wordsOk = true;
+    const words = (key: 'qqBlockWords' | 'gameBlockWords', label: string): string[] => {
+      const parsed = asWordList(row[key], errors, `服务器「${id}」的${label}`, 50, 30);
+      if (parsed === undefined && row[key] !== undefined) {
+        // asWordList 出错时会在 errors 里写原因，这里只是告诉调用方这批不合法
+        if (errors.some((item) => item.includes(`服务器「${id}」的${label}`))) wordsOk = false;
+      }
+      return parsed ?? [];
+    };
+    const qqBlockWords = words('qqBlockWords', 'QQ→游戏屏蔽词');
+    const gameBlockWords = words('gameBlockWords', '游戏→QQ屏蔽词');
+    if (!wordsOk) continue;
+    const tpl = (key: keyof typeof DEFAULT_BRIDGE_TEMPLATES, label: string): string =>
+      bridgeTemplate(row[key], DEFAULT_BRIDGE_TEMPLATES[key], errors, `服务器「${id}」的${label}`);
     out.push({
       id, name, token, groupOpenid,
+      enabled: bool('enabled', true),
       relayGameToQQ: bool('relayGameToQQ', true),
       relayQQToGame: bool('relayQQToGame', true),
       relayJoinLeave: bool('relayJoinLeave', true),
@@ -391,7 +532,17 @@ function asMcBridgeServers(value: unknown, errors: string[]): McBridgeServerConf
       forceBind: bool('forceBind', false),
       bindKickMessage,
       bindMinutes,
-      platform,
+      platforms,
+      relayGameFormat: tpl('relayGameFormat', '游戏→QQ模板'),
+      relayQQFormat: tpl('relayQQFormat', 'QQ→游戏模板'),
+      joinFormat: tpl('joinFormat', '进服播报模板'),
+      leaveFormat: tpl('leaveFormat', '退服播报模板'),
+      deathFormat: tpl('deathFormat', '死亡播报模板'),
+      qqBlockWords,
+      gameBlockWords,
+      qqCooldownSec,
+      bindKeyword: keywordRaw,
+      bindSuccessReply: tpl('bindSuccessReply', '绑定成功回复模板'),
     });
   }
   return out;
@@ -416,7 +567,11 @@ export function applySettingsPatch(
       groups: [...(current.serverInfo?.groups ?? [])],
       mcsmUrl: current.serverInfo?.mcsmUrl ?? '',
     },
-    mcBridge: { servers: (current.mcBridge?.servers ?? []).map((item) => ({ ...item })) },
+    mcBridge: {
+      enabled: current.mcBridge?.enabled !== false,
+      heartbeatSec: current.mcBridge?.heartbeatSec ?? DEFAULT_BRIDGE_HEARTBEAT,
+      servers: (current.mcBridge?.servers ?? []).map((item) => ({ ...item })),
+    },
     funDigest: {
       enabled: current.funDigest?.enabled === true,
       time: current.funDigest?.time || DEFAULT_FUN_DIGEST_TIME,
@@ -425,6 +580,16 @@ export function applySettingsPatch(
     guide: {
       title: current.guide?.title || DEFAULT_GUIDE_TITLE,
       intro: current.guide?.intro || DEFAULT_GUIDE_INTRO,
+    },
+    memberAdmin: { kickPassword: current.memberAdmin?.kickPassword ?? '' },
+    soup: {
+      enabled: current.soup?.enabled !== false,
+      aiJudge: current.soup?.aiJudge !== false,
+      maxQuestions: current.soup?.maxQuestions ?? 30,
+      maxHints: current.soup?.maxHints ?? 3,
+      rewardPoints: current.soup?.rewardPoints ?? 15,
+      cooldownSec: current.soup?.cooldownSec ?? 3,
+      blocked: [...(current.soup?.blocked ?? [])],
     },
     welcome: {
       enabled: current.welcome?.enabled !== false,
@@ -449,7 +614,9 @@ export function applySettingsPatch(
   const mcBridge = body.mcBridge && typeof body.mcBridge === 'object' ? body.mcBridge as Record<string, unknown> : {};
   const funDigest = body.funDigest && typeof body.funDigest === 'object' ? body.funDigest as Record<string, unknown> : {};
   const guide = body.guide && typeof body.guide === 'object' ? body.guide as Record<string, unknown> : {};
+  const soup = body.soup && typeof body.soup === 'object' ? body.soup as Record<string, unknown> : {};
   const welcome = body.welcome && typeof body.welcome === 'object' ? body.welcome as Record<string, unknown> : {};
+  const memberAdmin = body.memberAdmin && typeof body.memberAdmin === 'object' ? body.memberAdmin as Record<string, unknown> : {};
 
   const enabled = asBool(chat.enabled, '接话开关', errors);
   if (enabled !== undefined) next.chat.enabled = enabled;
@@ -568,10 +735,17 @@ export function applySettingsPatch(
     }
   }
 
-  // ---- 群服互通服务器列表 ----
+  // ---- 群服互通：总开关 + 心跳间隔 + 服务器列表 ----
+  const bridgeEnabled = asBool(mcBridge.enabled, '群服互通总开关', errors);
+  if (bridgeEnabled !== undefined) next.mcBridge.enabled = bridgeEnabled;
+  if (mcBridge.heartbeatSec !== undefined) {
+    const value = asNumber(mcBridge.heartbeatSec, '群服互通心跳间隔（秒）', 10, 600, errors);
+    if (value !== undefined) next.mcBridge.heartbeatSec = value;
+  }
   if (mcBridge.servers !== undefined) {
     const parsed = asMcBridgeServers(mcBridge.servers, errors);
     if (parsed !== undefined) next.mcBridge.servers = parsed;
+    else if (errors.length === 0) next.mcBridge.servers = [];
   }
 
   // ---- 每日玩法播报 ----
@@ -605,6 +779,34 @@ export function applySettingsPatch(
     if (!intro) errors.push('欢迎卡介绍不能为空');
     else if (intro.length > 300) errors.push('欢迎卡介绍最多 300 个字');
     else next.guide.intro = intro;
+  }
+
+  // ---- 海龟汤 ----
+  const soupEnabled = asBool(soup.enabled, '海龟汤开关', errors);
+  if (soupEnabled !== undefined) next.soup.enabled = soupEnabled;
+  const soupAiJudge = asBool(soup.aiJudge, '海龟汤 AI 裁判开关', errors);
+  if (soupAiJudge !== undefined) next.soup.aiJudge = soupAiJudge;
+  if (soup.maxQuestions !== undefined) {
+    const value = asNumber(soup.maxQuestions, '每局提问上限', 0, 200, errors);
+    if (value !== undefined) next.soup.maxQuestions = value;
+  }
+  if (soup.maxHints !== undefined) {
+    const value = asNumber(soup.maxHints, '每局提示上限', 0, 10, errors);
+    if (value !== undefined) next.soup.maxHints = value;
+  }
+  if (soup.rewardPoints !== undefined) {
+    const value = asNumber(soup.rewardPoints, '猜中奖励积分', 0, 1000, errors);
+    if (value !== undefined) next.soup.rewardPoints = value;
+  }
+  if (soup.cooldownSec !== undefined) {
+    const value = asNumber(soup.cooldownSec, '两次提问间隔（秒）', 0, 600, errors);
+    if (value !== undefined) next.soup.cooldownSec = value;
+  }
+  if (soup.blocked !== undefined) {
+    // 屏蔽 / 下架题号：接受数组或「12, 20-30」这种文字，越界 / 看不懂就整批拒绝
+    const parsed = parseSoupBlockInput(soup.blocked);
+    for (const message of parsed.errors) errors.push(message);
+    if (!parsed.errors.length) next.soup.blocked = parsed.ids;
   }
 
   // ---- 新人入群欢迎 ----
@@ -642,6 +844,13 @@ export function applySettingsPatch(
   // 开启群名单：只收群 OpenID，空数组 = 所有群
   const welcomeGroups = asWordList(welcome.groups, errors, '新人欢迎开启群', Infinity);
   if (welcomeGroups !== undefined) next.welcome.groups = welcomeGroups;
+
+  // ---- 群友档案 · 批量管理 ----
+  if (memberAdmin.kickPassword !== undefined) {
+    const password = String(memberAdmin.kickPassword ?? '').trim();
+    if (password.length > 50) errors.push('踢人确认密码最多 50 个字');
+    else next.memberAdmin.kickPassword = password;
+  }
 
   return { value: next, errors };
 }

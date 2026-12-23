@@ -23,6 +23,7 @@ import { registerGuildWarCommands } from './features/guildwar';
 import { registerFavorCommands } from './features/favor';
 import { registerFunCommands } from './features/fun';
 import { registerFunPushCommands } from './features/funpush';
+import { registerSoupCommands } from './features/soup';
 import { registerLoveCommands } from './features/love';
 import { registerWelcomeCommands } from './features/welcome';
 
@@ -52,6 +53,7 @@ export function registerAllCommands(bot: QQBot, config: Config, db: BotDatabase,
   registerFavorCommands(bot.router, db);
   registerFunCommands(bot.router, db);
   registerFunPushCommands(bot.router, db);
+  registerSoupCommands(bot.router, db);
   registerLoveCommands(bot.router, db);
   registerWelcomeCommands(bot.router, db);
 }

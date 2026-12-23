@@ -122,8 +122,76 @@ test('查玩家要填关键词；群内命令清单只挑带标记的 9 条', as
   assert.ok(!list.some((item: any) => item.name === '测试用'));
 });
 
+test('玩家搜索 /api/server/psearch：按关键词给候选（后台玩家名输入框用），空词返回空、Plan 没开也说清', async () => {
+  const base = fakePlan();
+  const plan: PlanLookup = {
+    ...base,
+    search: async (keyword: string) => keyword
+      ? [{ uuid: 'u1', name: 'Pumpkin', nickname: '南瓜', platform: 'java' as const }]
+      : [],
+  };
+  const hit = await call('/api/server/psearch', new URLSearchParams({ q: 'Pum' }), { plan });
+  assert.equal(hit!.status, 200);
+  assert.equal((hit!.data as any).available, true);
+  assert.equal((hit!.data as any).rows[0].name, 'Pumpkin');
+  assert.equal((hit!.data as any).rows[0].nickname, '南瓜');
+
+  const empty = await call('/api/server/psearch', new URLSearchParams({ q: '' }), { plan });
+  assert.equal((empty!.data as any).rows.length, 0);
+
+  const off = await call('/api/server/psearch', new URLSearchParams({ q: 'P' }), { plan: null });
+  assert.equal((off!.data as any).available, false);
+  assert.equal((off!.data as any).rows.length, 0);
+});
+
 test('未知路径交给后续路由，非 GET 明确拒绝', async () => {
   assert.equal(await call('/api/server/whatever'), null);
   const post = await call('/api/server/overview', new URLSearchParams(), { method: 'POST' });
   assert.equal(post!.status, 405);
+});
+
+test('概况：多服务器 —— 每台服务器一张卡（在线名单 / 今日活跃 / 总玩家 / 采样指标）', async () => {
+  const plan: PlanLookup = {
+    ...fakePlan(),
+    summary: async () => ({
+      serverName: '生存服', version: '5.9', players: 333, online: 3, todayActive: 9, weekNew: 2,
+      serverCount: 2, tps: 19.9, mspt: 7.4, cpu: 12, ramMb: 2048, entities: 200, chunks: 30,
+    }),
+    serverOverviews: async () => [
+      {
+        id: 1, name: '生存服', webAddress: 'http://plan.example:8804', version: '5.8',
+        lastSampleAt: Date.now() - 10_000, live: true, online: 2,
+        onlinePlayers: [
+          { name: 'Pumpkin', platform: 'java', since: 1, seconds: 60, ping: 22 },
+          { name: '.Bedrock', platform: 'bedrock', since: 2, seconds: 30, ping: null },
+        ],
+        todayActive: 5, todayPlayers: ['Pumpkin', 'Alex'], totalPlayers: 300,
+        tps: 19.8, mspt: 7.7, cpu: 11, ramMb: 2048, entities: 100, chunks: 20, sampledOnline: 2,
+      },
+      {
+        id: 2, name: '空岛服', webAddress: 'http://sky.example:8804', version: '5.9',
+        lastSampleAt: 0, live: false, online: 0, onlinePlayers: [],
+        todayActive: 0, todayPlayers: [], totalPlayers: 20,
+        tps: null, mspt: null, cpu: null, ramMb: null, entities: null, chunks: null, sampledOnline: null,
+      },
+    ],
+  };
+  const result = await call('/api/server/overview', new URLSearchParams(), { plan });
+  const data = result!.data as any;
+  assert.equal(result!.status, 200);
+  assert.equal(data.available, true);
+  assert.equal(data.serverCount, 2);
+  assert.equal(data.servers.length, 2);
+  assert.equal(data.servers[0].name, '生存服');
+  assert.equal(data.servers[0].online, 2);
+  assert.equal(data.servers[0].todayActive, 5);
+  assert.equal(data.servers[0].totalPlayers, 300);
+  assert.equal(data.servers[1].live, false);
+  assert.equal(data.summary.players, 333);
+  assert.equal(data.summary.online, 3);
+  assert.equal(data.summary.todayActive, 9);
+  assert.equal(data.onlineCount, 3);
+  assert.deepEqual(data.online.map((p: any) => p.name), ['Pumpkin', '.Bedrock']);
+  assert.equal(data.online[1].serverName, '生存服');
+  assert.equal(data.online[0].serverId, 1);
 });
