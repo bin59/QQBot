@@ -1,5 +1,18 @@
 # 变更记录
 
+## 2.78.0 (2026-12-25)
+
+- **消息附件全部自动进图库（只记链接 + 显示过期时间 + 批量缓存到磁盘）；修视频点击变下载（文件名 download 无后缀）**（用户 1：不管过不过期都存到图库，用链接不要下载，每个显示过期时间，可批量选择是否缓存到磁盘；用户 2：视频点击变成下载、没后缀、名字对不上，也改链接不要下载 + 显示过期 + 批量缓存）：
+  - **找到裂图真凶**：QQ 架构 CDN 见到 `Referer` 直接 400 `invalid url`（curl 带 Referer 即复现）—— 所以图片 `<img>` 加 `referrerpolicy="no-referrer"`，点开的链接 `rel="noopener noreferrer"`；去掉 2.77 的「收到就下载图片到 msg-media」自动行为与前端 onerror 补缓存（`bot.ts` 不再 prefetch，收消息只登记图库链接）。
+  - **图库新增链接型条目**：`bot_greeting_images` 加 `expires_at`（启动 `ensureColumn` 自动补列 + `deploy/migrations/022-greeting-link-expiry.sql`）；`GreetingKind` 加 `media`（消息附件自动登记的媒体库，不进早安 / 晚安轮转，`pickGreetingImage` / `peekGreeting` 已排除）；`greetingColumns` / `addGreetingImage` 带 `expiresAt`；`listGreetingImages('media')` 只查 media。
+  - **自动登记**：`src/features/msgmedia.ts` 新增 `attachmentExpiresAt`（收到时间 + 2 小时估算，rkey 不透明解不出准确时间）、`registerAttachmentLinks`；`bot.ts` 消息入库后调用（图片 / 视频 / 语音 / 文件全都登记，不下载）。
+  - **过期显示**：`publicView` 新增 `isLink` / `isLocal` / `expiresAt` / `linkExpired`；历史资源列表也带 `expiresAt`。
+  - **查看 / 下载代理**：新增 `proxyMedia`（流式转发 + Range）：`GET /api/messages/attachment?id=&index=&mode=view|download`（view 内联看/播放，download 用原名带后缀，不再是 `download` 无后缀）+ `GET /api/greeting/view|download?id=`；这三条新窗口链接允许 `?token=`（其它接口仍只认 header）。
+  - **批量缓存到磁盘**：`POST /api/greeting/cache {ids}` 逐条下载（图片压缩、视频/语音/文件 ≤32MB 原样），原地 `updateGreetingImageFile` 换成 `/greetings/xxx`（不产生重复条）；`downloadRemote` 加 limit 参数。
+  - **前端**：图库卡片加 ☑ 勾选框、有效期 / 已过期标签、查看 / ⬇ 下载 / 缓存到磁盘按钮、链接原文；工具栏加「全选 / 已选 N / ⬇ 缓存到磁盘（选中）」；用途筛选加「媒体库（消息附件）」；kind 下拉加「媒体库」；「发消息」「卡片输入框」的图库选择器只列已缓存到磁盘的；历史资源导入改「仅链接」并带 `name` / `expiresAt`。
+  - **消息记录**：附件旁显示「有效期至 MM-DD HH:MM」/「链接已过期」；视频、语音、文件链接走 `/api/messages/attachment?...mode=view`（新窗口播放/查看），另附 ⬇ 下载。
+  - 新增 `tests/msgmedia.test.ts`：过期时间、附件登记（全类型 / kind=media / expiresAt）、附件代理（inline + 文件名）、批量缓存到磁盘、`/api/messages/attachment` 路由与 token 校验；全量 521 通过 / 1 跳过；tsc 0。
+
 ## 2.77.0 (2026-12-25)
 
 - **修消息记录图片附件裂图（QQ 附件签名链接过期）**（用户：截图里 multimedia.nt.qq.com.cn 的那张图是裂的）：

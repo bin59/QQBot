@@ -140,3 +140,144 @@ test('静态出口 /msg-media/：只认白名单文件名，带正确的 Content
     fs.unlinkSync(file);
   }
 });
+
+test('附件过期时间：收到时间 + 2 小时（本地时间格式）', async () => {
+  const { attachmentExpiresAt, ATTACHMENT_TTL_MINUTES } = await import('../src/features/msgmedia');
+  assert.equal(ATTACHMENT_TTL_MINUTES, 120);
+  assert.equal(attachmentExpiresAt('2026-12-25 13:55:00'), '2026-12-25 15:55:00');
+  assert.equal(attachmentExpiresAt('2026-12-25 23:30:00'), '2026-12-26 01:30:00');
+  assert.equal(attachmentExpiresAt('not-a-date'), '');
+  assert.equal(attachmentExpiresAt(''), '');
+});
+
+test('附件收到就登记进图库：kind=media、只记链接（不下载）、带预计过期时间', async () => {
+  const { registerAttachmentLinks } = await import('../src/features/msgmedia');
+  const added: any[] = [];
+  const db: any = { addGreetingImage: async (input: any) => { added.push(input); return { id: added.length }; } };
+  const count = await registerAttachmentLinks(db, [
+    { url: 'https://multimedia.nt.qq.com.cn/download?fileid=a', contentType: 'image/jpeg', filename: 'a.jpg', size: 100, width: 10, height: 20 },
+    { url: 'https://multimedia.nt.qq.com.cn/download?fileid=v', contentType: 'video/mp4', filename: 'v.mp4', size: 999 },
+    { url: 'https://multimedia.nt.qq.com.cn/download?fileid=f', contentType: 'application/pdf', filename: 'doc.pdf' },
+    { url: '', filename: 'no-url.bin' },
+  ], '2026-12-25 13:55:00');
+  assert.equal(count, 3, '有 url 的三条都登记了');
+  assert.equal(added.length, 3);
+  assert.ok(added.every((row) => row.kind === 'media'), '统一归到媒体库，不进早安/晚安轮转');
+  assert.equal(added[0]!.mediaType, 'image');
+  assert.equal(added[1]!.mediaType, 'video');
+  assert.equal(added[2]!.mediaType, 'file');
+  assert.equal(added[0]!.expiresAt, '2026-12-25 15:55:00');
+  assert.equal(added[0]!.createdBy, 'message:attach');
+});
+
+test('消息附件代理：新窗口查看用 inline + 正确文件名，下载用 attachment（不再下成 download）', async () => {
+  const { default: http } = await import('node:http');
+  const { proxyMedia } = await import('../src/features/msgmedia');
+  const upstream = http.createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': '9' });
+    res.end(Buffer.from('fake-mp4!'));
+  });
+  await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', () => resolve()));
+  const port = (upstream.address() as any).port;
+  const srv = http.createServer((req, res) => {
+    const mode = String(req.url).includes('mode=download') ? 'attachment' : 'inline';
+    void proxyMedia(req, res, {
+      url: `http://127.0.0.1:${port}/download?fileid=v`,
+      filename: 'VIDEO_20261225.mp4',
+      contentType: 'video/mp4',
+    }, mode as 'inline' | 'attachment');
+  });
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
+  const base = `http://127.0.0.1:${(srv.address() as any).port}`;
+  try {
+    const view = await fetch(`${base}/view`);
+    assert.equal(view.status, 200);
+    assert.equal(view.headers.get('content-type'), 'video/mp4');
+    const inline = String(view.headers.get('content-disposition') ?? '');
+    assert.ok(inline.startsWith('inline'), '查看是内联，不逼着下载');
+    assert.ok(inline.includes('VIDEO_20261225.mp4'), '文件名带原名和 .mp4 后缀');
+    const down = await fetch(`${base}/dl?mode=download`);
+    const attach = String(down.headers.get('content-disposition') ?? '');
+    assert.ok(attach.startsWith('attachment'), '下载用 attachment');
+    assert.ok(attach.includes('VIDEO_20261225.mp4'), '下载也不会变成 download（无后缀）');
+  } finally {
+    srv.close();
+    upstream.close();
+  }
+});
+
+test('图库「缓存到磁盘」批量：把链接型条目下载落盘并原地改成本地路径', async () => {
+  const { handleGreetingApi } = await import('../src/features/greetingapi');
+  const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
+  const srv = http.createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'image/png' });
+    res.end(Buffer.from(PNG_BASE64, 'base64'));
+  });
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
+  const port = (srv.address() as any).port;
+  const url = `http://127.0.0.1:${port}/download?fileid=x`;
+  const rows: any[] = [
+    { id: 1, kind: 'media', path: url, mediaType: 'image', name: 'a.png', expiresAt: '2026-12-25 15:55:00' },
+    { id: 2, kind: 'media', path: '/greetings/already.webp', mediaType: 'image', name: 'b.webp', expiresAt: '' },
+  ];
+  const patches: any[] = [];
+  const db: any = {
+    getGreetingImageById: async (id: number) => rows.find((r) => r.id === id) || null,
+    updateGreetingImageFile: async (id: number, patch: any) => { patches.push({ id, patch }); return 1; },
+    listGreetingImages: async () => rows,
+    greetingImageStats: async () => ({ total: rows.length, enabled: 2, morning: 0, night: 0, both: 0, used: 0 }),
+    getSetting: async () => null,
+    saveSetting: async () => '',
+  };
+  try {
+    const result = await handleGreetingApi({
+      method: 'POST', pathname: '/api/greeting/cache', query: new URLSearchParams(),
+      body: { ids: [1, 2] }, bot: {} as any, db, log: logger,
+    });
+    assert.equal(result?.status, 200);
+    const data = result!.data as any;
+    assert.equal(data.cached, 1, '链接型那条缓存成功');
+    assert.equal(data.skipped, 1, '已经在本地的跳过');
+    assert.equal(patches.length, 1);
+    assert.ok(String(patches[0].patch.path).startsWith('/greetings/'), '原地换成 /greetings/ 本地路径');
+    assert.ok(patches[0].patch.bytes > 0 && patches[0].patch.width >= 1);
+    const name = String(patches[0].patch.path).split('/').pop()!;
+    const saved = `${(await import('../src/features/greetingapi')).greetingFilePath(name)}`;
+    assert.ok(fs.existsSync(saved), '文件真的落到 public/greetings');
+    fs.unlinkSync(saved);
+  } finally {
+    srv.close();
+  }
+});
+
+test('接口 /api/messages/attachment：inline 查看 + 正确文件名（带后缀）', async () => {
+  const env = { ...process.env, QQBOT_HTTP_PORT: '0', QQBOT_DB_ENABLED: 'false', QQBOT_HTTP_TOKEN: 'tk' };
+  const config = loadConfig({ dryRun: true }, env);
+  const bot = new QQBot(config, logger);
+  bot.logger = logger;
+  bot.db = new (await import('../src/db')).NullDatabase() as any;
+  (bot.db as any).getMessageAttachments = async () => JSON.stringify([
+    { url: `http://127.0.0.1:${upPort}/download?fileid=v`, contentType: 'video/mp4', filename: 'clip.mp4' },
+  ]);
+  const server = new LocalHttpServer(bot, logger);
+  server.start();
+  const base = `http://127.0.0.1:${await waitPort(server)}`;
+  try {
+    const res = await fetch(`${base}/api/messages/attachment?id=M1&index=0&mode=view&token=tk`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'video/mp4');
+    assert.ok(String(res.headers.get('content-disposition') ?? '').includes('clip.mp4'));
+    const noToken = await fetch(`${base}/api/messages/attachment?id=M1&index=0&mode=view`);
+    assert.equal(noToken.status, 401, '没有 token 不放行');
+  } finally {
+    server.stop();
+  }
+});
+
+const upSrv = http.createServer((_req, res) => { res.writeHead(200, { 'Content-Type': 'video/mp4' }); res.end(Buffer.from('fake-mp4')); });
+let upPort = 0;
+test.before(async () => {
+  await new Promise<void>((resolve) => upSrv.listen(0, '127.0.0.1', () => resolve()));
+  upPort = (upSrv.address() as any).port;
+});
+test.after(() => { upSrv.close(); });

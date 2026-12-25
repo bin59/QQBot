@@ -930,6 +930,8 @@ export interface GreetingImageRow {
   mediaType: string;
   /** 原始文件名 / 链接标题（上传时的文件名，外链取路径末段） */
   name: string;
+  /** 链接型条目（QQ 附件链接）的预计过期时间（'YYYY-MM-DD HH:mm:ss'）；本地文件为空串 */
+  expiresAt: string;
   width: number;
   height: number;
   bytes: number;
@@ -940,7 +942,7 @@ export interface GreetingImageRow {
   createdAt: string;
 }
 
-export type GreetingKind = 'morning' | 'night' | 'both';
+export type GreetingKind = 'morning' | 'night' | 'both' | 'media';
 
 /** 消息记录里出现过的图片附件（图库「历史资源」候选）：一条 = 一个图片 url。 */
 /** 按 contentType / 文件名把附件归成 image / video / audio / file（图库媒体类型）。 */
@@ -1596,6 +1598,8 @@ export class Database {
           \`media_type\` VARCHAR(16) NOT NULL DEFAULT 'image',
           -- 原始文件名 / 链接标题
           \`name\` VARCHAR(255) NOT NULL DEFAULT '',
+          -- 链接型条目（消息里的 QQ 附件链接）的预计过期时间；本地文件为 NULL
+          \`expires_at\` DATETIME(3) NULL DEFAULT NULL,
           \`enabled\` TINYINT NOT NULL DEFAULT 1,
           \`use_count\` INT NOT NULL DEFAULT 0,
           \`last_used_at\` DATETIME(3) NULL DEFAULT NULL,
@@ -2031,6 +2035,8 @@ export class Database {
       // 20261225：图库不只存图片：媒体类型 + 原始文件名
       await this.ensureColumn(conn, 'greeting_images', 'media_type', "`media_type` VARCHAR(16) NOT NULL DEFAULT 'image'");
       await this.ensureColumn(conn, 'greeting_images', 'name', "`name` VARCHAR(255) NOT NULL DEFAULT ''");
+      // 20261225：消息附件链接自动进图库：kind='media'，链接预计过期时间 expires_at
+      await this.ensureColumn(conn, 'greeting_images', 'expires_at', '`expires_at` DATETIME(3) NULL DEFAULT NULL');
       await this.ensureColumn(conn, 'groups', 'group_code', "`group_code` VARCHAR(20) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'custom_commands', 'aliases', "`aliases` VARCHAR(1000) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'guilds', 'description', "`description` VARCHAR(1000) NOT NULL DEFAULT ''");
@@ -6787,6 +6793,7 @@ export class Database {
       '`id`, `kind`, `path`,',
       "COALESCE(NULLIF(`media_type`, ''), 'image') AS `mediaType`,",
       "COALESCE(`name`, '') AS `name`,",
+      "IFNULL(DATE_FORMAT(`expires_at`, '%Y-%m-%d %H:%i:%s'), '') AS `expiresAt`,",
       '`width`, `height`, `bytes`, `enabled`,',
       '`use_count` AS `useCount`,',
       "IFNULL(DATE_FORMAT(`last_used_at`, '%Y-%m-%d %H:%i:%s'), '') AS `lastUsedAt`,",
@@ -6807,6 +6814,8 @@ export class Database {
     mediaType?: string;
     /** 原始文件名 / 链接标题 */
     name?: string;
+    /** 链接型条目的预计过期时间（'YYYY-MM-DD HH:mm:ss'） */
+    expiresAt?: string;
   }): Promise<GreetingImageRow> {
     const path = input.path.slice(0, 500);
     const exists = await this.q<RowDataPacket[]>(
@@ -6817,8 +6826,8 @@ export class Database {
 
     await this.q<ResultSetHeader>(
       `INSERT INTO ${this.t('greeting_images')}
-       (\`kind\`, \`path\`, \`width\`, \`height\`, \`bytes\`, \`enabled\`, \`created_by\`, \`media_type\`, \`name\`)
-       VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+       (\`kind\`, \`path\`, \`width\`, \`height\`, \`bytes\`, \`enabled\`, \`created_by\`, \`media_type\`, \`name\`, \`expires_at\`)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
       [
         input.kind, path,
         Math.max(0, Math.trunc(input.width ?? 0)),
@@ -6827,6 +6836,7 @@ export class Database {
         (input.createdBy ?? '').slice(0, 255),
         String(input.mediaType ?? 'image').slice(0, 16),
         String(input.name ?? '').slice(0, 255),
+        String(input.expiresAt ?? '').trim() || null,
       ],
     );
     const rows = await this.q<RowDataPacket[]>(
@@ -6943,9 +6953,9 @@ export class Database {
   async listGreetingImages(kind: GreetingKind | '' = '', limit = 500): Promise<GreetingImageRow[]> {
     const rows = await this.q<RowDataPacket[]>(
       `SELECT ${this.greetingColumns()} FROM ${this.t('greeting_images')}
-       ${kind ? 'WHERE `kind` IN (?, \'both\')' : ''}
+       ${kind === 'media' ? "WHERE `kind` = 'media'" : (kind ? 'WHERE `kind` IN (?, \'both\')' : '')}
        ORDER BY \`kind\`, \`id\` DESC LIMIT ?`,
-      kind ? [kind, Math.max(1, Math.min(2000, Math.trunc(limit)))] : [Math.max(1, Math.min(2000, Math.trunc(limit)))],
+      kind && kind !== 'media' ? [kind, Math.max(1, Math.min(2000, Math.trunc(limit)))] : [Math.max(1, Math.min(2000, Math.trunc(limit)))],
     );
     return rows as unknown as GreetingImageRow[];
   }
@@ -6989,7 +6999,7 @@ export class Database {
    * 取下一张图：最少用过的先上，没用过的优先，同分按 id。
    * 取完立刻记账，所以是「真循环」，重启也不会反复发同一张。
    */
-  async pickGreetingImage(kind: Exclude<GreetingKind, 'both'>): Promise<GreetingImageRow | null> {
+  async pickGreetingImage(kind: Exclude<GreetingKind, 'both' | 'media'>): Promise<GreetingImageRow | null> {
     // 早安 / 晚安配图只从「图片」里挑：图库现在也存视频 / 语音 / 文件，不能拿去当 markdown 插图
     const rows = await this.q<RowDataPacket[]>(
       `SELECT ${this.greetingColumns()} FROM ${this.t('greeting_images')}
@@ -9018,7 +9028,7 @@ export class NullDatabase {
 
   async addGreetingImage(): Promise<GreetingImageRow> {
     return {
-      id: 0, kind: 'both', path: '', mediaType: 'image', name: '', width: 0, height: 0, bytes: 0,
+      id: 0, kind: 'both', path: '', mediaType: 'image', name: '', expiresAt: '', width: 0, height: 0, bytes: 0,
       enabled: 1, useCount: 0, lastUsedAt: '', createdBy: '', createdAt: '',
     };
   }

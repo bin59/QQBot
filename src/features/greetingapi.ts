@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { imageSize, mediaMime } from '../imageSize';
 import { historyMediaType } from '../db';
-import { msgMediaFilePath } from './msgmedia';
+import { attachmentExpiresAt, msgMediaFilePath } from './msgmedia';
 import { COMPRESS_LIMIT_BYTES, compressImage, ffmpegAvailable, formatBytes } from '../imagecompress';
 import { MEDIA_BASE_SETTING, getMediaBase, resolveMediaUrl, setMediaBase } from './greeting';
 
@@ -35,7 +35,7 @@ export interface GreetingApiResult {
   data: unknown;
 }
 
-const KINDS: GreetingKind[] = ['morning', 'night', 'both'];
+const KINDS: GreetingKind[] = ['morning', 'night', 'both', 'media'];
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 /** 视频 / 语音 / 文件可以更大一些（图片仍走 8MB + 压缩） */
 const MAX_MEDIA_UPLOAD_BYTES = 32 * 1024 * 1024;
@@ -152,7 +152,7 @@ async function probeRemote(url: string): Promise<{ width: number; height: number
 }
 
 /** 把外链整个下载下来（上限 8MB），失败返回 null —— 失败就退回「只存外链」。 */
-async function downloadRemote(url: string): Promise<Buffer | null> {
+async function downloadRemote(url: string, limit = MAX_UPLOAD_BYTES): Promise<Buffer | null> {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20000);
@@ -164,7 +164,7 @@ async function downloadRemote(url: string): Promise<Buffer | null> {
     const reader = response.body.getReader();
     const chunks: Buffer[] = [];
     let total = 0;
-    while (total <= MAX_UPLOAD_BYTES) {
+    while (total <= limit) {
       const { value, done } = await reader.read();
       if (done) break;
       const chunk = Buffer.from(value);
@@ -173,7 +173,7 @@ async function downloadRemote(url: string): Promise<Buffer | null> {
     }
     clearTimeout(timer);
     void reader.cancel().catch(() => undefined);
-    if (total > MAX_UPLOAD_BYTES) return null;
+    if (total > limit) return null;
     return Buffer.concat(chunks);
   } catch {
     return null;
@@ -182,9 +182,18 @@ async function downloadRemote(url: string): Promise<Buffer | null> {
 
 function publicView(row: GreetingImageRow, base: string): Record<string, unknown> {
   const url = resolveMediaUrl(row.path, base);
+  const isLocal = String(row.path || '').startsWith('/greetings/');
+  const expiresAt = String(row.expiresAt || '');
+  const expired = Boolean(expiresAt) && Date.parse(expiresAt.replace(' ', 'T')) < Date.now();
   return {
     ...row,
     url,
+    /** 链接型（只记链接、还没缓存到磁盘） vs 本地文件 */
+    isLink: !isLocal,
+    isLocal,
+    expiresAt,
+    /** 按估算的过期时间算，已过就是 true（过期后 QQ 链接会打不开，得在过期前缓存到磁盘） */
+    linkExpired: expired,
     sizeText: formatBytes(row.bytes),
     /** 超过 500KB 的在界面上标个黄标，方便点「压缩大图」 */
     oversized: row.bytes > COMPRESS_LIMIT_BYTES,
@@ -247,6 +256,7 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
     return ok({
       items: items.map((item) => ({
         ...item,
+        expiresAt: attachmentExpiresAt(item.receivedAt),
         mediaTypeLabel: MEDIA_LABELS[String(item.mediaType || 'image')] || '图片',
         sizeText: formatBytes(item.size),
         /** 外链型图库图如果就是这个 url，算已在图库 */
@@ -315,10 +325,28 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
     const addType = declaredAdd === 'video' || declaredAdd === 'audio' || declaredAdd === 'file'
       ? declaredAdd
       : historyMediaType('', addName);
+    if (fromHistory) {
+      // 历史资源：只记链接（不下载）—— kind='media'（不进早安 / 晚安轮转），带预计过期时间
+      const row = await db.addGreetingImage({
+        kind: 'media' as GreetingKind,
+        path: raw.slice(0, 500), width: 0, height: 0, bytes: 0,
+        createdBy: 'web:history',
+        mediaType: addType,
+        name: (String(body.name ?? '').trim() || addName).slice(0, 255),
+        expiresAt: String(body.expiresAt ?? '').trim(),
+      });
+      return ok({
+        image: publicView(row, base),
+        extracted: false,
+        stored: 'link',
+        compressed: false,
+        note: '只记了链接（过期前可在图库里勾选「缓存到磁盘」）',
+      });
+    }
     if (addType !== 'image') {
       const row = await db.addGreetingImage({
         kind, path: raw.slice(0, 500), width: 0, height: 0, bytes: 0,
-        createdBy: fromHistory ? 'web:history' : 'web:url',
+        createdBy: 'web:url',
         mediaType: addType, name: addName.slice(0, 255),
       });
       return ok({
@@ -368,6 +396,65 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
       compressed: false,
       note: probed ? '下载不下来，先存成外链（外链图压不了，建议本地上传）' : '外链没读出尺寸，按 16:9 兜底',
     });
+  }
+
+  // 批量 / 单个「缓存到磁盘」：把链接型条目（QQ 附件链接、外链）下载存到本地 public/greetings，
+  // 原有的条目原地换成 /greetings/xxx（不会多出一条重复记录）。图片会压到 500KB 内，视频/语音/文件原样存。
+  if (method === 'POST' && pathname === '/api/greeting/cache') {
+    const rawIds: unknown[] = Array.isArray(body.ids) ? body.ids : (body.id !== undefined ? [body.id] : []);
+    const ids = rawIds
+      .map((value) => Number(value))
+      .filter((value): value is number => Number.isFinite(value) && value > 0)
+      .slice(0, 200);
+    if (ids.length === 0) return fail(400, '缺少要缓存的 ids');
+    let cached = 0;
+    let skipped = 0;
+    const failed: Array<{ id: number; error: string }> = [];
+    for (const id of ids) {
+      try {
+        const row = await db.getGreetingImageById(id);
+        if (!row) { failed.push({ id, error: '条目不存在' }); continue; }
+        if (!/^https?:\/\//i.test(row.path)) { skipped += 1; continue; }
+        const mediaType = String(row.mediaType || 'image');
+        if (mediaType === 'image') {
+          const downloaded = await downloadRemote(row.path);
+          if (!downloaded || !imageSize(downloaded)) { failed.push({ id, error: '下载失败（链接可能已过期）' }); continue; }
+          const packed = await compressImage(downloaded);
+          const size = imageSize(packed.buffer);
+          if (!size || !size.format) { failed.push({ id, error: '不是有效图片' }); continue; }
+          const ext = FALLBACK_EXT[size.format] ?? 'png';
+          const digest = createHash('sha1').update(packed.buffer).digest('hex').slice(0, 16);
+          const fileName = `${digest}.${ext}`;
+          const file = path.join(greetingDir(), fileName);
+          if (!fs.existsSync(file)) fs.writeFileSync(file, packed.buffer);
+          await db.updateGreetingImageFile(id, {
+            path: `/greetings/${fileName}`,
+            width: size.width,
+            height: size.height,
+            bytes: packed.buffer.length,
+          });
+          cached += 1;
+        } else {
+          const downloaded = await downloadRemote(row.path, MAX_MEDIA_UPLOAD_BYTES);
+          if (!downloaded) { failed.push({ id, error: '下载失败（链接可能已过期或超过 32MB）' }); continue; }
+          const rawExt = /\.([A-Za-z0-9]{2,5})$/.exec(String(row.name ?? '').split(/[?#]/)[0] ?? '');
+          const ext = (rawExt ? rawExt[1] : (mediaType === 'video' ? 'mp4' : mediaType === 'audio' ? 'mp3' : 'bin')).toLowerCase();
+          const digest = createHash('sha1').update(downloaded).digest('hex').slice(0, 16);
+          const fileName = `${digest}.${ext}`;
+          const file = path.join(greetingDir(), fileName);
+          if (!fs.existsSync(file)) fs.writeFileSync(file, downloaded);
+          await db.updateGreetingImageFile(id, {
+            path: `/greetings/${fileName}`,
+            bytes: downloaded.length,
+          });
+          cached += 1;
+        }
+      } catch (error) {
+        failed.push({ id, error: String((error as Error)?.message ?? error).slice(0, 120) });
+      }
+    }
+    input.log.info('图库缓存到磁盘', { requested: ids.length, cached, skipped, failed: failed.length });
+    return ok({ requested: ids.length, cached, skipped, failed });
   }
 
   if (method === 'POST' && pathname === '/api/greeting/enable') {

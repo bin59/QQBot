@@ -58,7 +58,7 @@ export interface GreetingPick {
  */
 export async function pickGreeting(
   db: BotDatabase,
-  kind: Exclude<GreetingKind, 'both'>,
+  kind: Exclude<GreetingKind, 'both' | 'media'>,
 ): Promise<GreetingPick | null> {
   const base = await getMediaBase(db);
   const row: GreetingImageRow | null = await db.pickGreetingImage(kind);
@@ -93,7 +93,7 @@ function simpleHash(text: string): number {
  */
 export async function peekGreeting(
   db: BotDatabase,
-  kind: Exclude<GreetingKind, 'both'>,
+  kind: Exclude<GreetingKind, 'both' | 'media'>,
   seed = '',
 ): Promise<GreetingPick | null> {
   const base = await getMediaBase(db);

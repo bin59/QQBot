@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 全局不带 Referer：QQ 附件 CDN（multimedia.nt.qq.com.cn）见到 Referer 会 400 invalid url，图片/视频都会裂 -->
+<meta name="referrer" content="no-referrer">
 <title>🎃猫娘机器人 · 管理后台</title>
 <style>
   :root {
@@ -478,6 +480,12 @@
   .gal-meta { padding: 8px 10px 6px; font-size: 11px; color: var(--muted); line-height: 1.5; }
   .gal-meta b { color: var(--text); font-weight: 600; }
   .gal-acts { display: flex; gap: 5px; flex-wrap: wrap; padding: 0 10px 10px; margin-top: auto; }
+  .gal-pick-box { position: absolute; bottom: 6px; right: 6px; z-index: 2; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 1px 3px; line-height: 1; }
+  .gal-pick-box input { width: 15px; height: 15px; vertical-align: middle; cursor: pointer; }
+  .gal-card.picked { outline: 2px solid var(--accent); }
+  .gal-exp { font-size: 11px; color: var(--muted); }
+  .gal-exp.expired { color: var(--red); font-weight: 600; }
+  .gal-link { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--blue); text-decoration: none; }
   /* 图库不只图片：视频用 <video> 首帧、语音 / 文件用图标 + 文件名 */
   .gal-shot video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
   .gal-media-ico { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 30px; line-height: 1.1; color: var(--muted); }
@@ -778,6 +786,11 @@
   .msg-gal-item .gal-media-ico em { display: none; }
   /* 消息附件：图片缩略图（点开原图）+ 视频 / 语音 / 文件链接 */
   .msg-att-row { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 2px 0 1px; white-space: normal; }
+  .msg-att-item { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; max-width: 100%; }
+  .msg-att-down { font-size: 11px; color: var(--muted); text-decoration: none; }
+  .msg-att-down:hover { color: var(--accent); }
+  .msg-att-exp { font-size: 10px; color: var(--muted); }
+  .msg-att-exp.expired { color: var(--red); }
   .msg-att { font-size: 11px; color: var(--blue); text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .msg-att:hover { text-decoration: underline; }
   .msg-att-img {
@@ -1643,7 +1656,7 @@
         <div class="crest">🖼</div>
         <div class="grow">
           <h2>图库</h2>
-          <p class="hint">图库不只存图片：<b>图片 / 视频 / 语音 / 文件</b>都能进（本地上传落盘，外链只记链接），来源可以是本地上传、外链、或者底部「历史资源」从消息记录里扫出来的。图片当早安 / 晚安配图池用，<b>每发一次换一张</b>（最少使用优先）；图片按真实宽高等比缩放（宽 ≤ 600、高 ≤ 800）且 <b>超过 500KB 自动压</b>（转 webp，动图缩宽度）；视频 / 语音 / 文件不压缩、原样保存，发消息时可以直接挑。</p>
+          <p class="hint">图库不只存图片：<b>图片 / 视频 / 语音 / 文件</b>都能进（本地上传落盘，外链只记链接），来源可以是本地上传、外链、或者底部「历史资源」从消息记录里扫出来的；<b>消息里收到的图片 / 视频 / 语音 / 文件也会自动登记成链接型条目</b>（不下载，只显示预计过期时间），想留到本地就勾选后点「缓存到磁盘」。图片当早安 / 晚安配图池用，<b>每发一次换一张</b>（最少使用优先）；图片按真实宽高等比缩放（宽 ≤ 600、高 ≤ 800）且 <b>超过 500KB 自动压</b>（转 webp，动图缩宽度）；视频 / 语音 / 文件不压缩、原样保存，发消息时可以直接挑。</p>
         </div>
         <button class="btn sm" id="galReloadBtn">↻ 刷新</button>
       </div>
@@ -1694,8 +1707,12 @@
           <option value="both">通用</option>
           <option value="morning">早安</option>
           <option value="night">晚安</option>
+          <option value="media">媒体库（消息附件）</option>
         </select>
         <span class="hint grow" id="galToolHint"></span>
+        <label class="kick-check" style="margin:0" title="全选 / 取消当前列表"><input type="checkbox" id="galPickAll"> 全选</label>
+        <span class="hint" id="galPickedCount">已选 0</span>
+        <button class="btn sm primary" id="galCachePicked" title="把勾选的链接型条目下载缓存到磁盘（图片会压缩；视频/语音/文件原样保存）">⬇ 缓存到磁盘（选中）</button>
         <button class="btn sm" id="galCompress" title="把超过 500KB 的图压到 500KB 以内（转 webp，动图缩宽度）">🗜 压缩大图</button>
         <button class="btn sm" id="galReset" title="把所有图的用量归零，下次从第一张重新轮">用量清零</button>
       </div>
@@ -1703,7 +1720,7 @@
       <div id="galGrid" class="gal-grid"><div class="guild-empty">加载中…</div></div>
 
       <div class="card" style="margin-top:16px" id="galHistoryCard">
-        <h3>历史资源（消息记录里的媒体）<span class="hint" id="galHistHint" style="margin-left:6px">点下面「扫描」把收过的图片 / 视频 / 语音 / 文件链接找出来，导入后就进图库了</span></h3>
+        <h3>历史资源（消息记录里的媒体）<span class="hint" id="galHistHint" style="margin-left:6px">点下面「扫描」把收过的图片 / 视频 / 语音 / 文件链接找出来；导入只记链接，之后可在图库勾选「缓存到磁盘」</span></h3>
         <div class="act-toolbar" style="margin-top:0">
           <button class="btn sm" id="galHistScan">🔍 扫描消息里的媒体</button>
           <select id="galHistKind" title="导入后的用途">
@@ -1711,7 +1728,7 @@
             <option value="morning">只早安</option>
             <option value="night">只晚安</option>
           </select>
-          <button class="btn sm primary" id="galHistImportAll" disabled>全部导入图库</button>
+          <button class="btn sm primary" id="galHistImportAll" disabled>全部导入图库（仅链接）</button>
           <span class="hint" id="galHistStatus"></span>
         </div>
         <div id="galHistGrid" class="gal-grid" style="margin-top:10px"></div>
@@ -4380,55 +4397,64 @@
     if (n < 1024 * 1024) return (n / 1024).toFixed(1) + 'KB';
     return (n / 1024 / 1024).toFixed(1) + 'MB';
   }
-  /** 附件展示：图片出缩略图可点开，视频 / 语音 / 文件都是可点链接（官方链接）。
-   *  图片优先用本地缓存（a.local，QQ 附件链接带签名会过期）；没有就先用原链，裂了再由 onerror 触发补缓存。 */
-  function msgAttHtml(list, messageId) {
+  // 附件链接的预计过期时间：QQ 附件 rkey 解不出准确时间，按收到消息时间 + 2 小时估算（与后端一致）
+  function msgAttExpiry(receivedAt) {
+    var text = String(receivedAt || '').trim().replace(' ', 'T');
+    var ms = Date.parse(text);
+    if (!isFinite(ms)) return { text: '', expired: false };
+    var at = new Date(ms + 120 * 60 * 1000);
+    var mm = String(at.getMonth() + 1).padStart(2, '0');
+    var dd = String(at.getDate()).padStart(2, '0');
+    var hh = String(at.getHours()).padStart(2, '0');
+    var mi = String(at.getMinutes()).padStart(2, '0');
+    return { text: mm + '-' + dd + ' ' + hh + ':' + mi, expired: at.getTime() < Date.now() };
+  }
+  function msgAttExpiryHtml(receivedAt) {
+    var exp = msgAttExpiry(receivedAt);
+    if (!exp.text) return '';
+    return '<span class="msg-att-exp' + (exp.expired ? ' expired' : '') + '" title="按 QQ 附件链接常见 2 小时有效期估算；过期后链接打不开，可在图库勾选「缓存到磁盘」">'
+      + (exp.expired ? '链接已过期' : '有效期至 ' + esc(exp.text)) + '</span>';
+  }
+  function msgAttProxyUrl(mid, idx, mode) {
+    return '/api/messages/attachment?id=' + encodeURIComponent(mid) + '&index=' + idx
+      + '&mode=' + mode + '&token=' + encodeURIComponent(token || '');
+  }
+
+  /** 附件展示：图片出缩略图（加 no-referrer，QQ 的 CDN 见到 Referer 会 400 导致裂图），
+   *  视频 / 语音 / 文件走本机代理：新窗口直接看（不再被 QQ 的 Content-Disposition 逼着下载成 download），
+   *  旁边附「有效期至 …」和 ⬇ 下载（文件名带正确后缀）。 */
+  function msgAttHtml(list, messageId, receivedAt) {
     if (!list || !list.length) return '';
     var mid = String(messageId || '');
+    var exp = msgAttExpiryHtml(receivedAt);
     var parts = list.map(function (a, idx) {
       var kind = msgAttKind(a);
       var link = kind === 'voice' ? (a.voiceWav || a.url || '') : (a.url || a.voiceWav || '');
-      var linkAttrs = link ? ' href="' + esc(link) + '" target="_blank" rel="noopener"' : '';
+      var proxyView = mid ? msgAttProxyUrl(mid, idx, 'view') : link;
+      var proxyDown = mid ? msgAttProxyUrl(mid, idx, 'download') : link;
+      var viewAttrs = proxyView ? ' href="' + esc(proxyView) + '" target="_blank" rel="noopener noreferrer"' : '';
+      var downAttrs = proxyDown ? ' href="' + esc(proxyDown) + '" target="_blank" rel="noopener noreferrer"' : '';
       if (kind === 'image' && (a.local || link)) {
         var src = a.local || link;
-        return '<a class="msg-att-img"' + linkAttrs + ' title="点开看原图: ' + esc(a.filename || '图片') + '">' +
-          '<img src="' + esc(src) + '" loading="lazy" alt="' + esc(a.filename || '图片') + '"' +
-          (mid ? ' data-mid="' + esc(mid) + '" data-midx="' + idx + '"' : '') + '></a>';
+        return '<span class="msg-att-item"><a class="msg-att-img" href="' + esc(a.local || link) + '" target="_blank" rel="noopener noreferrer" title="点开看原图: ' + esc(a.filename || '图片') + '">' +
+          '<img src="' + esc(src) + '" loading="lazy" referrerpolicy="no-referrer" alt="' + esc(a.filename || '图片') + '"></a>' +
+          (downAttrs ? '<a class="msg-att-down" title="下载（文件名带后缀）"' + downAttrs + '>⬇</a>' : '') + exp + '</span>';
       }
       if (kind === 'video') {
-        return '<a class="msg-att"' + linkAttrs + '>🎬 视频' + (a.filename ? ' · ' + esc(a.filename) : '') +
-          (a.size ? ' <span class="hint">' + esc(msgAttSize(a.size)) + '</span>' : '') + '</a>';
+        return '<span class="msg-att-item"><a class="msg-att"' + viewAttrs + ' title="新窗口打开播放（不会直接下载）">🎬 视频' + (a.filename ? ' · ' + esc(a.filename) : '') +
+          (a.size ? ' <span class="hint">' + esc(msgAttSize(a.size)) + '</span>' : '') + '</a>' +
+          (downAttrs ? '<a class="msg-att-down" title="下载（文件名带后缀）"' + downAttrs + '>⬇</a>' : '') + exp + '</span>';
       }
       if (kind === 'voice') {
-        return '<a class="msg-att"' + linkAttrs + '>🎤 语音' +
-          (a.asr ? '：' + esc(String(a.asr).slice(0, 120)) : '') + '</a>';
+        return '<span class="msg-att-item"><a class="msg-att"' + viewAttrs + '>🎤 语音' +
+          (a.asr ? '：' + esc(String(a.asr).slice(0, 120)) : '') + '</a>' +
+          (downAttrs ? '<a class="msg-att-down" title="下载"' + downAttrs + '>⬇</a>' : '') + exp + '</span>';
       }
-      return '<a class="msg-att"' + linkAttrs + '>📎 ' + esc(a.filename || '文件') +
-        (a.size ? ' <span class="hint">' + esc(msgAttSize(a.size)) + '</span>' : '') + '</a>';
+      return '<span class="msg-att-item"><a class="msg-att"' + viewAttrs + '>📎 ' + esc(a.filename || '文件') +
+        (a.size ? ' <span class="hint">' + esc(msgAttSize(a.size)) + '</span>' : '') + '</a>' +
+        (downAttrs ? '<a class="msg-att-down" title="下载（文件名带后缀）"' + downAttrs + '>⬇</a>' : '') + exp + '</span>';
     }).join('');
     return '<div class="msg-att-row">' + parts + '</div>';
-  }
-
-  // 图片附件裂了：让后端把那张图下载缓存到本地（QQ 附件链接会过期，收到时没缓存成的用这个补）
-  document.addEventListener('error', function (event) {
-    var img = event.target;
-    if (!img || img.tagName !== 'IMG' || !img.dataset || img.dataset.mid === undefined) return;
-    if (img.dataset.healing === '1') return;
-    img.dataset.healing = '1';
-    msgMediaHeal(img);
-  }, true);
-
-  async function msgMediaHeal(img) {
-    try {
-      var data = await api('/api/messages/media/cache', {
-        method: 'POST',
-        body: JSON.stringify({ id: img.dataset.mid, index: Number(img.dataset.midx || 0) }),
-      });
-      if (data && data.local) {
-        img.dataset.healing = '2';
-        img.src = data.local;
-      }
-    } catch (error) { /* 链接过期 / 不是图片：保持裂图，不弹窗打扰 */ }
   }
 
   async function loadMessages(page) {
@@ -4468,7 +4494,7 @@
             '<span class="msg-time">' + esc(msgTimeOf(m)) + '</span>' +
             '<span class="msg-author">' + esc(author) + '</span>' + evt +
             '<div class="msg-text">' + esc(msgFaceClean(String(m.content || '')).slice(0, 300)) +
-              msgAttHtml(msgAttachments(m), m.id) + msgArkHtml(msgArk(m)) + '</div></div>';
+              msgAttHtml(msgAttachments(m), m.id, m.receivedAt) + msgArkHtml(msgArk(m)) + '</div></div>';
         });
         var target = msgConvTarget(sample);
         var titleText = msgConvTitle(sample);
@@ -4549,10 +4575,11 @@
       grid.innerHTML = '<div class="hint" style="padding:6px">图库加载中…</div>';
       try {
         var data = await api('/api/greeting/list');
-        msgGalRowsCache = data.images || [];
+        // 只挑已经缓存到磁盘的（链接型 QQ 附件过期就打不开了，发不出去）
+        msgGalRowsCache = (data.images || []).filter(function (r) { return r.isLocal !== false; });
         grid.innerHTML = msgGalRowsCache.length
           ? msgGalRowsCache.map(msgGalItemHtml).join('')
-          : '<div class="hint" style="padding:6px">图库还是空的，先去「图库」页传点图片 / 视频 / 语音 / 文件。</div>';
+          : '<div class="hint" style="padding:6px">图库还没有缓存在本地的媒体：先去「图库」页上传，或把链接型条目勾选后「缓存到磁盘」。</div>';
       } catch (error) {
         grid.innerHTML = '<div class="hint" style="padding:6px">图库加载失败：' + esc(error.message) + '</div>';
       }
@@ -7913,6 +7940,8 @@
 
   // ---------- 图库 ----------
   var galState = { images: [], stats: null, mediaBase: '', filter: '', typeFilter: '', mediaCounts: {}, uploading: false, compressLimit: '500KB', ffmpeg: true, totalBytes: '', oversized: 0 };
+  // 勾选的图库条目 id（批量缓存到磁盘用）
+  var galPicked = {};
 
   /** 图库媒体类型：按文件名 / MIME 归类（上传时带给后端，外链也认）。 */
   function galMediaTypeOfFile(file) {
@@ -7989,9 +8018,18 @@
     renderGalGrid();
   }
 
+  function galExpiryText(row) {
+    // 链接型条目（消息附件链接 / 外链）：显示预计过期时间；本地文件不用显示过期
+    if (!row.isLink) return '';
+    if (!row.expiresAt) return '<br><span class="gal-exp">链接型（未缓存到磁盘）</span>';
+    return '<br><span class="gal-exp' + (row.linkExpired ? ' expired' : '') + '" title="按 QQ 附件链接常见 2 小时有效期估算">'
+      + (row.linkExpired ? '链接已过期' : '有效期至 ' + esc(String(row.expiresAt).slice(5, 16))) + ' · 未缓存</span>';
+  }
+  function galTokenQuery() { return '&token=' + encodeURIComponent(token || ''); }
+
   function galCardHtml(row) {
     var src = esc(row.url || row.path || '');
-    var kindLabel = row.kind === 'morning' ? '早安' : row.kind === 'night' ? '晚安' : '通用';
+    var kindLabel = row.kind === 'morning' ? '早安' : row.kind === 'night' ? '晚安' : row.kind === 'media' ? '媒体库' : '通用';
     var off = !row.enabled;
     var mt = String(row.mediaType || 'image');
     var mtLabel = row.mediaLabel || (mt === 'video' ? '视频' : mt === 'audio' ? '语音' : mt === 'file' ? '文件' : '图片');
@@ -8005,18 +8043,38 @@
       + '<option value="both"' + (row.kind === 'both' ? ' selected' : '') + '>通用</option>'
       + '<option value="morning"' + (row.kind === 'morning' ? ' selected' : '') + '>早安</option>'
       + '<option value="night"' + (row.kind === 'night' ? ' selected' : '') + '>晚安</option>'
+      + '<option value="media"' + (row.kind === 'media' ? ' selected' : '') + '>媒体库</option>'
       + '</select>';
-    return '<div class="gal-card' + (off ? ' off' : '') + '">'
+    var viewLink = '<a class="btn sm" href="/api/greeting/view?id=' + row.id + galTokenQuery() + '" target="_blank" rel="noopener noreferrer" title="新窗口打开查看（视频直接播放，不会下载）">查看</a>';
+    var downLink = '<a class="btn sm" href="/api/greeting/download?id=' + row.id + galTokenQuery() + '" target="_blank" rel="noopener noreferrer" title="下载到本地（文件名带正确后缀）">⬇ 下载</a>';
+    var cacheBtn = row.isLink
+      ? '<button class="btn sm" data-act="cache" data-id="' + row.id + '" title="下载到磁盘并压到 500KB 内（视频/语音/文件原样存）">缓存到磁盘</button>'
+      : '';
+    var picked = galPicked[row.id] ? ' checked' : '';
+    return '<div class="gal-card' + (off ? ' off' : '') + (galPicked[row.id] ? ' picked' : '') + '" data-card-id="' + row.id + '">'
       + '<div class="gal-shot">' + galThumbHtml(row)
+      + '<label class="gal-pick-box" title="勾选后可批量缓存到磁盘"><input type="checkbox" class="gal-pick" data-id="' + row.id + '"' + picked + '></label>'
       + '<span class="gal-badge' + (off ? ' gone' : '') + '">' + (mtLabel !== '图片' ? mtLabel + ' · ' : '') + kindLabel + (off ? ' · 已停用' : '') + '</span></div>'
       + '<div class="gal-meta"><b>' + dims + '</b>' + big + '<br>' + used
+      + galExpiryText(row)
       + (row.lastUsedAt ? '<br>最近：' + esc(row.lastUsedAt.slice(5, 16)) : '')
       + (row.warning ? '<br>⚠ ' + esc(row.warning) : '')
+      + (row.isLink ? '<br><span class="gal-link" title="' + esc(row.path || '') + '">' + esc(String(row.path || '').slice(0, 60)) + '</span>' : '')
       + '</div>'
       + '<div class="gal-acts">' + kindSel
+      + viewLink + downLink + cacheBtn
       + '<button class="btn sm" data-act="toggle" data-id="' + row.id + '">' + (off ? '启用' : '停用') + '</button>'
       + '<button class="btn sm danger" data-act="del" data-id="' + row.id + '">删除</button>'
       + '</div></div>';
+  }
+
+  function galUpdatePicked() {
+    var count = Object.keys(galPicked).filter(function (k) { return galPicked[k]; }).length;
+    if ($('galPickedCount')) $('galPickedCount').textContent = '已选 ' + count;
+    var boxes = document.querySelectorAll('#galGrid .gal-pick');
+    var allChecked = boxes.length > 0;
+    for (var i = 0; i < boxes.length; i++) if (!boxes[i].checked) { allChecked = false; break; }
+    if ($('galPickAll')) $('galPickAll').checked = allChecked;
   }
 
   function renderGalGrid() {
@@ -8032,6 +8090,7 @@
       return;
     }
     box.innerHTML = rows.map(galCardHtml).join('');
+    galUpdatePicked();
   }
 
   function readFileBase64(file) {
@@ -8101,6 +8160,10 @@
       }).then(loadGallery).catch(function (error) { showAlert(error.message, 'err'); });
       return;
     }
+    if (act === 'cache') {
+      cacheGalleryRows([id], btn);
+      return;
+    }
     if (act === 'del') {
       if (!confirm('删除这张图？本地上传的会连文件一起删掉。')) return;
       api('/api/greeting/delete', { method: 'POST', body: JSON.stringify({ id: id }) })
@@ -8110,12 +8173,54 @@
   };
 
   $('galGrid').onchange = function (event) {
+    var pick = event.target.closest('.gal-pick');
+    if (pick) {
+      var pid = String(pick.dataset.id);
+      if (pick.checked) galPicked[pid] = true; else delete galPicked[pid];
+      var card = pick.closest('.gal-card');
+      if (card) card.classList.toggle('picked', pick.checked);
+      galUpdatePicked();
+      return;
+    }
     var sel = event.target.closest('select[data-act="kind"]');
     if (!sel) return;
     api('/api/greeting/kind', {
       method: 'POST',
       body: JSON.stringify({ id: Number(sel.dataset.id), kind: sel.value }),
     }).then(loadGallery).catch(function (error) { showAlert(error.message, 'err'); });
+  };
+
+  /** 把勾选的（或单个）图库条目缓存到磁盘：后端下载 → 存到 /greetings/ → 原地换成本地路径。 */
+  async function cacheGalleryRows(ids, btn) {
+    if (!ids.length) { showAlert('先勾选要缓存的条目'); return; }
+    if (btn) { btn.disabled = true; var oldText = btn.textContent; btn.textContent = '缓存中…'; }
+    try {
+      var data = await api('/api/greeting/cache', { method: 'POST', body: JSON.stringify({ ids: ids.slice(0, 200) }) });
+      var failed = data.failed || [];
+      var failText = failed.slice(0, 3).map(function (f) { return '#' + f.id + ' ' + f.error; }).join('；');
+      showAlert('已缓存 ' + (data.cached || 0) + ' 个到磁盘'
+        + (data.skipped ? '（跳过 ' + data.skipped + ' 个已在本地的）' : '')
+        + (failed.length ? '；失败 ' + failed.length + ' 个：' + failText : ''), failed.length ? 'err' : '');
+      ids.forEach(function (id) { delete galPicked[String(id)]; });
+      loadGallery();
+    } catch (error) { showAlert(error.message, 'err'); }
+    if (btn) { btn.disabled = false; btn.textContent = typeof oldText === 'string' ? oldText : '缓存到磁盘'; }
+  }
+
+  if ($('galPickAll')) $('galPickAll').onchange = function () {
+    var checked = $('galPickAll').checked;
+    document.querySelectorAll('#galGrid .gal-pick').forEach(function (box) {
+      box.checked = checked;
+      var id = String(box.dataset.id);
+      if (checked) galPicked[id] = true; else delete galPicked[id];
+      var card = box.closest('.gal-card');
+      if (card) card.classList.toggle('picked', checked);
+    });
+    galUpdatePicked();
+  };
+  if ($('galCachePicked')) $('galCachePicked').onclick = function () {
+    var ids = Object.keys(galPicked).filter(function (k) { return galPicked[k]; }).map(Number).filter(function (n) { return n > 0; });
+    cacheGalleryRows(ids, $('galCachePicked'));
   };
 
   $('galFile').onchange = function (event) { uploadGalleryFiles(event.target.files); };
@@ -8200,12 +8305,19 @@
     var meta = esc(from) + ' · ' + esc(item.authorName || '未知群友') + dims + '<br>' + esc(String(item.receivedAt || '').slice(5, 16));
     var done = item.imported || item.inGallery;
     var badge = item.imported ? '<span class="tag green">已导入</span>' : (item.inGallery ? '<span class="tag">已在图库</span>' : '');
-    var btnText = item.importing ? '导入中…' : item.imported ? '已导入' : item.inGallery ? '已在图库' : '导入图库';
+    var btnText = item.importing ? '导入中…' : item.imported ? '已导入' : item.inGallery ? '已在图库' : '导入（仅链接）';
+    var expInfo = '';
+    if (item.expiresAt) {
+      var expMs = Date.parse(String(item.expiresAt).replace(' ', 'T'));
+      var expGone = isFinite(expMs) && expMs < Date.now();
+      expInfo = '<br><span class="gal-exp' + (expGone ? ' expired' : '') + '" title="按 QQ 附件链接常见 2 小时有效期估算">'
+        + (expGone ? '链接已过期' : '有效期至 ' + esc(String(item.expiresAt).slice(5, 16))) + '</span>';
+    }
     var mt = String(item.mediaType || 'image');
     var mtLabel = item.mediaTypeLabel || (mt === 'video' ? '视频' : mt === 'audio' ? '语音' : mt === 'file' ? '文件' : '图片');
     return '<div class="gal-card' + (done ? ' off' : '') + '">'
       + '<div class="gal-shot">' + galThumbHtml({ url: item.local || item.url, mediaType: mt, name: item.filename }) + '</div>'
-      + '<div class="gal-meta">' + badge + ' <span class="tag">' + esc(mtLabel) + '</span> ' + meta + '</div>'
+      + '<div class="gal-meta">' + badge + ' <span class="tag">' + esc(mtLabel) + '</span> ' + meta + expInfo + '</div>'
       + '<div class="gal-acts"><button class="btn sm primary" data-hidx="' + idx + '"' + (done || item.importing ? ' disabled' : '') + '>'
       + btnText + '</button></div></div>';
   }
@@ -8244,11 +8356,12 @@
     try {
       var data = await api('/api/greeting/add', {
         method: 'POST',
-        body: JSON.stringify({ url: item.url, local: item.local || '', kind: $('galHistKind').value || 'both', from: 'history', mediaType: item.mediaType || '' }),
+        body: JSON.stringify({ url: item.url, kind: 'media', from: 'history', mediaType: item.mediaType || '', name: item.filename || '', expiresAt: item.expiresAt || '' }),
       });
       item.imported = true;
-      showAlert((data.stored === 'local' ? '已下载并转存到图库' : '已加入图库（只存了外链）')
-        + (data.compressed ? '，已压缩' : '') + (data.note ? '（' + data.note + '）' : ''));
+      showAlert('已加入图库（只记链接）'
+        + (data.note ? '：' + data.note : '')
+        + '\n要留到本地的话，在图库列表里勾选后点「缓存到磁盘」。');
       loadGallery();
     } catch (error) { showAlert(error.message, 'err'); }
     item.importing = false;
@@ -8277,7 +8390,7 @@
         try {
           await api('/api/greeting/add', {
             method: 'POST',
-            body: JSON.stringify({ url: item.url, local: item.local || '', kind: $('galHistKind').value || 'both', from: 'history', mediaType: item.mediaType || '' }),
+            body: JSON.stringify({ url: item.url, kind: 'media', from: 'history', mediaType: item.mediaType || '', name: item.filename || '', expiresAt: item.expiresAt || '' }),
           });
           item.imported = true;
           okN += 1;
@@ -9645,9 +9758,10 @@
     box.innerHTML = '<div class="hint" style="padding:6px">图库加载中…</div>';
     try {
       var data = await api('/api/greeting/list');
-      sendGalleryRows = data.images || [];
+      // 只列已经缓存到磁盘的（链接型条目过期就发不出去了）
+      sendGalleryRows = (data.images || []).filter(function (r) { return r.isLocal !== false; });
       if (!sendGalleryRows.length) {
-        box.innerHTML = '<div class="hint" style="padding:6px">图库还是空的，先去「图库」页传几张吧。</div>';
+        box.innerHTML = '<div class="hint" style="padding:6px">图库还没有缓存在本地的媒体：先去「图库」页上传，或把链接型条目勾选后「缓存到磁盘」。</div>';
         return;
       }
       box.innerHTML = '<div class="send-gal-grid">' + sendGalleryRows.map(function (row) {

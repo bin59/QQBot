@@ -17,7 +17,7 @@ import { PAGE_SIZE, fetchQunMembers, parseCookieInput, parseCurl, parseQunText }
 import { handleActivityApi } from './features/activityapi';
 import { handleScheduleApi } from './features/scheduleapi';
 import { greetingFilePath, greetingSendSource, handleGreetingApi } from './features/greetingapi';
-import { ensureAttachmentLocal, msgMediaFilePath } from './features/msgmedia';
+import { ensureAttachmentLocal, msgMediaFilePath, parseAttachmentsJson, proxyMedia } from './features/msgmedia';
 import { handleServerApi } from './features/serverapi';
 import { handleMcBridgeApi } from './features/mcbridgeapi';
 import { handleFavorApi } from './features/favorapi';
@@ -383,7 +383,14 @@ export class LocalHttpServer {
       }
 
       const token = this.bot.config.http.token;
-      if (token && req.headers['x-local-token'] !== token) {
+      let providedToken = req.headers['x-local-token'];
+      if (typeof providedToken !== 'string' || !providedToken) {
+        // 新窗口打开的媒体查看 / 下载链接带不了请求头，这几条路由允许把 token 放 query
+        if (/^\/api\/(messages\/attachment|greeting\/(view|download))$/.test(url.pathname)) {
+          providedToken = url.searchParams.get('token') ?? '';
+        }
+      }
+      if (token && providedToken !== token) {
         json(res, 401, { ok: false, error: 'X-Local-Token 无效' });
         return;
       }
@@ -863,6 +870,63 @@ export class LocalHttpServer {
           return;
         }
         json(res, 200, { ok: true, local });
+        return;
+      }
+
+      // 消息附件的查看 / 下载代理：QQ 的附件链接直接点会变成下载、文件名是 download 还没后缀。
+      // 这里用自己的路由流式转发：mode=view 新窗口内联看（视频能播），mode=download 下载且用原名（带后缀）。
+      if (method === 'GET' && url.pathname === '/api/messages/attachment') {
+        const id = String(url.searchParams.get('id') ?? '').trim();
+        const indexRaw = Number(url.searchParams.get('index') ?? url.searchParams.get('i') ?? 0);
+        const index = Number.isFinite(indexRaw) ? Math.max(0, Math.trunc(indexRaw)) : 0;
+        const mode = url.searchParams.get('mode') === 'download' ? 'attachment' : 'inline';
+        const list = parseAttachmentsJson(await this.bot.db.getMessageAttachments(id));
+        const item = list[index];
+        if (!item || !item.url) {
+          json(res, 404, { ok: false, error: '附件不存在' });
+          return;
+        }
+        await proxyMedia(req, res, {
+          url: String(item.url),
+          filename: String(item.filename ?? ''),
+          contentType: String(item.contentType ?? ''),
+        }, mode);
+        return;
+      }
+
+      // 图库条目的查看 / 下载：本地缓存过的读盘，链接型的代理 QQ 链接（带正确文件名 + 类型）
+      if (method === 'GET' && (url.pathname === '/api/greeting/view' || url.pathname === '/api/greeting/download')) {
+        const idRaw = Number(url.searchParams.get('id'));
+        if (!Number.isFinite(idRaw)) {
+          json(res, 400, { ok: false, error: '缺少 id' });
+          return;
+        }
+        const row = await this.bot.db.getGreetingImageById(Math.trunc(idRaw));
+        if (!row) {
+          json(res, 404, { ok: false, error: '图库条目不存在' });
+          return;
+        }
+        const mode = url.pathname === '/api/greeting/download' || url.searchParams.get('mode') === 'download'
+          ? 'attachment' : 'inline';
+        const isLocal = row.path.startsWith('/greetings/');
+        const file = isLocal ? greetingFilePath(path.basename(row.path)) : null;
+        const filename = String(row.name || '').trim() || (isLocal ? path.basename(row.path) : '');
+        const typeByExt: Record<string, string> = {
+          png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', avif: 'image/avif',
+          mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska',
+          mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4',
+        };
+        const contentType = typeByExt[path.extname(isLocal ? row.path : filename).slice(1).toLowerCase()] || '';
+        if (isLocal && !file) {
+          json(res, 404, { ok: false, error: '图库文件丢了' });
+          return;
+        }
+        await proxyMedia(req, res, {
+          url: isLocal ? '' : row.path,
+          filePath: file ?? undefined,
+          filename,
+          contentType,
+        }, mode);
         return;
       }
 

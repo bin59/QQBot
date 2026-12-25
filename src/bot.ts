@@ -14,7 +14,7 @@ import {
   type MediaKind,
 } from './image';
 import { tuwenCard, withKeyboard, withQuote, type ButtonSpec } from './messages';
-import { prefetchMessageAttachments } from './features/msgmedia';
+import { formatLocalTime, registerAttachmentLinks } from './features/msgmedia';
 import { GatewayClient } from './gateway';
 import { WebhookReceiver } from './webhook';
 import { Router } from './router';
@@ -480,13 +480,20 @@ export class QQBot {
     }
 
     this.log.info('收到消息', { scene: ctx.scene, from: ctx.authorName, content: ctx.content.slice(0, 80) });
-    // 消息 id 与 insertMessage 里用的同一个（附件缓存回写要按它找消息）
-    const messageRowId = ctx.dedupeKey || `${ctx.scene}:${ctx.msgId ?? ctx.eventId ?? Date.now()}`;
     void this.db.insertMessage(ctx)
       .then(() => {
-        // QQ 附件链接带签名会过期：收到就顺手把图片下载到本地缓存（失败静默，页面还有二次补救）
+        // 附件（图片 / 视频 / 语音 / 文件）收到就登记进图库（只记链接不下载，界面上显示预计过期时间）
         if (!ctx.attachments || ctx.attachments.length === 0) return undefined;
-        return prefetchMessageAttachments(this.db, messageRowId).catch(() => undefined);
+        const receivedAt = formatLocalTime(new Date());
+        const forGallery = (ctx.attachments ?? []).map((item) => ({
+          url: item.url,
+          contentType: item.content_type ?? '',
+          filename: item.filename ?? '',
+          size: item.size,
+          width: item.width,
+          height: item.height,
+        }));
+        return registerAttachmentLinks(this.db, forGallery, receivedAt).catch(() => undefined);
       })
       .catch((error: unknown) => this.onMessageStoreFailed(ctx, error));
     void this.db.upsertMember(ctx).catch(() => {});
