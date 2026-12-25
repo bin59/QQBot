@@ -53,6 +53,8 @@ export interface RecordQuery {
 export interface MessageQuery extends RecordQuery {
   scene?: string;
   userOpenid?: string;
+  /** 增量拉取：只要这条时间（含）之后的新消息（右下角气泡轮询用，回包只有新消息） */
+  since?: string;
 }
 
 export interface EventQuery extends RecordQuery {
@@ -3661,6 +3663,12 @@ export class Database {
     if (to) {
       where.push('`received_at` <= ?');
       params.push(to);
+    }
+    // 增量拉取：只要 since（含）之后的新消息；气泡轮询用，避免每次拉 20 条全量
+    const since = normalizeQueryTime(query.since, false);
+    if (since) {
+      where.push('`received_at` >= ?');
+      params.push(since);
     }
     const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
 

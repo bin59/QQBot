@@ -798,6 +798,7 @@ export class LocalHttpServer {
           keyword: url.searchParams.get('keyword')?.trim() || undefined,
           from: url.searchParams.get('from')?.trim() || undefined,
           to: url.searchParams.get('to')?.trim() || undefined,
+          since: url.searchParams.get('since')?.trim() || undefined,
           limit,
           offset,
         });

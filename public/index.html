@@ -679,11 +679,17 @@
   .alert.ok { background: var(--accent-soft); color: var(--accent); }
   .alert.err { background: rgba(185,107,107,.12); color: var(--red); }
 
-  /* 消息记录：按群 / 私聊分卡片，紧凑行 */
-  .msg-cards { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  /* 消息记录：按群 / 私聊分卡片，一行三个，多了自动换行；紧凑行 */
+  .msg-cards {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px; margin-top: 10px; align-items: start;
+  }
+  .msg-cards > .card { min-width: 0; }
+  @media (max-width: 1500px) { .msg-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 1000px) { .msg-cards { grid-template-columns: 1fr; } }
   .msg-card { padding: 0; overflow: hidden; }
   .msg-card-head {
-    display: flex; align-items: center; gap: 8px; padding: 5px 10px;
+    display: flex; align-items: center; gap: 6px; padding: 5px 8px; flex-wrap: wrap;
     background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 12px;
   }
   .msg-card-head b { font-size: 13px; }
@@ -701,7 +707,7 @@
     font-size: 11px; white-space: nowrap;
   }
   .msg-row .msg-author {
-    flex: 0 0 108px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    flex: 0 1 auto; max-width: 96px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .msg-row .msg-text { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; word-break: break-word; }
   .msg-row .tag { flex: 0 0 auto; }
@@ -9135,13 +9141,16 @@
   };
 
   // ---------- 全局右下角消息气泡：显示消息记录里的最新消息 ----------
+  // 轮询改成「增量拉取」：带上已知最新一条的 receivedAt（?since=），
+  // 接口只回新消息（没新消息时几乎空包），有新消息就拼到列表最前面。
   var msgBubbleTimer = null;
   var msgBubbleMap = [];
-  var msgBubbleLastId = '';
+  var msgBubbleLatest = '';
   var msgBubbleSeenInit = false;
   var msgBubbleUnread = 0;
   var msgBubbleOpen = false;
   var msgBubbleGroupsTried = false;
+  var MSG_BUBBLE_MAX = 40;   // 气泡面板里最多保留多少条（新的插到最前面，多的截掉）
 
   function msgBubbleLabel(m) {
     if (m.scene === 'c2c') return { text: '私聊', cls: 'orange' };
@@ -9164,42 +9173,74 @@
         '<div class="text">' + esc(String(m.content || '').slice(0, 200)) + '</div></div>';
     }).join('');
   }
-  async function loadMsgBubble() {
+  function msgBubbleSetBadge(count) {
+    msgBubbleUnread = count;
+    var badge = $('msgBubbleBadge');
+    if (!badge) return;
+    badge.hidden = count <= 0;
+    badge.textContent = count > 99 ? '99+' : String(count);
+  }
+
+  /** full=true：重新拉最新 20 条全量（首次 / 打开面板 / 手动刷新）；否则只拉比已知最新更新的消息。 */
+  async function loadMsgBubble(full) {
     if (!token) return;
     try {
-      var data = await api('/api/messages?limit=20');
+      var incremental = !full && msgBubbleSeenInit && msgBubbleLatest;
+      var url = incremental
+        ? '/api/messages?limit=50&since=' + encodeURIComponent(msgBubbleLatest)
+        : '/api/messages?limit=20';
+      var data = await api(url);
       var rows = data.messages || [];
       if (!groupCache.length && !msgBubbleGroupsTried) {
         msgBubbleGroupsTried = true;
         try { await fetchGroups(); } catch (e) { /* 群名拿不到就先显示群尾号 */ }
       }
-      var newest = rows.length ? String(rows[0].id || '') : '';
-      if (msgBubbleSeenInit && newest && newest !== msgBubbleLastId) {
-        var fresh = [];
-        for (var i = 0; i < rows.length; i++) {
-          if (String(rows[i].id || '') === msgBubbleLastId) break;
-          fresh.push(rows[i]);
+      if (incremental) {
+        if (!rows.length) {
+          renderMsgBubbleList();
+          return;
         }
-        fresh.forEach(function (r) { r.__fresh = true; });
-        if (fresh.length && !msgBubbleOpen) {
-          msgBubbleUnread += fresh.length;
-          var badge = $('msgBubbleBadge');
-          if (badge) { badge.hidden = false; badge.textContent = msgBubbleUnread > 99 ? '99+' : String(msgBubbleUnread); }
-        }
+        var known = {};
+        msgBubbleMap.forEach(function (m) { known[String(m.id || '')] = true; });
+        // since 是秒级（含）比较，会把同一个秒里已看过的也返回，按 id 去重
+        var fresh = rows.filter(function (m) { return !known[String(m.id || '')]; });
+        if (!fresh.length) return;
+        fresh.forEach(function (m) { m.__fresh = true; });
+        msgBubbleMap = fresh.concat(msgBubbleMap).slice(0, MSG_BUBBLE_MAX);
+        // 已知最新的时间（毫秒）取 fresh 里最大的一个
+        var latest = String(fresh[0].receivedAt || '');
+        fresh.forEach(function (m) { if (String(m.receivedAt || '') > latest) latest = String(m.receivedAt || ''); });
+        if (latest) msgBubbleLatest = latest;
+        if (!msgBubbleOpen) msgBubbleSetBadge(msgBubbleUnread + fresh.length);
+        renderMsgBubbleList();
+        return;
       }
-      msgBubbleLastId = newest;
-      msgBubbleSeenInit = true;
+      rows.forEach(function (m) { delete m.__fresh; });
       msgBubbleMap = rows;
+      msgBubbleLatest = rows.length ? String(rows[0].receivedAt || '') : '';
+      msgBubbleSeenInit = true;
       renderMsgBubbleList();
     } catch (error) { /* 未登录 / 接口暂时不可用：静默跳过，不打扰当前操作 */ }
   }
+
+  /** 定时轮询：面板开着 5 秒一次（看得及时），收着 10 秒一次（只拉增量，几乎空包）；页面在后台不拉。 */
+  function msgBubbleSchedule() {
+    if (msgBubbleTimer) clearTimeout(msgBubbleTimer);
+    msgBubbleTimer = setTimeout(function () {
+      if (token && !document.hidden) loadMsgBubble(false);
+      msgBubbleSchedule();
+    }, msgBubbleOpen ? 5000 : 10000);
+  }
+
   function msgBubblePanelToggle(open) {
     msgBubbleOpen = open;
     $('msgBubblePanel').hidden = !open;
     if (open) {
-      msgBubbleUnread = 0;
-      $('msgBubbleBadge').hidden = true;
-      loadMsgBubble();
+      msgBubbleSetBadge(0);
+      loadMsgBubble(true);   // 打开时重拉最新 20 条（并清掉 is-new 高亮）
+      msgBubbleSchedule();
+    } else {
+      msgBubbleSchedule();
     }
   }
 
@@ -9219,7 +9260,7 @@
     if (token) localStorage.setItem(KEY, token); else localStorage.removeItem(KEY);
     showAlert('Token 已保存到当前浏览器');
     loadOverview();
-    loadMsgBubble();
+    loadMsgBubble(true);
   }
   $('tokenBtn').onclick = openTokenDialog;
   $('tokenBtn2').onclick = openTokenDialog;
@@ -9229,7 +9270,7 @@
   $('loginOk').onclick = function () {
     var value = $('loginToken').value.trim();
     if (!value) { showAlert('Token 不能为空', 'err'); return; }
-    token = value; localStorage.setItem(KEY, token); hideLogin(); loadOverview(); loadMsgBubble();
+    token = value; localStorage.setItem(KEY, token); hideLogin(); loadOverview(); loadMsgBubble(true);
   };
   $('loginToken').onkeydown = function (event) { if (event.key === 'Enter') $('loginOk').click(); };
 
@@ -9246,10 +9287,16 @@
   // 全局右下角消息气泡：定时拉最新 20 条消息记录，有新的就亮角标
   if ($('msgBubbleToggle')) {
     $('msgBubbleToggle').onclick = function () { msgBubblePanelToggle(!msgBubbleOpen); };
-    $('msgBubbleRefresh').onclick = function () { loadMsgBubble(); };
+    $('msgBubbleRefresh').onclick = function () { loadMsgBubble(true); };
     $('msgBubbleGo').onclick = function () { msgBubblePanelToggle(false); switchTab('messages'); };
-    msgBubbleTimer = setInterval(function () { if (token) loadMsgBubble(); }, 6000);
-    setTimeout(function () { if (token) loadMsgBubble(); }, 800);
+    // 增量轮询（不是每次拉 20 条全量）；切回前台时立即补一次
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      if (token) loadMsgBubble(false);
+      msgBubbleSchedule();
+    });
+    msgBubbleSchedule();
+    setTimeout(function () { if (token) loadMsgBubble(true); }, 800);
   }
 })();
 </script>

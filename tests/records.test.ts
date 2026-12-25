@@ -6,7 +6,7 @@ import test from 'node:test';
 import { loadConfig } from '../src/config';
 import { Logger } from '../src/logger';
 import { QQBot } from '../src/bot';
-import { NullDatabase, escapeLike, normalizeQueryTime, toMysqlTime } from '../src/db';
+import { Database, NullDatabase, escapeLike, normalizeQueryTime, toMysqlTime } from '../src/db';
 import { LocalHttpServer } from '../src/http';
 import { createFileLogSink } from '../src/logfile';
 import { waitPort } from './support';
@@ -49,6 +49,25 @@ test('日志文件存档按天写入，字段脱敏后落盘', async () => {
     assert.equal(content.trim().split('\n').length, 2);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('消息增量拉取：since 只查 received_at 之后的新消息（气泡轮询用）', async () => {
+  const config = loadConfig({ dryRun: true }, { ...process.env, QQBOT_DB_ENABLED: 'false' });
+  const db = new Database(config, new Logger('error', undefined, 20));
+  const calls: Array<{ sql: string; params: any[] }> = [];
+  (db as any).q = async (sql: string, params: any[] = []) => {
+    calls.push({ sql, params });
+    return sql.includes('SELECT `id`') ? [] : [{ n: 0 }];
+  };
+  try {
+    await db.queryMessages({ since: '2026-12-25 10:32:01.123', limit: 50 });
+    const page = calls[0]!;
+    assert.ok(page.sql.includes('`received_at` >= ?'), '要带 since 条件');
+    assert.ok(page.params.includes('2026-12-25 10:32:01'), '时间归一化到秒后传给库');
+    assert.ok(!page.sql.includes('`received_at` <= ?'), '增量拉取不带截止时间');
+  } finally {
+    await (db as any).pool.end();
   }
 });
 
@@ -99,9 +118,17 @@ test('记录接口把关键词与时间范围传给数据库，并返回总数',
       keyword: '南瓜',
       from: '2026-12-01',
       to: '2026-12-03',
+      since: undefined,
       limit: 50,
       offset: 100,
     });
+
+    // 增量拉新（右下角气泡轮询用）：since 原样传给数据库
+    const incremental = await (
+      await fetch(`${base}/api/messages?limit=50&since=${encodeURIComponent('2026-12-25 10:32:01.123')}`, { headers })
+    ).json();
+    assert.equal(incremental.total, 7);
+    assert.equal((captured.messages as any).since, '2026-12-25 10:32:01.123');
 
     const events = await (
       await fetch(`${base}/api/events?type=GROUP_ADD_ROBOT&keyword=abc&from=2026-12-02&limit=20`, { headers })
