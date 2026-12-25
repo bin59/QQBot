@@ -1,0 +1,499 @@
+import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
+import type { Config } from '../config';
+import type { Logger, LogEntry } from '../logger';
+import type { MessageContext, Scene } from '../types';
+import {
+  CHALLENGE_SIGNUP_HOURS, GUILD_WAR_MISSIONS, LANE_TARGET, LANES, LIVE_HOURS, READY_TIMEOUT_HOURS,
+  SEASON_DAYS, SIGNUP_HOURS, WAR_CHAT_POINTS, WAR_DONATE_CAP, WAR_DONATE_RATE, WAR_REWARD,
+  WAR_SIGNUPS, WAR_STARTERS, laneLabel, rewardFor, seasonPointsFor,
+} from '../guildwar';
+import {
+  toMysqlTime,
+  normalizeQueryTime,
+  escapeLike,
+  RecordQuery,
+  MessageQuery,
+  EventQuery,
+  LogQuery,
+  Paged,
+  CheckinRow,
+  FavorBotRow,
+  FavorPairRow,
+  FavorReceivedRow,
+  FavorLogRow,
+  CountdownRow,
+  AchievementRow,
+  RaceBetRow,
+  WheelLogRow,
+  BombRow,
+  VoteRow,
+  VoteBallotRow,
+  PetRow,
+  BondRow,
+  LoveSaveRow,
+  SoupGameRow,
+  MessageRow,
+  MemberRow,
+  GroupRow,
+  QunMemberRow,
+  QunImportResult,
+  MemberGroupRow,
+  MemberChangeRow,
+  MemberGroupProfileRow,
+  MemberPickRow,
+  MemberNameRow,
+  shouldRecordRename,
+  MemberNameState,
+  renameInScene,
+  mentionIds,
+  replaceMentions,
+  MemberProfileRow,
+  MemberActivity,
+  MemberCommandStat,
+  MemberDetail,
+  FISH_EXP_RATE,
+  memberExp,
+  memberLevel,
+  CommandUsageRow,
+  McPlatform,
+  McBindingRow,
+  McQuotaRow,
+  McBindResult,
+  GuildRole,
+  GuildJoinMode,
+  GuildRow,
+  GuildMemberRow,
+  GuildRequestRow,
+  GuildAnnouncementRow,
+  GuildSeasonRow,
+  GuildWarRow,
+  GuildWarPlayerRow,
+  GuildWarFlagRow,
+  GuildWarEventRow,
+  GuildWarStatsRow,
+  GuildWarLaneScore,
+  GuildWarMission,
+  GroupConfigRow,
+  ScheduleRow,
+  ScheduleFilter,
+  ScheduleOverview,
+  ActivityStatus,
+  ActivitySignupStatus,
+  ActivityRow,
+  ActivityTemplateRow,
+  GreetingImageRow,
+  GreetingKind,
+  historyMediaType,
+  HistoryImageAttachment,
+  ActivitySignupRow,
+  ActivityStats,
+  GameStatsRow,
+  GachaLogRow,
+  GachaStats,
+  GachaMemberStats,
+  FeedRow,
+  normalizeCommandName,
+  parseCommandAliases,
+  CustomCommandRow,
+  AiSessionRow,
+  AiLogRow,
+  AiLogQuery,
+  ModSettingRow,
+  ViolationRow,
+  MuteRow,
+  EventRow,
+  SendTargetRow,
+  normalizeMcPlatform,
+  normalizeMcUuid
+} from './types';
+import type { Database } from '../db';
+
+// 由 src/db.ts 按域拆出；通过 Object.assign 挂到 Database.prototype，方法名与签名完全不变。
+
+// ---- 倒计时 ----
+export async function getCountdowns(this: Database): Promise<CountdownRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`id\`, \`name\`, DATE_FORMAT(\`target_date\`, '%Y-%m-%d') AS \`target\`,
+              \`owner_openid\` AS \`owner\`, DATE_FORMAT(\`created_at\`, '%Y-%m-%d') AS \`createdAt\`
+       FROM ${this.t('countdowns')} ORDER BY \`target_date\` ASC LIMIT 200`,
+    );
+    return rows as unknown as CountdownRow[];
+  }
+
+export async function addCountdown(this: Database, id: string, name: string, target: string, owner: string, createdAt: string): Promise<void> {
+    await this.q(
+      `INSERT INTO ${this.t('countdowns')} (\`id\`, \`name\`, \`target_date\`, \`owner_openid\`, \`created_at\`)
+       VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE \`name\`=VALUES(\`name\`), \`target_date\`=VALUES(\`target_date\`)`,
+      [id, name, target, owner, createdAt],
+    );
+  }
+
+export async function deleteCountdown(this: Database, id: string): Promise<number> {
+    const result = await this.q<ResultSetHeader>(`DELETE FROM ${this.t('countdowns')} WHERE \`id\` = ?`, [id]);
+    return result.affectedRows;
+  }
+
+export async function resetCountdowns(this: Database): Promise<void> {
+    await this.q(`DELETE FROM ${this.t('countdowns')}`);
+  }
+
+// ---- 日志 ----
+export async function insertLog(this: Database, entry: LogEntry): Promise<void> {
+    const time = toMysqlTime(entry.time);
+    let fieldsJson: string | null = null;
+    if (entry.fields) {
+      try {
+        fieldsJson = JSON.stringify(entry.fields);
+      } catch {
+        fieldsJson = null;
+      }
+    }
+    await this.q(
+      `INSERT INTO ${this.t('logs')} (\`time\`, \`level\`, \`scope\`, \`message\`, \`fields_json\`)
+       VALUES (?, ?, ?, ?, ?)`,
+      [time, entry.level, String(entry.scope ?? '').slice(0, 100), entry.message.slice(0, 2000), fieldsJson],
+    );
+  }
+
+/** 运行日志检索：级别 + 关键词（消息/作用域）+ 时间范围 + 分页。 */
+export async function queryLogs(this: Database, query: LogQuery = {}): Promise<Paged<LogEntry>> {
+    const limit = Math.max(1, Math.min(500, Math.floor(query.limit ?? 200)));
+    const offset = Math.max(0, Math.floor(query.offset ?? 0));
+    const where: string[] = [];
+    const params: Array<string | number> = [];
+
+    if (query.level) {
+      where.push('`level` = ?');
+      params.push(query.level);
+    }
+    const keyword = String(query.keyword ?? '').trim();
+    if (keyword) {
+      const like = `%${escapeLike(keyword)}%`;
+      where.push('(`message` LIKE ? OR `scope` LIKE ? OR `fields_json` LIKE ?)');
+      params.push(like, like, like);
+    }
+    const from = normalizeQueryTime(query.from, false);
+    if (from) {
+      where.push('`time` >= ?');
+      params.push(from);
+    }
+    const to = normalizeQueryTime(query.to, true);
+    if (to) {
+      where.push('`time` <= ?');
+      params.push(to);
+    }
+    const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+
+    const totals = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`n\` FROM ${this.t('logs')} ${clause}`,
+      params,
+    );
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT SUBSTRING(DATE_FORMAT(\`time\`, '%Y-%m-%d %H:%i:%s.%f'), 1, 23) AS \`time\`,
+              \`level\`, \`scope\`, \`message\`, \`fields_json\`
+       FROM ${this.t('logs')} ${clause}
+       ORDER BY \`time\` DESC, \`id\` DESC LIMIT ? OFFSET ?`,
+      [...params, limit, offset],
+    );
+    return {
+      total: Number(totals[0]?.n ?? 0),
+      rows: rows.map((row) => {
+        let fields: Record<string, unknown> | undefined;
+        if (row.fields_json) {
+          try {
+            fields = JSON.parse(row.fields_json as string) as Record<string, unknown>;
+          } catch {
+            fields = undefined;
+          }
+        }
+        return {
+          time: String(row.time ?? ''),
+          level: row.level as LogEntry['level'],
+          scope: String(row.scope ?? ''),
+          message: String(row.message ?? ''),
+          fields,
+        };
+      }),
+    };
+  }
+
+/** 兼容旧调用：按级别取最近 N 条，时间正序。 */
+export async function getLogs(this: Database, level: string, limit: number): Promise<LogEntry[]> {
+    const page = await this.queryLogs({ level: level || undefined, limit });
+    return page.rows.reverse();
+  }
+
+export async function clearLogs(this: Database): Promise<void> {
+    await this.q(`DELETE FROM ${this.t('logs')}`);
+  }
+
+// ---- 消息 / 群友 / 命令统计 ----
+export async function insertMessage(this: Database, ctx: MessageContext): Promise<void> {
+    const text = (value: unknown, max: number): string => String(value ?? '').slice(0, max);
+    // 附件（图片 / 视频 / 语音 / 文件）存成 JSON：官方事件里的 attachments 字段，含 url / content_type / filename 等
+    const attachments = (ctx.attachments ?? [])
+      .map((item) => ({
+        url: String(item.url ?? '').slice(0, 1000),
+        contentType: String(item.content_type ?? '').slice(0, 100),
+        filename: String(item.filename ?? '').slice(0, 255),
+        size: Number(item.size ?? 0) || 0,
+        width: Number(item.width ?? 0) || 0,
+        height: Number(item.height ?? 0) || 0,
+        voiceWav: String(item.voice_wav_url ?? '').slice(0, 1000),
+        asr: String(item.asr_refer_text ?? '').slice(0, 500),
+      }))
+      .filter((item) => item.url || item.filename || item.voiceWav || item.asr);
+    const attachmentsJson = attachments.length ? JSON.stringify(attachments).slice(0, 60000) : '';
+    // 结构化卡片（小程序 / 分享卡片）：存官方 ark_data（含 fields.jump_url / preview 等）
+    const arkJson = ctx.arkData ? JSON.stringify(ctx.arkData).slice(0, 60000) : '';
+    // 所有字段先转字符串再截断：网关字段偶尔是数字/null，直接绑定会整条写入失败。
+    await this.q(
+      `INSERT INTO ${this.t('messages')}
+       (\`id\`, \`scene\`, \`event_type\`, \`group_openid\`, \`user_openid\`, \`author_name\`, \`content\`, \`attachments\`, \`ark_data\`, \`event_time\`)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE \`content\`=VALUES(\`content\`), \`author_name\`=VALUES(\`author_name\`),
+         \`attachments\`=VALUES(\`attachments\`), \`ark_data\`=VALUES(\`ark_data\`)`,
+      [
+        text(ctx.dedupeKey || `${ctx.scene}:${ctx.msgId ?? ctx.eventId ?? Date.now()}`, 255),
+        text(ctx.scene, 10),
+        text(ctx.payload?.t, 64),
+        ctx.scene === 'group' ? text(ctx.targetOpenid, 255) : '',
+        text(ctx.userOpenid, 255),
+        text(ctx.authorName, 255),
+        text(ctx.content, 4000),
+        attachmentsJson,
+        arkJson,
+        text(ctx.timestamp, 64),
+      ],
+    );
+  }
+
+/**
+   * 服务器转发消息入库（群服互通：机器人把服务器事件/聊天转发到群里的那条）：
+   * `event_type = 'SERVER_RELAY'`，消息记录里单独归成「服务器」卡片；
+   * `author_name` 记服务器名，`group_openid` 记它被转发去的群。
+   */
+export async function insertServerMessage(this: Database, input: {
+    serverId: string;
+    serverName: string;
+    groupOpenid: string;
+    content: string;
+  }): Promise<void> {
+    const id = `SERVER_RELAY:${String(input.serverId ?? 'srv').slice(0, 40)}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`.slice(0, 255);
+    await this.q(
+      `INSERT INTO ${this.t('messages')}
+       (\`id\`, \`scene\`, \`event_type\`, \`group_openid\`, \`user_openid\`, \`author_name\`, \`content\`)
+       VALUES (?, 'group', 'SERVER_RELAY', ?, '', ?, ?)`,
+      [
+        id,
+        String(input.groupOpenid ?? '').slice(0, 255),
+        String(input.serverName || '服务器').slice(0, 255),
+        String(input.content ?? '').slice(0, 4000),
+      ],
+    );
+  }
+
+/** 读一条消息的 attachments JSON（消息附件本地缓存回写用）。 */
+export async function getMessageAttachments(this: Database, messageId: string): Promise<string> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COALESCE(\`attachments\`, '') AS \`attachments\` FROM ${this.t('messages')} WHERE \`id\` = ? LIMIT 1`,
+      [String(messageId ?? '').slice(0, 255)],
+    );
+    return String(rows[0]?.attachments ?? '');
+  }
+
+/** 回写 attachments JSON：附件下载到本地后，把 local 路径记回原附件里。 */
+export async function updateMessageAttachments(this: Database, messageId: string, json: string): Promise<void> {
+    await this.q(
+      `UPDATE ${this.t('messages')} SET \`attachments\` = ? WHERE \`id\` = ?`,
+      [String(json ?? '').slice(0, 60000), String(messageId ?? '').slice(0, 255)],
+    );
+  }
+
+export async function upsertMember(this: Database, ctx: MessageContext): Promise<void> {
+    const text = (value: unknown, max: number): string => String(value ?? '').slice(0, max);
+    const openid = text(ctx.userOpenid, 255);
+    const name = text(ctx.authorName, 255);
+    const scene = text(ctx.scene, 10);
+    const groupOpenid = scene === 'group' ? text(ctx.targetOpenid, 255) : '';
+    const inGroup = scene === 'group';
+
+    if (name) {
+      // 群名片和 QQ 名字分开存：群里 authorName 是群名片，私聊是 QQ 名字。
+      // 每个群的群名片也不一样：本群的上一次名片在 member_groups.group_card，按群单独比。
+      let groupCard = '';
+      if (inGroup && groupOpenid) {
+        const cardRows = await this.q<RowDataPacket[]>(
+          `SELECT COALESCE(\`group_card\`, '') AS \`groupCard\` FROM ${this.t('member_groups')}
+           WHERE \`openid\` = ? AND \`group_openid\` = ? LIMIT 1`,
+          [openid, groupOpenid],
+        );
+        groupCard = String(cardRows[0]?.groupCard ?? '');
+      }
+      const rows = await this.q<RowDataPacket[]>(
+        `SELECT \`group_name\` AS \`groupName\`, \`c2c_name\` AS \`c2cName\`,
+                \`last_group_openid\` AS \`lastGroup\`
+         FROM ${this.t('members')} WHERE \`openid\` = ? LIMIT 1`,
+        [openid],
+      );
+      const state: MemberNameState | null = rows.length === 0
+        ? null
+        : {
+            groupName: String(rows[0]?.groupName ?? ''),
+            c2cName: String(rows[0]?.c2cName ?? ''),
+            lastGroupOpenid: String(rows[0]?.lastGroup ?? ''),
+          };
+      // 有本群旧名片就按本群名片比；老数据没回填到名片时沿用「同一个群才比」兜底
+      const oldName = inGroup && groupCard
+        ? (shouldRecordRename(groupCard, name, null) ? groupCard : '')
+        : renameInScene(scene, groupOpenid, name, state);
+      if (oldName) {
+        await this.q(
+          `INSERT INTO ${this.t('member_names')} (\`openid\`, \`scene\`, \`old_name\`, \`new_name\`) VALUES (?, ?, ?, ?)`,
+          [openid, scene, oldName, name],
+        );
+      }
+    }
+
+    // 两个名字列各自只被对应场景写入，空值不覆盖；`name` 留作最近一次说话的名字
+    await this.q(
+      `INSERT INTO ${this.t('members')}
+         (\`openid\`, \`name\`, \`scene\`, \`group_name\`, \`c2c_name\`, \`last_group_openid\`, \`message_count\`)
+       VALUES (?, ?, ?, ?, ?, ?, 1)
+       ON DUPLICATE KEY UPDATE
+         \`name\`=IF(VALUES(\`name\`) = '', \`name\`, VALUES(\`name\`)),
+         \`group_name\`=IF(VALUES(\`group_name\`) = '', \`group_name\`, VALUES(\`group_name\`)),
+         \`c2c_name\`=IF(VALUES(\`c2c_name\`) = '', \`c2c_name\`, VALUES(\`c2c_name\`)),
+         \`last_group_openid\`=IF(VALUES(\`last_group_openid\`) = '', \`last_group_openid\`, VALUES(\`last_group_openid\`)),
+         \`message_count\`=\`message_count\` + 1`,
+      [openid, name, scene, inGroup ? name : '', inGroup ? '' : name, groupOpenid],
+    );
+
+    // 「谁在哪个群」单独记一份：同一个人可以待过多个群，群友档案和选人组件都按这个分类；
+    // 每个群的群名片单独存 group_card（同一个人在不同群的群名片不一样）
+    if (inGroup && groupOpenid) {
+      await this.q(
+        `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`, \`group_card\`)
+         VALUES (?, ?, 1, ?)
+         ON DUPLICATE KEY UPDATE \`message_count\` = \`message_count\` + 1, \`in_group\` = 1, \`left_at\` = NULL,
+           \`group_card\` = IF(VALUES(\`group_card\`) = '', \`group_card\`, VALUES(\`group_card\`))`,
+        [openid, groupOpenid, name],
+      );
+    }
+  }
+
+export async function recordCommand(this: Database, command: string, ctx: MessageContext): Promise<void> {
+    await this.q(
+      `INSERT INTO ${this.t('command_usage')} (\`command\`, \`user_openid\`, \`scene\`) VALUES (?, ?, ?)`,
+      [String(command).slice(0, 64), String(ctx.userOpenid ?? '').slice(0, 255), String(ctx.scene ?? '').slice(0, 10)],
+    );
+  }
+
+/** 把文本里被 @ 的 OpenID 批量查成昵称（一次 IN 查询，最多 500 个）。 */
+export async function mentionNameMap(this: Database, texts: Array<string | null | undefined>): Promise<Map<string, string>> {
+    const ids = new Set<string>();
+    for (const text of texts) for (const id of mentionIds(String(text ?? ''))) ids.add(id);
+    if (ids.size === 0) return new Map();
+    const list = [...ids].slice(0, 500);
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`openid\`, \`name\` FROM ${this.t('members')} WHERE \`openid\` IN (${list.map(() => '?').join(',')})`,
+      list,
+    );
+    const map = new Map<string, string>();
+    for (const row of rows) map.set(String(row.openid), String(row.name ?? ''));
+    return map;
+  }
+
+/** 消息内容里的 <@OpenID> 换成昵称后再交给界面。 */
+export async function decorateMessageMentions(this: Database, rows: MessageRow[]): Promise<MessageRow[]> {
+    if (rows.length === 0) return rows;
+    const names = await this.mentionNameMap(rows.map((row) => row.content));
+    if (names.size === 0) return rows;
+    for (const row of rows) row.content = replaceMentions(String(row.content ?? ''), names);
+    return rows;
+  }
+
+/** 事件摘要同理。 */
+export async function decorateEventMentions(this: Database, rows: EventRow[]): Promise<EventRow[]> {
+    if (rows.length === 0) return rows;
+    const names = await this.mentionNameMap(rows.map((row) => row.summary));
+    if (names.size === 0) return rows;
+    for (const row of rows) row.summary = replaceMentions(String(row.summary ?? ''), names);
+    return rows;
+  }
+
+/** 消息检索：场景 / 用户 / 关键词（内容、昵称、OpenID）/ 时间范围 / 分页。 */
+export async function queryMessages(this: Database, query: MessageQuery = {}): Promise<Paged<MessageRow>> {
+    const limit = Math.max(1, Math.min(500, Math.floor(query.limit ?? 100)));
+    const offset = Math.max(0, Math.floor(query.offset ?? 0));
+    const where: string[] = [];
+    const params: Array<string | number> = [];
+
+    if (query.scene === 'group' || query.scene === 'c2c') {
+      where.push('`scene` = ?');
+      params.push(query.scene);
+    }
+    if (query.userOpenid) {
+      where.push('`user_openid` = ?');
+      params.push(String(query.userOpenid).slice(0, 255));
+    }
+    const keyword = String(query.keyword ?? '').trim();
+    if (keyword) {
+      const like = `%${escapeLike(keyword)}%`;
+      where.push('(`content` LIKE ? OR `author_name` LIKE ? OR `user_openid` LIKE ? OR `id` LIKE ?)');
+      params.push(like, like, like, like);
+    }
+    const from = normalizeQueryTime(query.from, false);
+    if (from) {
+      where.push('`received_at` >= ?');
+      params.push(from);
+    }
+    const to = normalizeQueryTime(query.to, true);
+    if (to) {
+      where.push('`received_at` <= ?');
+      params.push(to);
+    }
+    // 增量拉取：只要 since（含）之后的新消息；气泡轮询用，避免每次拉 20 条全量
+    const since = normalizeQueryTime(query.since, false);
+    if (since) {
+      where.push('`received_at` >= ?');
+      params.push(since);
+    }
+    const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+
+    const totals = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`n\` FROM ${this.t('messages')} ${clause}`,
+      params,
+    );
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`id\`, \`scene\`, \`event_type\` AS \`eventType\`, \`group_openid\` AS \`groupOpenid\`,
+              \`user_openid\` AS \`userOpenid\`, \`author_name\` AS \`authorName\`, \`content\`,
+              COALESCE(\`attachments\`, '') AS \`attachments\`, COALESCE(\`ark_data\`, '') AS \`arkData\`,
+              \`event_time\` AS \`eventTime\`,
+              SUBSTRING(DATE_FORMAT(\`received_at\`, '%Y-%m-%d %H:%i:%s.%f'), 1, 23) AS \`receivedAt\`
+       FROM ${this.t('messages')} ${clause}
+       ORDER BY \`received_at\` DESC, \`id\` DESC LIMIT ? OFFSET ?`,
+      [...params, limit, offset],
+    );
+    return { total: Number(totals[0]?.n ?? 0), rows: await this.decorateMessageMentions(rows as unknown as MessageRow[]) };
+  }
+
+export async function getMessages(this: Database, limit: number): Promise<MessageRow[]> {
+    return (await this.queryMessages({ limit })).rows;
+  }
+
+/** 按关键词搜索入库消息（内容或发言人），返回最近 N 条。 */
+export async function searchMessages(this: Database, keyword: string, limit = 8): Promise<MessageRow[]> {
+    const like = `%${keyword}%`;
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`id\`, \`scene\`, \`event_type\` AS \`eventType\`, \`group_openid\` AS \`groupOpenid\`,
+              \`user_openid\` AS \`userOpenid\`, \`author_name\` AS \`authorName\`, \`content\`,
+              COALESCE(\`attachments\`, '') AS \`attachments\`, COALESCE(\`ark_data\`, '') AS \`arkData\`,
+              \`event_time\` AS \`eventTime\`, \`received_at\` AS \`receivedAt\`
+       FROM ${this.t('messages')}
+       WHERE \`content\` LIKE ? OR \`author_name\` LIKE ?
+       ORDER BY \`received_at\` DESC LIMIT ?`,
+      [like, like, limit],
+    );
+    return rows as unknown as MessageRow[];
+  }
