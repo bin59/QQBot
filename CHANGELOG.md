@@ -1,5 +1,15 @@
 # 变更记录
 
+## 2.76.0 (2026-12-25)
+
+- **图库扩容成「各种媒体」+ 消息卡片输入框可发媒体 / 选图库**（用户：图库怎么只存图片，其他获取到或手动存的各种媒体都要记录链接或文件；除服务器卡片外，卡片输入框旁边也能加媒体 / 选图库）：
+  - 图库数据：`bot_greeting_images` 新增 `media_type`（image / video / audio / file）与 `name`（原始文件名 / 链接标题）；`deploy/migrations/021-gallery-media.sql`（幂等）+ 启动 `ensureColumn` 自动补列；`GreetingImageRow` / `addGreetingImage` 带上这两个字段。
+  - 图库接口：「上传本地媒体」不再只收图片 —— 认得出图片仍走 8MB + 压缩；视频 / 语音 / 文件 ≤32MB，原样落盘（sha1 + 原后缀）并记 `mediaType` / `name`；外链添加非图片只记链接 + 类型（`/api/greeting/add` 认 `mediaType` 或按后缀判断）；列表带 `mediaCounts` 与 `type` 筛选；「压缩大图」只压图片（视频等跳过）；静态出口 `/greetings/xxx` 支持 mp4 / mp3 / pdf 等后缀 + Range（视频可拖进度条）；「历史资源」扫描改成**所有附件**（`listHistoryImageAttachments` 不再只挑 `image/*`，每条带 `mediaType`）。
+  - 早安 / 晚安取图（`pickGreetingImage`）仍只从 `media_type='image'` 里挑，不会把视频当插图发出去。
+  - 前端：图库页「上传本地媒体（图片 / 视频 / 语音 / 文件）」、类型筛选下拉、卡片缩略图（图片 img / 视频 video 首帧 / 语音 🎵 / 文件 📎 + 文件名）、统计卡「媒体总数」+ 图片/视频/语音/文件分布、历史资源卡片按类型标标签。
+  - 消息卡片输入框（服务器卡片除外）新增 **📎 本地文件**（≤5MB，base64 走 `/send` `msg_type:7`）与 **🖼 图库**（浮层网格，带 `media_gallery_id` + `media_type`）；「发消息」页的图库选择器也按媒体类型显示缩略图并带 `media_type`。
+  - 测试：新增 `tests/galleryMedia.test.ts` 6 条（附件归类、视频上传落盘、外链记链接、类型筛选与计数、压缩只压图片、静态白名单），`tests/greetingHistory.test.ts` 跟进「历史资源含视频」；全量 510 通过 / 1 跳过；tsc 0。
+
 ## 2.75.0 (2026-12-25)
 
 - **消息记录新增「服务器」分类卡片 + QQ 式日期分隔 + 卡片内直接回复**（用户：额外加一行服务器信息记录，是服务器分类卡片，记录自己转发的服务器消息；日期同一天只显示一个、换天中间横杠分隔、只留时分秒；加输入框发到对应消息）：

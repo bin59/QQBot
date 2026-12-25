@@ -44,15 +44,18 @@ test('图库历史资源：从消息附件里扒图片、按 url 去重、时间
       },
     ]);
     const items = await harness.db.listHistoryImageAttachments(60);
-    assert.equal(items.length, 2, '两张不同的图片（重复 url 与视频不算）');
+    assert.equal(items.length, 3, '图片 / 视频都算，重复 url 只留一条');
     assert.equal(items[0].url, 'https://x/1.png');
+    assert.equal(items[0].mediaType, 'image');
     assert.equal(items[0].groupName, 'A群');
     assert.equal(items[0].width, 100);
-    assert.equal(items[1].url, 'https://x/2.jpg');
-    assert.equal(items[1].scene, 'c2c');
+    assert.equal(items[1].url, 'https://x/v.mp4');
+    assert.equal(items[1].mediaType, 'video', '视频附件也要算成媒体（图库不只存图片）');
+    assert.equal(items[2].url, 'https://x/2.jpg');
+    assert.equal(items[2].scene, 'c2c');
     const sql = harness.calls[0]!.sql;
     assert.ok(sql.includes('attachments'), '要查消息附件列');
-    assert.ok(sql.includes('contentType'), '只挑图片附件');
+    assert.ok(!sql.includes('contentType":"image'), '不再只挑图片');
   } finally {
     await harness.close();
   }

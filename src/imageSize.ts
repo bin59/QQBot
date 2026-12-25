@@ -157,3 +157,33 @@ export const IMAGE_MIME: Record<string, string> = {
 export function imageMime(ext: string): string {
   return IMAGE_MIME[ext.toLowerCase()] ?? 'application/octet-stream';
 }
+
+/** 图库不止存图片：视频 / 语音 / 常见文档的 Content-Type（静态服务用）。 */
+export const MEDIA_MIME: Record<string, string> = {
+  ...IMAGE_MIME,
+  bmp: 'image/bmp',
+  avif: 'image/avif',
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  mkv: 'video/x-matroska',
+  avi: 'video/x-msvideo',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  flac: 'audio/flac',
+  amr: 'audio/amr',
+  pdf: 'application/pdf',
+  txt: 'text/plain; charset=utf-8',
+  json: 'application/json; charset=utf-8',
+  csv: 'text/csv; charset=utf-8',
+  zip: 'application/zip',
+};
+
+/** 按后缀取 Content-Type，认不得的统一 application/octet-stream。 */
+export function mediaMime(ext: string): string {
+  return MEDIA_MIME[String(ext ?? '').toLowerCase()] ?? 'application/octet-stream';
+}

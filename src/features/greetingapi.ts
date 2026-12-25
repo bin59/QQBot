@@ -14,7 +14,8 @@ import type { BotDatabase, GreetingImageRow, GreetingKind } from '../db';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { imageSize } from '../imageSize';
+import { imageSize, mediaMime } from '../imageSize';
+import { historyMediaType } from '../db';
 import { COMPRESS_LIMIT_BYTES, compressImage, ffmpegAvailable, formatBytes } from '../imagecompress';
 import { MEDIA_BASE_SETTING, getMediaBase, resolveMediaUrl, setMediaBase } from './greeting';
 
@@ -35,6 +36,9 @@ export interface GreetingApiResult {
 
 const KINDS: GreetingKind[] = ['morning', 'night', 'both'];
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+/** 视频 / 语音 / 文件可以更大一些（图片仍走 8MB + 压缩） */
+const MAX_MEDIA_UPLOAD_BYTES = 32 * 1024 * 1024;
+const MEDIA_LABELS: Record<string, string> = { image: '图片', video: '视频', audio: '语音', file: '文件' };
 const FALLBACK_EXT: Record<string, string> = { png: 'png', jpg: 'jpg', gif: 'gif', webp: 'webp' };
 
 function ok(data: Record<string, unknown>): GreetingApiResult {
@@ -63,13 +67,13 @@ function greetingDir(): string {
 }
 
 /** 去掉 data: 前缀，返回纯 base64 与原始字节数。 */
-function decodeBase64(raw: unknown): { base64: string; bytes: number } | null {
+function decodeBase64(raw: unknown, maxBytes = MAX_UPLOAD_BYTES): { base64: string; bytes: number } | null {
   const text = String(raw ?? '').trim();
   if (!text) return null;
   const pure = text.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '');
   if (!/^[A-Za-z0-9+/=]+$/.test(pure)) return null;
   const bytes = Buffer.byteLength(pure, 'base64');
-  if (bytes <= 0 || bytes > MAX_UPLOAD_BYTES) return null;
+  if (bytes <= 0 || bytes > maxBytes) return null;
   return { base64: pure, bytes };
 }
 
@@ -94,6 +98,31 @@ async function storeImage(
     height: size.height,
     bytes: buffer.length,
     createdBy,
+  });
+}
+
+/** 非图片媒体（视频 / 语音 / 文件）落盘 + 入库：文件名取内容 sha1 + 原后缀，不压缩。 */
+async function storeMediaFile(
+  db: BotDatabase,
+  buffer: Buffer,
+  input: { kind: GreetingKind; createdBy: string; mediaType: string; name: string },
+): Promise<GreetingImageRow | null> {
+  const mediaType = input.mediaType === 'video' || input.mediaType === 'audio' ? input.mediaType : 'file';
+  const rawExt = /\.([A-Za-z0-9]{2,5})$/.exec(String(input.name ?? '').split(/[?#]/)[0] ?? '');
+  const ext = (rawExt ? rawExt[1] : (mediaType === 'video' ? 'mp4' : mediaType === 'audio' ? 'mp3' : 'bin')).toLowerCase();
+  const digest = createHash('sha1').update(buffer).digest('hex').slice(0, 16);
+  const fileName = `${digest}.${ext}`;
+  const file = path.join(greetingDir(), fileName);
+  if (!fs.existsSync(file)) fs.writeFileSync(file, buffer);
+  return db.addGreetingImage({
+    kind: input.kind,
+    path: `/greetings/${fileName}`,
+    width: 0,
+    height: 0,
+    bytes: buffer.length,
+    createdBy: input.createdBy,
+    mediaType,
+    name: String(input.name ?? '').slice(0, 255),
   });
 }
 
@@ -159,7 +188,9 @@ function publicView(row: GreetingImageRow, base: string): Record<string, unknown
     /** 超过 500KB 的在界面上标个黄标，方便点「压缩大图」 */
     oversized: row.bytes > COMPRESS_LIMIT_BYTES,
     /** 相对路径 + 没配基址 = 前端要显示「发不出去」的警告 */
-    warning: url ? '' : '还没配媒体基址，这张图发不出去',
+    warning: url ? '' : (String(row.mediaType || 'image') === 'image' ? '还没配媒体基址，这张图发不出去' : '还没配媒体基址，这个媒体的链接发不出去'),
+    mediaType: String(row.mediaType || 'image'),
+    mediaLabel: MEDIA_LABELS[String(row.mediaType || 'image')] || '图片',
   };
 }
 
@@ -171,10 +202,19 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
     const kindParam = input.query.get('kind');
     // 选「早安」时顺带把「通用」也列出来，因为发送时两者都会用到
     const filter = kindParam ? asKind(kindParam, 'both') : '';
-    const images = await db.listGreetingImages(filter, 500);
+    const all = await db.listGreetingImages(filter, 500);
+    const typeParam = String(input.query.get('type') ?? '').trim().toLowerCase();
+    const images = typeParam ? all.filter((row) => String(row.mediaType || 'image') === typeParam) : all;
     const stats = await db.greetingImageStats();
     const totalBytes = images.reduce((sum, row) => sum + (row.bytes || 0), 0);
+    const mediaCounts: Record<string, number> = { image: 0, video: 0, audio: 0, file: 0 };
+    for (const row of all) {
+      const key = String(row.mediaType || 'image');
+      mediaCounts[key] = (mediaCounts[key] ?? 0) + 1;
+    }
     return ok({
+      mediaCounts,
+      mediaTypes: MEDIA_LABELS,
       images: images.map((row) => publicView(row, base)),
       stats,
       mediaBase: base,
@@ -206,6 +246,7 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
     return ok({
       items: items.map((item) => ({
         ...item,
+        mediaTypeLabel: MEDIA_LABELS[String(item.mediaType || 'image')] || '图片',
         sizeText: formatBytes(item.size),
         /** 外链型图库图如果就是这个 url，算已在图库 */
         inGallery: known.has(item.url),
@@ -217,13 +258,32 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
 
   if (method === 'POST' && pathname === '/api/greeting/upload') {
     const kind = asKind(body.kind, 'both');
-    const decoded = decodeBase64(body.data);
+    const fileName = String(body.fileName ?? '').slice(0, 255);
+    const declared = String(body.mediaType ?? '').trim().toLowerCase();
+    // 视频 / 语音 / 文件允许大一点（32MB）；图片仍走 8MB + 自动压缩
+    const limit = declared === 'video' || declared === 'audio' || declared === 'file' ? MAX_MEDIA_UPLOAD_BYTES : MAX_UPLOAD_BYTES;
+    const decoded = decodeBase64(body.data, limit);
     if (!decoded) {
-      return fail(400, `图片数据不合法，或超过 ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)}MB`);
+      return fail(400, `数据不合法，或超过 ${Math.round(limit / 1024 / 1024)}MB`);
     }
     const raw = Buffer.from(decoded.base64, 'base64');
     if (!imageSize(raw)) {
-      return fail(400, '认不出这张图，支持 jpg / png / webp / gif');
+      // 不是图片：按视频 / 语音 / 文件存（不压缩，原样落盘 + 记名字）
+      const mediaType = declared === 'video' || declared === 'audio' || declared === 'file'
+        ? declared
+        : historyMediaType('', fileName);
+      if (mediaType === 'image') return fail(400, '认不出这张图，支持 jpg / png / webp / gif；视频 / 语音 / 文件请带上 mediaType');
+      const stored = await storeMediaFile(db, raw, { kind, createdBy: 'web', mediaType, name: fileName });
+      if (!stored) return fail(400, '这个媒体存不下来，换一个试试');
+      input.log.info('图库新增媒体', {
+        id: stored.id, file: path.basename(stored.path), mediaType, bytes: raw.length, name: fileName,
+      });
+      return ok({
+        image: publicView(stored, base),
+        stored: 'local',
+        compressed: false,
+        note: `已存为${MEDIA_LABELS[mediaType]}（不压缩）`,
+      });
     }
     // 超过 500KB 先压，再落盘 —— 文件名是压缩后的内容 sha1，同一张原图重复传也不会留两份
     const packed = await compressImage(raw);
@@ -246,13 +306,35 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
     const raw = String(body.url ?? '').trim();
     if (!/^https?:\/\//i.test(raw)) return fail(400, '外链要用 http:// 或 https:// 开头');
     const kind = asKind(body.kind, 'both');
+    const fromHistory = String(body.from ?? '') === 'history';
+    // 视频 / 语音 / 文件（非图片）只记链接，不下载
+    const declaredAdd = String(body.mediaType ?? '').trim().toLowerCase();
+    let addName = '';
+    try { addName = decodeURIComponent(new URL(raw).pathname.split('/').filter(Boolean).pop() || ''); } catch { addName = raw.slice(-60); }
+    const addType = declaredAdd === 'video' || declaredAdd === 'audio' || declaredAdd === 'file'
+      ? declaredAdd
+      : historyMediaType('', addName);
+    if (addType !== 'image') {
+      const row = await db.addGreetingImage({
+        kind, path: raw.slice(0, 500), width: 0, height: 0, bytes: 0,
+        createdBy: fromHistory ? 'web:history' : 'web:url',
+        mediaType: addType, name: addName.slice(0, 255),
+      });
+      return ok({
+        image: publicView(row, base),
+        extracted: false,
+        stored: 'link',
+        compressed: false,
+        note: `已记录${MEDIA_LABELS[addType]}链接（不下载）`,
+      });
+    }
 
     // 先试着把图整个拉下来：能拉就转存本地 + 压到 500KB 以内，这样外链也能瘦身，
     // 而且以后对方服务器挂了图还在。拉不动（防盗链/超时/超过 8MB）就退回只存链接。
     const downloaded = await downloadRemote(raw);
     if (downloaded && imageSize(downloaded)) {
       const packed = await compressImage(downloaded);
-      const createdBy = String(body.from ?? '') === 'history' ? 'web:history' : 'web:url';
+      const createdBy = fromHistory ? 'web:history' : 'web:url';
       const row = await storeImage(db, packed.buffer, kind, createdBy);
       if (row) {
         input.log.info('图库转存外链', {
@@ -323,6 +405,11 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
     let savedBytes = 0;
 
     for (const row of rows) {
+      // 视频 / 语音 / 文件不压缩（只压图片）
+      if (String(row.mediaType || 'image') !== 'image') {
+        skipped += 1;
+        continue;
+      }
       // 外链不归我们管，也动不了
       if (!row.path.startsWith('/greetings/')) {
         skipped += 1;
@@ -410,7 +497,8 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
 
 /** 静态图片出口用的：只允许 greetings 目录下的白名单文件名。 */
 export function greetingFilePath(name: string): string | null {
-  if (!/^[a-f0-9]{8,40}\.(png|jpg|jpeg|gif|webp)$/i.test(name)) return null;
+  // 图库不只存图片：视频 / 语音 / 常见文档也放在同一目录、同一套白名单文件名
+  if (!/^[a-f0-9]{8,40}\.(png|jpg|jpeg|gif|webp|bmp|avif|mp4|m4v|mov|webm|mkv|avi|mp3|wav|ogg|m4a|aac|flac|amr|pdf|txt|json|csv|zip)$/i.test(name)) return null;
   const file = path.join(greetingDir(), name);
   return fs.existsSync(file) ? file : null;
 }

@@ -926,6 +926,10 @@ export interface GreetingImageRow {
   /** morning / night / both（both = 早晚都能用） */
   kind: GreetingKind;
   path: string;
+  /** 媒体类型：image / video / audio / file（图库不只存图片，视频 / 语音 / 文件也记） */
+  mediaType: string;
+  /** 原始文件名 / 链接标题（上传时的文件名，外链取路径末段） */
+  name: string;
   width: number;
   height: number;
   bytes: number;
@@ -939,8 +943,25 @@ export interface GreetingImageRow {
 export type GreetingKind = 'morning' | 'night' | 'both';
 
 /** 消息记录里出现过的图片附件（图库「历史资源」候选）：一条 = 一个图片 url。 */
+/** 按 contentType / 文件名把附件归成 image / video / audio / file（图库媒体类型）。 */
+export function historyMediaType(contentType: string, name: string): string {
+  const ct = String(contentType ?? '').toLowerCase();
+  if (ct.startsWith('image/')) return 'image';
+  if (ct.startsWith('video/')) return 'video';
+  if (ct.startsWith('audio/')) return 'audio';
+  const ext = /\.[a-z0-9]+$/i.exec(String(name ?? '').split(/[?#]/)[0] ?? '');
+  const e = (ext ? ext[0] : '').toLowerCase();
+  if (/\.(png|jpe?g|gif|webp|bmp|avif|heic)$/.test(e)) return 'image';
+  if (/\.(mp4|mov|m4v|webm|mkv|avi|flv)$/.test(e)) return 'video';
+  if (/\.(mp3|wav|ogg|m4a|aac|flac|amr|silk)$/.test(e)) return 'audio';
+  if (ct) return 'file';
+  return 'file';
+}
+
 export interface HistoryImageAttachment {
   url: string;
+  /** 媒体类型：image / video / audio / file */
+  mediaType: string;
   filename: string;
   contentType: string;
   width: number;
@@ -1569,6 +1590,10 @@ export class Database {
           \`width\` INT NOT NULL DEFAULT 0,
           \`height\` INT NOT NULL DEFAULT 0,
           \`bytes\` INT NOT NULL DEFAULT 0,
+          -- 图库不只存图片：media_type = image / video / audio / file
+          \`media_type\` VARCHAR(16) NOT NULL DEFAULT 'image',
+          -- 原始文件名 / 链接标题
+          \`name\` VARCHAR(255) NOT NULL DEFAULT '',
           \`enabled\` TINYINT NOT NULL DEFAULT 1,
           \`use_count\` INT NOT NULL DEFAULT 0,
           \`last_used_at\` DATETIME(3) NULL DEFAULT NULL,
@@ -2001,6 +2026,9 @@ export class Database {
       await this.ensureColumn(conn, 'messages', 'attachments', '`attachments` MEDIUMTEXT NULL');
       // 20261225：结构化卡片（小程序 / 分享卡片）JSON
       await this.ensureColumn(conn, 'messages', 'ark_data', '`ark_data` MEDIUMTEXT NULL');
+      // 20261225：图库不只存图片：媒体类型 + 原始文件名
+      await this.ensureColumn(conn, 'greeting_images', 'media_type', "`media_type` VARCHAR(16) NOT NULL DEFAULT 'image'");
+      await this.ensureColumn(conn, 'greeting_images', 'name', "`name` VARCHAR(255) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'groups', 'group_code', "`group_code` VARCHAR(20) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'custom_commands', 'aliases', "`aliases` VARCHAR(1000) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'guilds', 'description', "`description` VARCHAR(1000) NOT NULL DEFAULT ''");
@@ -2266,7 +2294,7 @@ export class Database {
    */
   private async ensureColumn(
     conn: PoolConnection,
-    table: 'checkins' | 'group_config' | 'members' | 'member_groups' | 'custom_commands' | 'guilds' | 'groups' | 'activities' | 'messages',
+    table: 'checkins' | 'group_config' | 'members' | 'member_groups' | 'custom_commands' | 'guilds' | 'groups' | 'activities' | 'messages' | 'greeting_images',
     column: string,
     ddl: string,
   ): Promise<void> {
@@ -6737,7 +6765,10 @@ export class Database {
 
   private greetingColumns(): string {
     return [
-      '`id`, `kind`, `path`, `width`, `height`, `bytes`, `enabled`,',
+      '`id`, `kind`, `path`,',
+      "COALESCE(NULLIF(`media_type`, ''), 'image') AS `mediaType`,",
+      "COALESCE(`name`, '') AS `name`,",
+      '`width`, `height`, `bytes`, `enabled`,',
       '`use_count` AS `useCount`,',
       "IFNULL(DATE_FORMAT(`last_used_at`, '%Y-%m-%d %H:%i:%s'), '') AS `lastUsedAt`,",
       '`created_by` AS `createdBy`,',
@@ -6753,6 +6784,10 @@ export class Database {
     height?: number;
     bytes?: number;
     createdBy?: string;
+    /** image / video / audio / file，默认 image */
+    mediaType?: string;
+    /** 原始文件名 / 链接标题 */
+    name?: string;
   }): Promise<GreetingImageRow> {
     const path = input.path.slice(0, 500);
     const exists = await this.q<RowDataPacket[]>(
@@ -6763,14 +6798,16 @@ export class Database {
 
     await this.q<ResultSetHeader>(
       `INSERT INTO ${this.t('greeting_images')}
-       (\`kind\`, \`path\`, \`width\`, \`height\`, \`bytes\`, \`enabled\`, \`created_by\`)
-       VALUES (?, ?, ?, ?, ?, 1, ?)`,
+       (\`kind\`, \`path\`, \`width\`, \`height\`, \`bytes\`, \`enabled\`, \`created_by\`, \`media_type\`, \`name\`)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
       [
         input.kind, path,
         Math.max(0, Math.trunc(input.width ?? 0)),
         Math.max(0, Math.trunc(input.height ?? 0)),
         Math.max(0, Math.trunc(input.bytes ?? 0)),
         (input.createdBy ?? '').slice(0, 255),
+        String(input.mediaType ?? 'image').slice(0, 16),
+        String(input.name ?? '').slice(0, 255),
       ],
     );
     const rows = await this.q<RowDataPacket[]>(
@@ -6799,8 +6836,8 @@ export class Database {
   }
 
   /**
-   * 消息记录里出现过的图片附件（图库「历史资源」用）：
-   * 从 `bot_messages.attachments` 里扒出 contentType=image/* 的项，按 url 去重，时间新的在前。
+   * 消息记录里出现过的附件（图库「历史资源」用）—— 不只是图片：
+   * 图片 / 视频 / 语音 / 文件都收，从 `bot_messages.attachments` 里扒，按 url 去重，时间新的在前。
    */
   async listHistoryImageAttachments(limit = 200): Promise<HistoryImageAttachment[]> {
     const max = Math.max(1, Math.min(1000, Math.trunc(limit)));
@@ -6811,7 +6848,7 @@ export class Database {
               SUBSTRING(DATE_FORMAT(m.\`received_at\`, '%Y-%m-%d %H:%i:%s'), 1, 19) AS \`receivedAt\`
        FROM ${this.t('messages')} m
        LEFT JOIN ${this.t('groups')} g ON g.\`group_openid\` = m.\`group_openid\`
-       WHERE m.\`attachments\` LIKE '%"contentType":"image/%'
+       WHERE m.\`attachments\` LIKE '%"url":"http%'
        ORDER BY m.\`received_at\` DESC LIMIT ?`,
       [Math.min(1000, max * 3)],
     );
@@ -6827,11 +6864,10 @@ export class Database {
         const contentType = String(item.contentType ?? '').toLowerCase();
         const filename = String(item.filename ?? '');
         if (!url || seen.has(url)) continue;
-        const isImage = contentType.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(filename);
-        if (!isImage) continue;
         seen.add(url);
         out.push({
           url,
+          mediaType: historyMediaType(contentType, filename || url),
           filename,
           contentType,
           width: Number(item.width ?? 0) || 0,
@@ -6934,9 +6970,11 @@ export class Database {
    * 取完立刻记账，所以是「真循环」，重启也不会反复发同一张。
    */
   async pickGreetingImage(kind: Exclude<GreetingKind, 'both'>): Promise<GreetingImageRow | null> {
+    // 早安 / 晚安配图只从「图片」里挑：图库现在也存视频 / 语音 / 文件，不能拿去当 markdown 插图
     const rows = await this.q<RowDataPacket[]>(
       `SELECT ${this.greetingColumns()} FROM ${this.t('greeting_images')}
        WHERE \`enabled\` = 1 AND \`kind\` IN (?, 'both')
+         AND COALESCE(NULLIF(\`media_type\`, ''), 'image') = 'image'
        ORDER BY (\`last_used_at\` IS NULL) DESC, \`last_used_at\` ASC, \`id\` ASC
        LIMIT 1`,
       [kind],
@@ -8958,7 +8996,7 @@ export class NullDatabase {
 
   async addGreetingImage(): Promise<GreetingImageRow> {
     return {
-      id: 0, kind: 'both', path: '', width: 0, height: 0, bytes: 0,
+      id: 0, kind: 'both', path: '', mediaType: 'image', name: '', width: 0, height: 0, bytes: 0,
       enabled: 1, useCount: 0, lastUsedAt: '', createdBy: '', createdAt: '',
     };
   }

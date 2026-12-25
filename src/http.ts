@@ -26,7 +26,7 @@ import { handleWelcomeApi } from './features/welcomeapi';
 import { handleSoupApi } from './features/soupapi';
 import { isOfficialMembersDenied, OFFICIAL_MEMBERS_DENIED_HINT } from './features/membersync';
 import { findKickCandidates, hasKickFilter, normalizeKickCriteria } from './features/memberkick';
-import { imageMime } from './imageSize';
+import { imageMime, mediaMime } from './imageSize';
 import { normalizeSuggestPrompt } from './official';
 
 function json(res: ServerResponse, status: number, data: unknown): void {
@@ -291,19 +291,43 @@ export class LocalHttpServer {
         return;
       }
 
-      // 图库图片：QQ 服务器要来下载，所以免鉴权（只有白名单文件名能取）。
+      // 图库媒体：QQ 服务器要来下载，所以免鉴权（只有白名单文件名能取）。
+      // 不只图片：视频 / 语音 / 文件也在同一目录；视频支持 Range（浏览器里能拖进度条）。
       if (method === 'GET' && url.pathname.startsWith('/greetings/')) {
         const name = decodeURIComponent(url.pathname.slice('/greetings/'.length));
         const file = greetingFilePath(name);
         if (!file) {
-          json(res, 404, { ok: false, error: '图片不存在' });
+          json(res, 404, { ok: false, error: '媒体不存在' });
           return;
         }
         const ext = path.extname(file).slice(1);
-        res.writeHead(200, {
-          'Content-Type': imageMime(ext),
+        const mime = mediaMime(ext);
+        const size = fs.statSync(file).size;
+        const range = String(req.headers.range ?? '').match(/^bytes=(\d*)-(\d*)$/);
+        const baseHeaders: Record<string, string> = {
+          'Content-Type': mime,
           'Cache-Control': 'public, max-age=604800',
-        });
+          'Accept-Ranges': 'bytes',
+        };
+        if (range && (range[1] || range[2])) {
+          let start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+          let end = range[1] && range[2] ? Number(range[2]) : (range[1] ? size - 1 : size - 1);
+          if (!Number.isFinite(start) || start < 0) start = 0;
+          if (!Number.isFinite(end) || end >= size) end = size - 1;
+          if (start > end) {
+            res.writeHead(416, { 'Content-Range': `bytes */${size}` });
+            res.end();
+            return;
+          }
+          res.writeHead(206, {
+            ...baseHeaders,
+            'Content-Range': `bytes ${start}-${end}/${size}`,
+            'Content-Length': String(end - start + 1),
+          });
+          fs.createReadStream(file, { start, end }).pipe(res);
+          return;
+        }
+        res.writeHead(200, { ...baseHeaders, 'Content-Length': String(size) });
         fs.createReadStream(file).pipe(res);
         return;
       }
