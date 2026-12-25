@@ -70,6 +70,12 @@ function clampLimit(value: string | null, fallback: number, max: number): number
   return Number.isFinite(parsed) ? Math.max(1, Math.min(max, Math.floor(parsed))) : fallback;
 }
 
+/** 群友档案「显示全部」：limit=all 返回 0（db.getMembers 不加 LIMIT），数字则放宽到 100000。 */
+function memberLimit(value: string | null, fallback: number): number {
+  if (value?.trim().toLowerCase() === 'all') return 0;
+  return clampLimit(value, fallback, 100000);
+}
+
 function clampOffset(value: string | null): number {
   const parsed = Number(value ?? 0);
   return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
@@ -871,7 +877,7 @@ export class LocalHttpServer {
       }
 
       if (method === 'GET' && url.pathname === '/api/members') {
-        const limit = clampLimit(url.searchParams.get('limit'), 100, 500);
+        const limit = memberLimit(url.searchParams.get('limit'), 100);
         const sort = url.searchParams.get('sort') ?? 'messages';
         const scene = url.searchParams.get('scene') ?? '';
         const group = url.searchParams.get('group')?.trim() ?? '';
@@ -1319,7 +1325,7 @@ export class LocalHttpServer {
       }
 
       if (method === 'GET' && url.pathname === '/api/member/export.csv') {
-        const members = await this.bot.db.getMembers(500, 'messages');
+        const members = await this.bot.db.getMembers(0, 'messages');
         const header = ['群昵称', 'QQ号', 'QQ名字', '场景', '所在群', '群数', '在群数', '已退群数', '状态', '消息数', '签到积分', '连续签到', 'MC绑定数', '命令数', '违规数', '首次出现', '最近出现', '备注', '标签', '收藏'];
         const lines = [header.join(',')];
         for (const member of members) {

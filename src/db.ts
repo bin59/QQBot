@@ -3894,6 +3894,7 @@ export class Database {
    * sort: messages 发言数 / points 积分 / recent 最近活跃 / commands 命令数.
    * filter.group 传群 OpenID 只看那个群的人；filter.scene 传 group / c2c 按最近场景筛；
    * filter.status 传 active（还在群）/ left（已退群）只挑对应状态的档案。
+   * limit <= 0 表示不限制条数（「显示全部」/ 全量导出用）。
    */
   async getMembers(
     limit: number,
@@ -3930,9 +3931,10 @@ export class Database {
                                   WHERE mg2.\`openid\` = m.\`openid\` AND mg2.\`in_group\` = 1)`);
     }
     const clause = where.length > 0 ? ` WHERE ${where.join(' AND ')}` : '';
+    const limitClause = limit > 0 ? ' LIMIT ?' : '';
     const rows = await this.q<RowDataPacket[]>(
-      `${this.memberSelectSql()}${clause} ORDER BY \`favorite\` DESC, ${order} LIMIT ?`,
-      [...params, limit],
+      `${this.memberSelectSql()}${clause} ORDER BY \`favorite\` DESC, ${order}${limitClause}`,
+      limit > 0 ? [...params, limit] : params,
     );
     return rows.map((row) => this.normalizeMemberRow(row));
   }

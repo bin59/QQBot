@@ -201,7 +201,7 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | GET | `/api/data` | 积分榜与倒计时 |
 | POST | `/api/data/countdown/delete` | body `{"id":"..."}` 删除倒计时 |
 | POST | `/api/data/reset` | body `{"confirm":"RESET"}` 清空全部数据 |
-| GET | `/api/members?limit=&sort=&scene=&group=&status=` | 群友列表，`sort` 为 `messages` / `points` / `recent` / `commands`；`scene=c2c` 只看私聊过的，`group=<群 OpenID>` 只看那个群的人，`status=active\|left` 只看在群 / 已退群，都不传就是全部。每条带 `groupCount` / `groupList`（`+群名` 在群、`-群名` 已退群）/ `activeGroups` / `leftGroups` |
+| GET | `/api/members?limit=&sort=&scene=&group=&status=` | 群友列表，`limit=all` 显示全部（默认 100，最多 100000；后台「群友档案」用 `all`），`sort` 为 `messages` / `points` / `recent` / `commands`；`scene=c2c` 只看私聊过的，`group=<群 OpenID>` 只看那个群的人，`status=active\|left` 只看在群 / 已退群，都不传就是全部。每条带 `groupCount` / `groupList`（`+群名` 在群、`-群名` 已退群）/ `activeGroups` / `leftGroups` |
 | GET | `/api/members/stats` | 全库群友状态（不受筛选影响）：`total` / `active`（至少还在一个群）/ `left` / `kicked`（已退群且含被踢）/ `c2cOnly` |
 | GET | `/api/groups` | 群目录：机器人见过的群 + 群名 + 本地建档人数，筛选下拉用（没名字的额外给 `displayName`，用 OpenID 尾号兜底） |
 | POST | `/api/groups/refresh` | 逐群调官方 `GET /v2/groups/{group_openid}/info` 把群名刷进本地（最多 20 个群），返回 `updated` / `failed` |
@@ -217,7 +217,7 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | POST | `/api/members/qun/import` | **粘贴名单导入**（不需要 Cookie）：`{"groupOpenid":"…","text":"QQ号,群名片,昵称,身份,入群时间,最后发言\n10001,南瓜,…","dryRun":true}`；`text` 可以是 JSON 数组 / `{members:[…]}` / CSV / TSV，首行有表头会自动认列 |
 | GET | `/api/member/detail?openid=&scene=&group=` | 单人完整档案（签到/活跃/命令/绑定/发言/所在群等）；`group` 指定从哪个群点进来的，禁言就针对那个群 |
 | POST | `/api/member/profile` | body `{"openid","scene","note","tags":[],"favorite"}` 保存备注/标签/收藏 |
-| GET | `/api/member/export.csv` | 导出全部群友档案（UTF-8 BOM，Excel 可直接打开） |
+| GET | `/api/member/export.csv` | 导出全部群友档案（不再只取 500 条；UTF-8 BOM，Excel 可直接打开） |
 | GET | `/api/gacha/cards?user=` | 完整卡池（20 张，含 id/名称/稀有度）；带 `user` 时额外返回该群友的 `stats`（累计/稀有度分布/每张卡张数） |
 | GET | `/api/gacha/stats` | 抽卡总数、人数、稀有度分布、收集情况、欧皇榜 |
 | GET | `/api/gacha/logs?user=&rarity=&limit=&offset=` | 抽卡流水，`user` 支持昵称模糊或 OpenID 精确匹配，另可按稀有度筛选 |
@@ -1106,6 +1106,21 @@ sudo bash deploy/deploy.sh --caddy bot.example.com
 脚本自动完成：装 Node ≥18 与 MySQL、建库建账号、导入 `deploy/schema.sql`（49 张 `bot_` 表）、
 同步到 `/opt/qqbot`、`npm ci --omit=dev`、生成 `.env`、配 systemd 开机自启、健康检查；
 给了 `--caddy` 就顺手写 `/etc/caddy/qqbot.caddy`、在 `Caddyfile` 里加 `import` 并 reload。
+
+**每次更新后都要出云端包**（改完代码 / 改完文档后跑一次）：
+
+```bash
+bash scripts/package-patch.sh        # --with-data 可让全量包带上本机业务数据；--msg "feat: 本次更新一句话" 可指定提交信息
+# 产物：
+#   dist-deploy/qqbot-patch-YYYYMMDD-HHMM-update.tar.gz  本次改动（dist/public/文档/迁移）
+#   dist-deploy/qqbot-patch-YYYYMMDD-HHMM-full.tar.gz    完整包
+#   两个包都附带 UPDATE.md（改动清单 + 解压重启命令）与 COMMIT-MESSAGE.txt（本次提交信息，
+#   没传 --msg 时按 CHANGELOG 最新一节自动生成）
+# 云端只需覆盖并重启：
+tar -xzf qqbot-patch-*-update.tar.gz -C /opt/qqbot && systemctl restart qqbot
+```
+
+增量包会自动把本次 git 改动的 `src/*.ts` 对应到编译好的 `dist/*.js`，带上改动的 `public/*`、`README.md` / `CHANGELOG.md` / `deploy/` 迁移，并附一份 `UPDATE.md`（文件清单 + 解压重启命令 + 本次更新摘要）。
 
 部署后记得把服务器出口 IP 加进 QQ 开放平台 IP 白名单（否则报 40023002）。
 Caddy 配置、数据迁移、升级与排错见 [`deploy/README.md`](deploy/README.md)。

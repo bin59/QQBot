@@ -1,5 +1,19 @@
 # 变更记录
 
+## 2.67.0 (2026-12-25)
+
+- **群友档案不再被 500 条截断**（用户：档案总数最多才 500，要显示全部）：
+  - `src/http.ts` `/api/members` 支持 `limit=all`（传 0 给 `db.getMembers` → SQL 不拼 `LIMIT`；数字上限 500 → 100000）；`/api/member/export.csv` 改为全量导出（原来固定 `getMembers(500)`）。
+  - `src/db.ts` `getMembers(limit <= 0)` 不拼 `LIMIT`。
+  - `public/index.html` 群友档案 `loadMembers` 改传 `limit=all`，档案总数 / 列表 /「显示 X / Y 位」都按全库（或当前筛选）全部显示。
+  - 新增 `tests/memberProfile.test.ts`：600 人场景验证 `limit=all`、>500 的数字 limit、CSV 全量；全量 493 通过 / 1 跳过。
+  - 顺带重建了被 `.gitignore` 的 `data/` 规则挡掉的 `src/data/fortune.ts`、`src/data/soup.ts` 语料（按脚本从开源源重新生成，tsc 0）。
+- **每次更新出云端压缩包**（用户：每次都要生成本次更新打包云端的压缩包）：
+  - 新增 `scripts/package-patch.sh`：`npm run build` 后按 git 改动自动生成 `dist-deploy/qqbot-patch-YYYYMMDD-HHMM-update.tar.gz`（只含本次改动的 dist / public / 文档 / 迁移，按 `/opt/qqbot` 相对路径）与 `-full.tar.gz`（完整 dist + public + deploy + 文档，可选 `--with-data`）；两包都带 `UPDATE.md`（文件清单 + 解压重启命令 + 本次更新摘要）与 `COMMIT-MESSAGE.txt`（本次提交信息，可用 `--msg` 指定，缺省按 CHANGELOG 最新一节生成）。
+  - 每次更新生成提交信息并按其提交（本次：`feat: 群友档案全量显示，取消 500 条上限；新增云端更新包脚本 (2.67.0)`）。
+  - `.gitignore` 补 `.workbuddy/fortune-src` / `.workbuddy/soup-src`（语料源缓存不进仓库 / 不进包）。
+  - 本次已出 `dist-deploy/qqbot-patch-20261225-*-update.tar.gz` 与 `-full.tar.gz`；解压覆盖 `/opt/qqbot` 后 `systemctl restart qqbot`（无数据库改动）。
+
 ## 2.66.0 (2026-12-23)
 
 - **修 Q群导入（「从 Q群 导入」）两个 bug**（用户：不勾「只预览不写库」报 `Unknown system variable 'openid'`；每次只有第一页）：

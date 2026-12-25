@@ -4699,7 +4699,8 @@
   async function loadMembers() {
     try {
       var params = new URLSearchParams();
-      params.set('limit', '500');
+      // 不限 500：档案总数与列表都按全库（或当前筛选下的全部）显示
+      params.set('limit', 'all');
       params.set('sort', $('memberSort').value);
       var scope = scopeParams($('memberScope').value);
       if (scope.scene) params.set('scene', scope.scene);

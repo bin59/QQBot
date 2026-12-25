@@ -11,4 +11,7 @@ deploy/data.sql
 deploy/sync/
 deploy/deploy.env
 .workbuddy/memory
+.workbuddy/fortune-src
+.workbuddy/soup-src
 .history/
+scripts/package-patch.sh

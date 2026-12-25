@@ -38,7 +38,7 @@ test('档案接口：列表排序、详情、备注写入与 CSV 导出', async 
   const db: any = new NullDatabase();
   db.getMembers = async (limit: number, sort: string) => {
     requestedSort = sort;
-    assert.equal(limit, 500);
+    assert.ok(limit === 500 || limit === 0, `unexpected limit ${limit}`);
     return [member];
   };
   db.getMemberDetail = async (openid: string, scene: string) => ({
@@ -92,6 +92,50 @@ test('档案接口：列表排序、详情、备注写入与 CSV 导出', async 
     assert.ok(text.includes('鱼片,,咸鱼片,group,,0,0,0,仅私聊,42,88'));
     assert.ok(!text.includes('U1'), 'CSV 不应导出 OpenID');
     assert.ok(text.includes('服主|建筑党'));
+  } finally {
+    server.stop();
+  }
+});
+
+test('档案接口：limit=all 与 CSV 导出不再被 500 条截断', async () => {
+  const env = {
+    ...process.env,
+    QQBOT_HTTP_PORT: '0',
+    QQBOT_HTTP_TOKEN: 'profile-token',
+    QQBOT_DB_ENABLED: 'false',
+  };
+  const config = loadConfig({ dryRun: true }, env);
+  const logger = new Logger('error', undefined, 20);
+  const bot = new QQBot(config, logger);
+  bot.logger = logger;
+
+  const allMembers = Array.from({ length: 600 }, (_, i) => ({ ...member, openid: `U${i}` }));
+  const limits: number[] = [];
+  const db: any = new NullDatabase();
+  db.getMembers = async (limit: number) => {
+    limits.push(limit);
+    return limit <= 0 ? allMembers : allMembers.slice(0, limit);
+  };
+  bot.db = db;
+
+  const server = new LocalHttpServer(bot, logger);
+  server.start();
+  const base = `http://127.0.0.1:${await waitPort(server)}`;
+  const headers = { 'X-Local-Token': 'profile-token', 'Content-Type': 'application/json' };
+
+  try {
+    const all = await (await fetch(`${base}/api/members?limit=all`, { headers })).json();
+    assert.equal(all.ok, true);
+    assert.equal(limits[0], 0);
+    assert.equal(all.members.length, 600);
+
+    const big = await (await fetch(`${base}/api/members?limit=800`, { headers })).json();
+    assert.equal(limits[1], 800);
+    assert.equal(big.members.length, 600);
+
+    const csv = await (await fetch(`${base}/api/member/export.csv`, { headers })).text();
+    assert.equal(limits[2], 0);
+    assert.equal(csv.trim().split('\r\n').length, 601); // 表头 + 600 人
   } finally {
     server.stop();
   }
