@@ -680,34 +680,43 @@
   .alert.err { background: rgba(185,107,107,.12); color: var(--red); }
 
   /* 消息记录：按群 / 私聊分卡片，一行三个，多了自动换行；紧凑行 */
+  /* 消息卡片：宽 350 × 高 450 的比例（列宽 ≥350 自适应伸缩，一行几张随屏宽变）；卡内消息可滚动 */
   .msg-cards {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(min(350px, 100%), 1fr));
     gap: 10px; margin-top: 10px; align-items: start;
   }
   .msg-cards > .card { min-width: 0; }
-  @media (max-width: 1500px) { .msg-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 1000px) { .msg-cards { grid-template-columns: 1fr; } }
-  .msg-card { padding: 0; overflow: hidden; }
+  .msg-cards > .msg-empty { grid-column: 1 / -1; }
+  .msg-card {
+    padding: 0; overflow: hidden; height: 450px;
+    display: flex; flex-direction: column;
+  }
   .msg-card-head {
-    display: flex; align-items: center; gap: 6px; padding: 5px 8px; flex-wrap: wrap;
+    display: flex; align-items: center; gap: 6px; padding: 5px 8px; flex-wrap: wrap; flex: 0 0 auto;
     background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 12px;
   }
-  .msg-card-head b { font-size: 13px; }
+  .msg-card-head b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .msg-card-head .hint { margin: 0; }
   .msg-card-head .hint:last-child { margin-left: auto; }
-  .msg-rows { display: flex; flex-direction: column; }
+  .msg-rows {
+    display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  }
+  .msg-rows::-webkit-scrollbar { width: 8px; }
+  .msg-rows::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  .msg-rows::-webkit-scrollbar-thumb:hover { background: var(--muted); }
   .msg-row {
-    display: flex; align-items: baseline; gap: 8px; padding: 2px 10px;
+    display: flex; align-items: baseline; gap: 6px; padding: 2px 8px;
     font-size: 12px; line-height: 1.45; border-top: 1px solid var(--border);
   }
   .msg-row:first-child { border-top: 0; }
   .msg-row:hover { background: var(--accent-soft); }
   .msg-row .msg-time {
-    flex: 0 0 84px; color: var(--muted); font-family: ui-monospace, Consolas, monospace;
+    flex: 0 0 72px; color: var(--muted); font-family: ui-monospace, Consolas, monospace;
     font-size: 11px; white-space: nowrap;
   }
   .msg-row .msg-author {
-    flex: 0 1 auto; max-width: 96px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    flex: 0 1 auto; max-width: 78px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .msg-row .msg-text { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; word-break: break-word; }
   .msg-row .tag { flex: 0 0 auto; }
@@ -1633,7 +1642,7 @@
           <button class="btn sm primary" id="messageSearchBtn">查询</button>
           <button class="btn sm" id="messageResetBtn">重置</button>
         </div>
-        <div id="messageCards" class="msg-cards"><div class="card"><div class="hint" style="margin:0;padding:10px">加载中…</div></div></div>
+        <div id="messageCards" class="msg-cards"><div class="card msg-empty"><div class="hint" style="margin:0;padding:10px">加载中…</div></div></div>
         <div class="btn-row" style="justify-content:space-between;margin-top:8px">
           <div class="hint" id="messageCount">全部消息永久保留</div>
           <div class="btn-row"><button class="btn sm" id="messagePrev">上一页</button><button class="btn sm" id="messageNext">下一页</button></div>
@@ -4174,7 +4183,7 @@
             ? '<span class="tag" title="事件类型：' + esc(m.eventType) + '">' + esc(String(m.eventType).slice(0, 18)) + '</span>'
             : '';
           return '<div class="msg-row" title="' + esc(String(m.content || '')) + '">' +
-            '<span class="msg-time">' + esc(String(m.receivedAt || '').slice(5, 19)) + '</span>' +
+            '<span class="msg-time">' + esc(String(m.receivedAt || '').slice(5, 16)) + '</span>' +
             '<span class="msg-author">' + esc(m.authorName || '未知群友') + '</span>' + evt +
             '<span class="msg-text">' + esc(String(m.content).slice(0, 300)) + '</span></div>';
         }).join('');
@@ -4185,7 +4194,7 @@
               : '') +
             '<span class="hint">本页 ' + bucket.rows.length + ' 条</span></div>' +
           '<div class="msg-rows">' + rowsHtml + '</div></div>';
-      }).join('') || '<div class="card"><div class="hint" style="margin:0;padding:10px">没有符合条件的消息</div></div>';
+      }).join('') || '<div class="card msg-empty"><div class="hint" style="margin:0;padding:10px">没有符合条件的消息</div></div>';
       updatePager('message', page, query.limit, data.total || 0);
     } catch (error) { showAlert(error.message, 'err'); }
   }
