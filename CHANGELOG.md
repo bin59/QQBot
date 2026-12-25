@@ -1,5 +1,14 @@
 # 变更记录
 
+## 2.73.0 (2026-12-25)
+
+- **消息记录存附件 / 结构化卡片，`<faceType=…>` 表情标签解析**（用户：消息记录里的 `<faceType=6,faceId="0",ext="…">` 是什么；能不能记录图片 / 表情 / 视频 / 小程序卡片链接）：
+  - 先回答：`<faceType=…>` 是 QQ 客户端内嵌的表情标记（faceId 是表情编号，`ext` 是 base64 的 `{"text":"描述"}`，你那条解出来是空串），不是文字也不是图片；之前入库只存 `content`，官方事件里的 `attachments` / `ark_data` 根本没落库。
+  - 后端：`bot_messages` 新增 `attachments`（MEDIUMTEXT，JSON：url / contentType / filename / size / width / height / voiceWav / asr）与 `ark_data`（MEDIUMTEXT，官方结构化卡片 JSON）；`insertMessage` 写入，`queryMessages` / `searchMessages` 读出；`types.ts` 新增 `MessageArkData`、`MessageContext.arkData`，`context.ts` 把 `ark_data` 带进来。`ensureColumn` 启动自动补列 + `deploy/schema.sql` + `deploy/migrations/019-message-attachments.sql` / `020-message-ark-card.sql`（幂等）。
+  - 前端：消息卡片 / 气泡把 `<faceType=…>` 解成 `[表情:描述]`（无描述就 `[表情]`）；附件渲染为图片缩略图（点开原图）、🎬 视频 / 📎 文件 / 🎤 语音（带 ASR）链接；`ark_data` 渲染成卡片块（预览图 + 来源标签 + 标题跳官方 `jump_url` + 描述）。
+  - 测试：新增 `tests/messageMedia.test.ts`（附件与 ark_data 入库、查询取出），全量 499 通过 / 1 跳过；tsc 0。
+  - 说明：官方附件 `url` 是带签名的下载链接，**可能有时效**（过期就打不开），要长期留存需要收消息时下载到本地；结构化卡片只存官方给的 `ark_data`（`fields.jump_url` 等），进群前的旧消息无法回溯。
+
 ## 2.72.0 (2026-12-25)
 
 - **消息卡片：比例 350×450、卡内滚动、列数随宽度自适应**（用户：参考高度 450px 宽 350px；卡内可鼠标滚动；一行数量随宽度变）：

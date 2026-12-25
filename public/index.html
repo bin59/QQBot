@@ -720,6 +720,27 @@
   }
   .msg-row .msg-text { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; word-break: break-word; }
   .msg-row .tag { flex: 0 0 auto; }
+  /* 消息附件：图片缩略图（点开原图）+ 视频 / 语音 / 文件链接 */
+  .msg-att-row { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 2px 0 1px; white-space: normal; }
+  .msg-att { font-size: 11px; color: var(--blue); text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .msg-att:hover { text-decoration: underline; }
+  .msg-att-img {
+    display: inline-block; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; line-height: 0;
+    background: var(--surface-2);
+  }
+  .msg-att-img:hover { border-color: var(--accent); }
+  .msg-att-img img { display: block; max-width: 120px; max-height: 96px; object-fit: cover; }
+  /* 结构化卡片（小程序 / 分享卡片）：预览图 + 来源 + 标题（点开官方链接）+ 描述 */
+  .msg-ark {
+    display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px;
+    margin: 3px 0 2px; padding: 5px 6px; border: 1px solid var(--border); border-radius: 3px;
+    background: var(--surface-2); white-space: normal;
+  }
+  .msg-ark-body { display: flex; flex-direction: column; gap: 2px; }
+  .msg-ark-title { font-size: 12px; font-weight: 600; word-break: break-all; }
+  .msg-ark-title a { color: var(--text); text-decoration: none; }
+  .msg-ark-title a:hover { color: var(--accent); text-decoration: underline; }
+  .msg-ark-desc { flex: 1 1 100%; font-size: 11px; color: var(--muted); word-break: break-word; }
 
   /* 全局右下角消息气泡：任何页面都能看消息记录的最新消息 */
   .msg-bubble-wrap {
@@ -4158,6 +4179,111 @@
     return gid ? (groupLabelOf(gid) || ('群 ' + gid.slice(-6))) : '群聊';
   }
 
+  // QQ 消息里内嵌的表情标签（如 <faceType=6,faceId="0",ext="eyJ0ZXh0IjoiIn0=">）：不是文字，显示成 [表情]
+  // QQ 消息里内嵌的表情标签（如 <faceType=6,faceId="0",ext="eyJ0ZXh0IjoiIn0=">）：不是文字，
+  // ext 是 base64 的 {"text":"表情描述"}（常见是空的），解出来有描述就显示 [表情:xxx]，否则 [表情]
+  function msgFaceText(ext) {
+    if (!ext) return '';
+    try {
+      var raw = atob(ext.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, ''));
+      var bytes = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      var payload = JSON.parse(new TextDecoder('utf-8').decode(bytes));
+      return String(payload && payload.text ? payload.text : '').trim();
+    } catch (e) { return ''; }
+  }
+  function msgFaceClean(text) {
+    return String(text || '').replace(/<faceType=\d+[^>]*>/gi, function (tag) {
+      var m = /ext="([^"]*)"/i.exec(tag);
+      var desc = m ? msgFaceText(m[1]) : '';
+      return desc ? '[表情:' + desc + ']' : '[表情]';
+    });
+  }
+  /** 结构化卡片（小程序 / 分享卡片）：ark_data JSON → 标题 / 描述 / 链接 / 预览图。 */
+  function msgArk(m) {
+    if (!m.arkData) return null;
+    if (typeof m.arkData === 'object') return m.arkData;
+    try {
+      var parsed = JSON.parse(m.arkData);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (e) { return null; }
+  }
+  function msgArkHtml(ark) {
+    if (!ark) return '';
+    var fields = ark.fields && typeof ark.fields === 'object' ? ark.fields : {};
+    var title = String(fields.title || ark.prompt || '').slice(0, 120);
+    var desc = String(fields.desc || '').slice(0, 200);
+    var url = String(fields.jump_url || fields.url || fields.qqdocurl || '');
+    var preview = String(fields.preview || fields.cover || fields.image || '');
+    var source = String(fields.source || ark.ark_name || ark.ark_type || '卡片');
+    var safeUrl = /^https?:\/\//i.test(url) ? url : '';
+    var safePreview = /^https?:\/\//i.test(preview) ? preview : '';
+    return '<div class="msg-ark">' +
+      (safePreview
+        ? '<a class="msg-att-img" href="' + esc(safeUrl || safePreview) + '" target="_blank" rel="noopener"><img src="' +
+          esc(safePreview) + '" loading="lazy" alt="" referrerpolicy="no-referrer"></a>'
+        : '') +
+      '<div class="msg-ark-body"><span class="tag orange">' + esc(source) + '</span>' +
+        (!safeUrl
+          ? '<span class="hint">（官方卡片未带跳转链接）</span>'
+          : '') +
+      '</div>' +
+      '<div class="msg-ark-title">' +
+        (safeUrl
+          ? '<a href="' + esc(safeUrl) + '" target="_blank" rel="noopener" title="点开卡片链接">' + esc(title || safeUrl) + ' ↗</a>'
+          : esc(title || '卡片消息')) +
+      '</div>' +
+      (desc ? '<div class="msg-ark-desc">' + esc(desc) + '</div>' : '') +
+      '</div>';
+  }
+  /** 消息附件（图片 / 视频 / 语音 / 文件）：后端存的是 JSON 字符串。 */
+  function msgAttachments(m) {
+    if (Array.isArray(m.attachments)) return m.attachments;
+    try {
+      var list = JSON.parse(m.attachments || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+  function msgAttKind(a) {
+    var type = String(a.contentType || '').toLowerCase();
+    var name = String(a.filename || '').toLowerCase();
+    if (type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|avif)$/.test(name)) return 'image';
+    if (type.startsWith('video/') || /\.(mp4|mov|webm|mkv)$/.test(name)) return 'video';
+    if (type === 'voice' || type.startsWith('audio/') || /\.(silk|mp3|wav|ogg|m4a)$/.test(name)) return 'voice';
+    return 'file';
+  }
+  function msgAttSize(bytes) {
+    var n = Number(bytes) || 0;
+    if (n <= 0) return '';
+    if (n < 1024) return n + 'B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + 'KB';
+    return (n / 1024 / 1024).toFixed(1) + 'MB';
+  }
+  /** 附件展示：图片出缩略图可点开，视频 / 语音 / 文件都是可点链接（官方链接）。 */
+  function msgAttHtml(list) {
+    if (!list || !list.length) return '';
+    var parts = list.map(function (a) {
+      var kind = msgAttKind(a);
+      var link = kind === 'voice' ? (a.voiceWav || a.url || '') : (a.url || a.voiceWav || '');
+      var linkAttrs = link ? ' href="' + esc(link) + '" target="_blank" rel="noopener"' : '';
+      if (kind === 'image' && link) {
+        return '<a class="msg-att-img"' + linkAttrs + ' title="点开看原图: ' + esc(a.filename || '图片') + '">' +
+          '<img src="' + esc(link) + '" loading="lazy" alt="' + esc(a.filename || '图片') + '"></a>';
+      }
+      if (kind === 'video') {
+        return '<a class="msg-att"' + linkAttrs + '>🎬 视频' + (a.filename ? ' · ' + esc(a.filename) : '') +
+          (a.size ? ' <span class="hint">' + esc(msgAttSize(a.size)) + '</span>' : '') + '</a>';
+      }
+      if (kind === 'voice') {
+        return '<a class="msg-att"' + linkAttrs + '>🎤 语音' +
+          (a.asr ? '：' + esc(String(a.asr).slice(0, 120)) : '') + '</a>';
+      }
+      return '<a class="msg-att"' + linkAttrs + '>📎 ' + esc(a.filename || '文件') +
+        (a.size ? ' <span class="hint">' + esc(msgAttSize(a.size)) + '</span>' : '') + '</a>';
+    }).join('');
+    return '<div class="msg-att-row">' + parts + '</div>';
+  }
+
   async function loadMessages(page) {
     try {
       page = Math.max(0, page || 0);
@@ -4185,7 +4311,8 @@
           return '<div class="msg-row" title="' + esc(String(m.content || '')) + '">' +
             '<span class="msg-time">' + esc(String(m.receivedAt || '').slice(5, 16)) + '</span>' +
             '<span class="msg-author">' + esc(m.authorName || '未知群友') + '</span>' + evt +
-            '<span class="msg-text">' + esc(String(m.content).slice(0, 300)) + '</span></div>';
+            '<div class="msg-text">' + esc(msgFaceClean(String(m.content || '')).slice(0, 300)) +
+              msgAttHtml(msgAttachments(m)) + msgArkHtml(msgArk(m)) + '</div></div>';
         }).join('');
         return '<div class="card msg-card">' +
           '<div class="msg-card-head">' + msgSceneTag(sample) + '<b>' + esc(msgConvTitle(sample)) + '</b>' +
@@ -9175,11 +9302,19 @@
     }
     box.innerHTML = msgBubbleMap.map(function (m) {
       var lb = msgBubbleLabel(m);
+      var atts = msgAttachments(m);
+      var attHint = atts.length
+        ? '<div class="text hint" style="margin:0">' + atts.map(function (a) {
+            var kind = msgAttKind(a);
+            return kind === 'image' ? '[图片]' : kind === 'video' ? '[视频]' : kind === 'voice' ? '[语音]' : '[文件]';
+          }).join(' ') + '</div>'
+        : '';
       return '<div class="msg-bubble-item' + (m.__fresh ? ' is-new' : '') + '">' +
         '<div class="meta"><span class="tag ' + lb.cls + '">' + esc(lb.text) + '</span>' +
         '<span>' + esc(m.authorName || '未知群友') + '</span>' +
         '<span style="margin-left:auto">' + esc(String(m.receivedAt || '').slice(5, 16)) + '</span></div>' +
-        '<div class="text">' + esc(String(m.content || '').slice(0, 200)) + '</div></div>';
+        '<div class="text">' + esc(msgFaceClean(String(m.content || '')).slice(0, 200)) + '</div>' + attHint +
+        (msgArk(m) ? '<div class="text hint" style="margin:0">[卡片] ' + esc(String((msgArk(m).fields && msgArk(m).fields.title) || msgArk(m).prompt || '').slice(0, 80)) + '</div>' : '') + '</div>';
     }).join('');
   }
   function msgBubbleSetBadge(count) {

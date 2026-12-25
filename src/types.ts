@@ -40,6 +40,15 @@ export interface MessageAttachment {
   asr_refer_text?: string;
 }
 
+/** 结构化卡片（message_type=3）：小红书/小程序/视频分享等卡片，fields 里常见 title / desc / jump_url / preview */
+export interface MessageArkData {
+  prompt?: string;
+  ark_type?: string;
+  ark_name?: string;
+  fields?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
 interface MessageDataBase {
   id: string;
   content: string;
@@ -48,6 +57,8 @@ interface MessageDataBase {
   attachments?: MessageAttachment[];
   message_scene?: { source?: string; ext?: string[] };
   msg_elements?: Array<{ content?: string; message_type?: number }>;
+  /** 20261225：结构化卡片消息（小程序 / 分享卡片等）数据 */
+  ark_data?: MessageArkData;
 }
 
 export interface GroupMessageData extends MessageDataBase {
@@ -77,6 +88,8 @@ export interface MessageContext {
   rawContent: string;
   timestamp: string;
   attachments: MessageAttachment[];
+  /** 结构化卡片（小程序 / 分享卡片）数据；普通文本消息为 undefined */
+  arkData?: MessageArkData;
   /** 消息索引 ext.msg_idx，可作为 message_reference.message_id 引用这条消息。 */
   messageRefIdx?: string;
   /** 被引用消息的索引 ext.ref_msg_idx。 */

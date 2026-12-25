@@ -48,6 +48,10 @@ CREATE TABLE IF NOT EXISTS `bot_messages` (
   `user_openid` VARCHAR(255) NOT NULL DEFAULT '',
   `author_name` VARCHAR(255) NOT NULL DEFAULT '',
   `content` TEXT NOT NULL,
+  -- 附件 JSON（图片 / 视频 / 语音 / 文件的官方链接）：官方事件的 attachments 字段
+  `attachments` MEDIUMTEXT NULL,
+  -- 结构化卡片（小程序 / 分享卡片）JSON：官方事件的 ark_data 字段
+  `ark_data` MEDIUMTEXT NULL,
   `event_time` VARCHAR(64) NOT NULL DEFAULT '',
   `received_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (`id`),

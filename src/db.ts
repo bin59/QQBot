@@ -266,6 +266,10 @@ export interface MessageRow {
   userOpenid: string;
   authorName: string;
   content: string;
+  /** 附件（图片 / 视频 / 语音 / 文件的官方链接等）JSON 字符串；老消息 / 纯文本为空串 */
+  attachments: string;
+  /** 结构化卡片（小程序 / 分享卡片）数据 JSON 字符串；没有就是空串 */
+  arkData: string;
   eventTime: string;
   receivedAt: string;
 }
@@ -1245,6 +1249,10 @@ export class Database {
           \`user_openid\` VARCHAR(255) NOT NULL DEFAULT '',
           \`author_name\` VARCHAR(255) NOT NULL DEFAULT '',
           \`content\` TEXT NOT NULL,
+          -- 附件 JSON（图片 / 视频 / 语音 / 文件的官方链接）：官方事件里的 attachments 字段
+          \`attachments\` MEDIUMTEXT NULL,
+          -- 结构化卡片（小程序 / 分享卡片）JSON：官方事件的 ark_data 字段
+          \`ark_data\` MEDIUMTEXT NULL,
           \`event_time\` VARCHAR(64) NOT NULL DEFAULT '',
           \`received_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
           PRIMARY KEY (\`id\`),
@@ -1972,6 +1980,10 @@ export class Database {
       await this.ensureColumn(conn, 'member_groups', 'kicked_at', '`kicked_at` DATETIME(3) DEFAULT NULL');
       // 20261225：群名片按群单独记（同一个人不同群的群名片不一样）
       await this.ensureColumn(conn, 'member_groups', 'group_card', "`group_card` VARCHAR(255) NOT NULL DEFAULT ''");
+      // 20261225：消息附件（图片 / 视频 / 语音 / 文件的官方链接）JSON
+      await this.ensureColumn(conn, 'messages', 'attachments', '`attachments` MEDIUMTEXT NULL');
+      // 20261225：结构化卡片（小程序 / 分享卡片）JSON
+      await this.ensureColumn(conn, 'messages', 'ark_data', '`ark_data` MEDIUMTEXT NULL');
       await this.ensureColumn(conn, 'groups', 'group_code', "`group_code` VARCHAR(20) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'custom_commands', 'aliases', "`aliases` VARCHAR(1000) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'guilds', 'description', "`description` VARCHAR(1000) NOT NULL DEFAULT ''");
@@ -2237,7 +2249,7 @@ export class Database {
    */
   private async ensureColumn(
     conn: PoolConnection,
-    table: 'checkins' | 'group_config' | 'members' | 'member_groups' | 'custom_commands' | 'guilds' | 'groups' | 'activities',
+    table: 'checkins' | 'group_config' | 'members' | 'member_groups' | 'custom_commands' | 'guilds' | 'groups' | 'activities' | 'messages',
     column: string,
     ddl: string,
   ): Promise<void> {
@@ -3502,12 +3514,29 @@ export class Database {
 
   async insertMessage(ctx: MessageContext): Promise<void> {
     const text = (value: unknown, max: number): string => String(value ?? '').slice(0, max);
+    // 附件（图片 / 视频 / 语音 / 文件）存成 JSON：官方事件里的 attachments 字段，含 url / content_type / filename 等
+    const attachments = (ctx.attachments ?? [])
+      .map((item) => ({
+        url: String(item.url ?? '').slice(0, 1000),
+        contentType: String(item.content_type ?? '').slice(0, 100),
+        filename: String(item.filename ?? '').slice(0, 255),
+        size: Number(item.size ?? 0) || 0,
+        width: Number(item.width ?? 0) || 0,
+        height: Number(item.height ?? 0) || 0,
+        voiceWav: String(item.voice_wav_url ?? '').slice(0, 1000),
+        asr: String(item.asr_refer_text ?? '').slice(0, 500),
+      }))
+      .filter((item) => item.url || item.filename || item.voiceWav || item.asr);
+    const attachmentsJson = attachments.length ? JSON.stringify(attachments).slice(0, 60000) : '';
+    // 结构化卡片（小程序 / 分享卡片）：存官方 ark_data（含 fields.jump_url / preview 等）
+    const arkJson = ctx.arkData ? JSON.stringify(ctx.arkData).slice(0, 60000) : '';
     // 所有字段先转字符串再截断：网关字段偶尔是数字/null，直接绑定会整条写入失败。
     await this.q(
       `INSERT INTO ${this.t('messages')}
-       (\`id\`, \`scene\`, \`event_type\`, \`group_openid\`, \`user_openid\`, \`author_name\`, \`content\`, \`event_time\`)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE \`content\`=VALUES(\`content\`), \`author_name\`=VALUES(\`author_name\`)`,
+       (\`id\`, \`scene\`, \`event_type\`, \`group_openid\`, \`user_openid\`, \`author_name\`, \`content\`, \`attachments\`, \`ark_data\`, \`event_time\`)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE \`content\`=VALUES(\`content\`), \`author_name\`=VALUES(\`author_name\`),
+         \`attachments\`=VALUES(\`attachments\`), \`ark_data\`=VALUES(\`ark_data\`)`,
       [
         text(ctx.dedupeKey || `${ctx.scene}:${ctx.msgId ?? ctx.eventId ?? Date.now()}`, 255),
         text(ctx.scene, 10),
@@ -3516,6 +3545,8 @@ export class Database {
         text(ctx.userOpenid, 255),
         text(ctx.authorName, 255),
         text(ctx.content, 4000),
+        attachmentsJson,
+        arkJson,
         text(ctx.timestamp, 64),
       ],
     );
@@ -3679,6 +3710,7 @@ export class Database {
     const rows = await this.q<RowDataPacket[]>(
       `SELECT \`id\`, \`scene\`, \`event_type\` AS \`eventType\`, \`group_openid\` AS \`groupOpenid\`,
               \`user_openid\` AS \`userOpenid\`, \`author_name\` AS \`authorName\`, \`content\`,
+              COALESCE(\`attachments\`, '') AS \`attachments\`, COALESCE(\`ark_data\`, '') AS \`arkData\`,
               \`event_time\` AS \`eventTime\`,
               SUBSTRING(DATE_FORMAT(\`received_at\`, '%Y-%m-%d %H:%i:%s.%f'), 1, 23) AS \`receivedAt\`
        FROM ${this.t('messages')} ${clause}
@@ -3698,6 +3730,7 @@ export class Database {
     const rows = await this.q<RowDataPacket[]>(
       `SELECT \`id\`, \`scene\`, \`event_type\` AS \`eventType\`, \`group_openid\` AS \`groupOpenid\`,
               \`user_openid\` AS \`userOpenid\`, \`author_name\` AS \`authorName\`, \`content\`,
+              COALESCE(\`attachments\`, '') AS \`attachments\`, COALESCE(\`ark_data\`, '') AS \`arkData\`,
               \`event_time\` AS \`eventTime\`, \`received_at\` AS \`receivedAt\`
        FROM ${this.t('messages')}
        WHERE \`content\` LIKE ? OR \`author_name\` LIKE ?
