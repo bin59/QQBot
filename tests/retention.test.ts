@@ -85,6 +85,28 @@ test('媒体链接清理：可配置保留策略，只删 kind=media 外链记�
   assert.ok(calls.some((c) => c.sql === 'SAVE:gallery.media_retention' && c.params[0] === '{"maxRows":100,"maxDays":365}'), '条数与天数都有安全上下限');
 });
 
+test('清理过期链接：链接本身已过期（expires_at 过了）的直接清，不用等满保留天数', async () => {
+  const { db, calls } = makeDb((call) => {
+    if (call.sql === 'SETTING:gallery.media_retention') return [{ value: '{"maxRows":5000,"maxDays":7}' }];
+    if (call.sql.includes('`expires_at`') && call.sql.startsWith('SELECT `id`')) {
+      // 第一次查到 1 条已过期的，删完再查就没了
+      const deleted = calls.some((c) => c.sql.startsWith('DELETE FROM'));
+      return deleted ? [] : [{ id: 11 }];
+    }
+    if (call.sql.startsWith('DELETE FROM')) return { affectedRows: 1 };
+    if (call.sql.includes('SELECT COUNT(*)')) return [{ n: 0 }];
+    return [];
+  });
+  const result = await pruneMediaLinks.call(db as never, { now: '2026-12-26 02:00:00' });
+  assert.equal(result.expired, 1, '已过期的那条清掉了');
+  assert.equal(result.deleted, 1);
+  const first = calls.find((c) => c.sql.startsWith('SELECT `id`'))!;
+  assert.match(first.sql, /`expires_at` IS NOT NULL AND `expires_at` < \?/, '按 expires_at 判断，不管 created_at 新不新');
+  assert.equal(first.params[0], '2026-12-26 02:00:00', '「现在」用同格式本地时间字符串比，不依赖 MySQL NOW() 时区');
+  assert.match(first.sql, /`kind` = 'media' AND `path` NOT LIKE '\/greetings\/%'/, '还是只清没缓存到磁盘的外链');
+  assert.ok(calls.every((c) => !/unlink|DROP|TRUNCATE/i.test(c.sql)), '只删数据库记录，不碰本地文件');
+});
+
 test('消息保留策略：超期只清 attachments / ark_data，正文不动；0 天不清理', async () => {
   const { db, calls } = makeDb((call) => {
     if (call.sql === 'SETTING:message.attachment_retention_days') return [{ value: '7' }];

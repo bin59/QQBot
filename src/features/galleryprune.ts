@@ -49,6 +49,8 @@ export async function runGalleryPruneTick(
   if (result.deleted > 0) {
     log.info('图库过期链接已自动清除', {
       deleted: result.deleted,
+      /** 其中链接本身已过期（rkey 失效打不开）清掉的条数 */
+      expired: result.expired ?? 0,
       remaining: result.remaining,
       maxRows: result.maxRows,
       maxDays: result.maxDays,

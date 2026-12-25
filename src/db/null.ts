@@ -539,8 +539,8 @@ export class NullDatabase {
   }
   async getMediaRetention(): Promise<{ maxRows: number; maxDays: number }> { return { maxRows: 5000, maxDays: 7 }; }
   async saveMediaRetention(): Promise<{ maxRows: number; maxDays: number }> { return { maxRows: 5000, maxDays: 7 }; }
-  async pruneMediaLinks(): Promise<{ deleted: number; remaining: number; maxRows: number; maxDays: number }> {
-    return { deleted: 0, remaining: 0, maxRows: 5000, maxDays: 7 };
+  async pruneMediaLinks(): Promise<{ deleted: number; expired: number; remaining: number; maxRows: number; maxDays: number }> {
+    return { deleted: 0, expired: 0, remaining: 0, maxRows: 5000, maxDays: 7 };
   }
   async getGreetingImageByName(): Promise<GreetingImageRow | null> { return null; }
   async getGalleryAutoPrune(): Promise<{ enabled: boolean; intervalMin: number; lastAt: string; lastDeleted: number }> {

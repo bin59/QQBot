@@ -114,7 +114,7 @@
     var last = autoRet.lastAt
       ? ('上次自动清除：' + esc(String(autoRet.lastAt).slice(5, 16)) + '，清掉 ' + (autoRet.lastDeleted || 0) + ' 条。')
       : '还没自动清除过。';
-    $('galRetHint').textContent = '只清还没缓存到磁盘的外链登记（消息里的 QQ 附件链接等），缓存到磁盘的图、本地上传的文件一律不动。'
+    $('galRetHint').textContent = '只清还没缓存到磁盘的外链登记（消息里的 QQ 附件链接等），缓存到磁盘的图、本地上传的文件一律不动；链接本身已过期（约 2 小时后打不开）的会直接清掉，其余按保留条数 / 天数清。'
       + last + ' 想立刻清一次就点「🧹 清理过期链接」。';
   }
 
@@ -386,7 +386,7 @@
     if (!isFinite(maxRows) || maxRows < 100 || maxRows > 50000) { showAlert('保留条数要在 100 ~ 50000 之间', 'err'); return; }
     if (!isFinite(maxDays) || maxDays < 0 || maxDays > 365) { showAlert('保留天数要在 0 ~ 365 之间（0 = 不限天数）', 'err'); return; }
     if (!isFinite(intervalMin) || intervalMin < 5 || intervalMin > 1440) { showAlert('检查间隔要在 5 ~ 1440 分钟之间', 'err'); return; }
-    if (enabled && !await uiConfirm('保存后自动清除会按新策略（最多 ' + maxRows + ' 条 / 保留 ' + maxDays + ' 天，每 ' + intervalMin + ' 分钟检查）删除还没缓存到磁盘的外链登记，删掉的内容无法恢复。\n已缓存到磁盘的图和本地文件不受影响，确定保存吗？')) return;
+    if (enabled && !await uiConfirm('保存后自动清除会按新策略（最多 ' + maxRows + ' 条 / 保留 ' + maxDays + ' 天，每 ' + intervalMin + ' 分钟检查）删除还没缓存到磁盘的外链登记（链接已过期的会直接清掉），删掉的内容无法恢复。\n已缓存到磁盘的图和本地文件不受影响，确定保存吗？')) return;
     var btn = $('galRetSave');
     btn.disabled = true;
     try {
@@ -404,12 +404,14 @@
     btn.disabled = false;
   };
   $('galPrune').onclick = async function () {
-    if (!await uiConfirm('按当前保留策略清理自动登记的过期媒体链接？只删外链记录，不动已缓存到磁盘的文件。')) return;
+    if (!await uiConfirm('按当前保留策略清理过期媒体链接？\n链接本身已过期（约 2 小时后打不开）的记录会直接清掉，再清超过保留条数 / 天数的；只删外链记录，不动已缓存到磁盘的文件。')) return;
     var btn = $('galPrune');
     btn.disabled = true;
     try {
       var data = await api('/api/greeting/cleanup', { method: 'POST', body: '{}' });
-      showAlert('已清理 ' + (data.deleted || 0) + ' 条过期媒体链接，剩余 ' + (data.remaining || 0) + ' 条');
+      showAlert('已清理 ' + (data.deleted || 0) + ' 条过期媒体链接'
+        + ((data.expired || 0) > 0 ? '（其中链接已过期 ' + data.expired + ' 条）' : '')
+        + '，剩余 ' + (data.remaining || 0) + ' 条');
       loadGallery();
     } catch (error) { showAlert(error.message, 'err'); }
     btn.disabled = false;
