@@ -1,5 +1,14 @@
 # 变更记录
 
+## 2.78.1 (2026-12-25)
+
+- **README 查缺补漏（与代码 / CHANGELOG 对齐）**：
+  - 清掉残留的 2.77 旧描述（`msg-media` 自动下载 / 补缓存、历史资源「图片下载转存」），把消息记录、图库、群友档案三行统一到 2.78 现状；修掉群友档案表格里多出的一根竖线与 `/api/server/overview` 行里未转义的 `|`。
+  - 补齐管理 API 表：活动 16 条、定时任务 8 条、图库 10 条（list/history/upload/add/base/enable/kind/delete/compress/reset）、`/api/usage` 与兼容旧版 `/api/messages/media/cache`；现在代码里所有 `/api/...` 路径都能在 README 查到。
+  - 数据库表清单补齐 18 张漏列的表（events / schedules / member_names / member_changes / mod_settings / mod_violations / ai_sessions / feeds / game_stats / love_saves / achievements / race_bets / wheel_logs / bombs / votes / vote_ballots / pets / bonds），表总数更正为 55，`deploy/schema.sql` 更正为 50；迁移清单补 018–022。
+  - 顶部路径与 Node 版本更正（`C:/Users/admin/.mic/QQBot`、Node ≥20 推荐 22）；群友档案章节补 2.67–2.69 要点；图库章节明确「手工外链会下载转存 vs 历史资源 / 自动登记只记链接」与「发消息图库选择器只列已缓存到磁盘的」；云端部署补 `COMMIT-MESSAGE.txt` 与提交信息说明；常见问题补「图片裂图 / 附件过期 / 视频点开变 download / 媒体库条目」4 条。
+  - 纯文档更新，无需重启机器人（刷新页面即可；云端包照常出具）。
+
 ## 2.78.0 (2026-12-25)
 
 - **消息附件全部自动进图库（只记链接 + 显示过期时间 + 批量缓存到磁盘）；修视频点击变下载（文件名 download 无后缀）**（用户 1：不管过不过期都存到图库，用链接不要下载，每个显示过期时间，可批量选择是否缓存到磁盘；用户 2：视频点击变成下载、没后缀、名字对不上，也改链接不要下载 + 显示过期 + 批量缓存）：

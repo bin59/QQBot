@@ -1,6 +1,6 @@
 # 本地程序对接官方 QQ 机器人
 
-在 `H:/MyProject/QQBot` 从零实现的本地机器人桥接程序：Node.js 22 + TypeScript + 官方 OpenAPI v2 + WebSocket 长连接。个人单机无需公网域名、无需小号、无需 NapCat 之类的非官方协议端。
+从零实现的本地机器人桥接程序（当前项目目录 `C:/Users/admin/.mic/QQBot`）：Node.js ≥20（推荐 22）+ TypeScript + 官方 OpenAPI v2 + WebSocket 长连接。个人单机无需公网域名、无需小号、无需 NapCat 之类的非官方协议端。
 
 > 技术选型说明：官方 `qq-guild-bot` SDK 最后发布于 4 年前，只覆盖旧频道 API，不支持现在的 `/v2/groups/{group_openid}/messages` 群消息和 AppAccessToken 鉴权。本项目直接按最新官方文档实现，依赖只有 `ws` 和 `dotenv`。
 
@@ -17,8 +17,8 @@
 | 回复机制 | 被动回复带 `msg_id`，过期后自动降级为主动消息；Markdown 失败自动降级纯文本 |
 | 命令系统 | 前缀命令、别名、管理员权限、冷却、纠错提示、内置命令 |
 | 公会玩法 | 建会 / 审批 / 捐献 / 公告 @全员 / 贡献排行；赛季制**公会战**：三路据点、战旗、军令、MVP、段位 |
-| 数据存储 | MySQL 全量持久化：54 张 `bot_` 表，程序启动自动建表 |
-| 网页后台 | 浏览器打开 `http://127.0.0.1:8788/`，看状态/日志/消息/事件、抽卡图鉴、发消息、管数据 |
+| 数据存储 | MySQL 全量持久化：55 张 `bot_` 表，程序启动自动建表 |
+| 网页后台 | 浏览器打开 `http://127.0.0.1:8788/`，看状态/日志/消息/事件、抽卡图鉴、群友档案、图库（各种媒体）、发消息、管数据；消息记录按会话分卡片并可卡片内回复，右下角常驻消息气泡 |
 | 本地接口 | `127.0.0.1:8788` 提供 `/health`、`/status`、`/send` 及管理 API |
 | 扩展 | 支持 CommonJS 插件、`onMessage` 与 `onEvent` 钩子、按钮回调注册 |
 | 安全 | 群白名单、管理员 OpenID、本地接口 Token、日志脱敏 |
@@ -115,7 +115,7 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | 标签页 | 能做什么 |
 | --- | --- |
 | 概览 | WebSocket 在线状态、运行时长、事件数、命令数、签到人数、倒计时数量，10 秒自动刷新 |
-| 发消息 | 选群聊/私聊，从「常用目标」点标签直接切换 OpenID（可保存并加备注），发文本、Markdown 或图片/GIF/视频；媒体可点「选择文件」从本机选，也可填 URL/本地路径 |
+| 发消息 | 选群聊/私聊，从「常用目标」点标签直接切换 OpenID（可保存并加备注），发文本、Markdown 或图片/GIF/视频/语音/文件；媒体可点「📂 选择文件」从本机选、填 URL/本地路径，也可点 **🖼 从图库选择** 挑已缓存到磁盘的图库媒体（`media_gallery_id` + `media_type`） |
 | 命令列表 | **命令控制台**：选场景/目标、输入 `/命令` 回车执行，回复显示在页面里（不发到群里）；下方列出全部命令的别名、说明、权限和冷却 |
 | 数据管理 | 查看积分榜和倒计时、删除倒计时、清空全部数据（需二次确认） |
 | MC 绑定 | **服务器 → MC 绑定**（子页）：查看/添加/解绑 Java 与基岩角色，按群友/角色名筛选，给任意 QQ 配置名额 |
@@ -123,11 +123,11 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | 公会 | **服务器 → 公会**（子页）：公会总览与详情：统计卡 + 列表搜索，点开看会长/加入方式/公告、成员贡献排行（发言 + 捐献分拆、进度条、游戏角色）、公告历史时间线（@全员标记）与待审批；**资料可直接改**（名字、介绍、公告、加入方式，公告可同时记进历史），成员可设/撤副会长、转让会长、移出，申请可一键同意/拒绝，公会可解散（要输全名确认）；**拉人进会**带一个可模糊搜索的群友下拉（群昵称 / 游戏角色 / OpenID 都认），能一键把官方群成员名单同步进本地库；详情下方是**公会战面板**（战况 / 阵容 / 战报 / 赛季排行 / 历史 五个子页，可开战、约战、换路、补分、提前结算，深链 `?tab=guild&wtab=roster`） |
 | 定时 | 定时任务面板：统计卡（总数 / 启用停用 / 24 小时内待执行）+ 按场景、类型、状态筛选与关键词搜索；列表每行显示**内容类型标签**（☀️ 早安 / 🌙 晚安 / 📅 活动提醒 / 💬 普通消息）、时间规则、下次与上次执行、OpenID，右侧可**立即发一条 / 停用启用 / 编辑 / 删除**；新建表单支持群聊或私聊、一次性 / 每天 / 每隔、「📋 从最近会话选」自动填 OpenID、「填早安 / 填晚安」一键套内置内容 |
 | 活动 | 活动面板：统计卡（报名中 / 进行中 / 已结束 / 报名与到场）+ 按群与状态筛选；左侧列表点开看详情（时间、名额、报名/候补/到场、@全体 标记），可**群发通知 / 改时间名额 / 结束 / 取消 / 删除 / 存为模板**；报名名单表格里能代签到、转正、记缺席、移除、补录；底部列未来提醒计划；「🧩 模板」页内置 6 个模板 + 本群自存，点一下就发起并群发 |
-| 图库 | **不只存图片：图片 / 视频 / 语音 / 文件都记**（`bot_greeting_images.media_type` = image/video/audio/file，另存原始 `name`）。图片：拖本地图上传或加外链，按 600×800 框等比缩放、**超 500KB 自动压**（转 webp，动图缩宽），「压缩大图」一键补刀；视频 / 语音 / 文件：上传落盘（sha1 文件名，≤32MB，不压缩）或只记外链链接；网格里按类型（`type` 参数 / 顶部「全部类型」下拉）筛、改用途（通用/早安/晚安）、停用、删除、用量清零；顶部配「媒体基址」，本地上传的靠它拼公网 URL（`/greetings/xxx` 静态出口支持 Range，视频可拖进度条）；**历史资源**：扫描消息记录里所有附件（`GET /api/greeting/history`），单张 / 全部一键导入（图片下载转存 + 压缩，视频 / 语音 / 文件只记链接）；**「发消息」页 / 消息卡片输入框都能直接选图库的媒体发**（`media_gallery_id`）；早安 / 晚安配图只从图片里挑；**2.78**：消息里收到的附件（图片 / 视频 / 语音 / 文件）**自动登记成链接型条目**（`kind=media`，只记链接不下载，`expires_at` 记预计过期时间 ≈ 收到时间 + 2 小时；不参与早安 / 晚安轮转），图库网格里每张卡片带 **☑ 勾选框 + 「有效期至 …」/「链接已过期」+ 「查看」/「⬇ 下载」（正确文件名，不再下成 download）+ 「缓存到磁盘」**，顶部「全选 / 已选 N / ⬇ 缓存到磁盘（选中）」批量把链接型条目下载落盘并原地换成 /greetings/ 本地文件（`POST /api/greeting/cache`）；历史资源导入改为「仅链接」 |
-| 消息记录 | 每条群聊/私聊消息永久入库，可按关键词（内容/昵称）、场景、起止时间检索并翻页；**按「哪个群 / 私聊」分类卡片显示**（卡片约 350×450，**卡内消息可鼠标滑动**，**一行几张随宽度自适应**）；**图片出缩略图可点开原图**（QQ 附件链接带签名会过期：收到消息就把图片下载缓存到 `public/msg-media/`，`attachments.local` 记 `/msg-media/sha1.ext`，页面优先用它；裂图时前端再调 `POST /api/messages/media/cache` 补一次缓存），视频/语音/文件/小程序卡片都是可点链接；`<faceType=…>` 表情标签解析成 `[表情:描述]`；**日期像 QQ 一样只在换天时出一条分隔（今天/昨天/12月25日 周五），消息行只显示 时:分:秒**；**卡片底部有输入框可直接发到该群 / 该私聊**；**「服务器」卡片**记录机器人转发的群服互通服务器消息（`event_type=SERVER_RELAY`）；**全局右下角 💬 气泡**随时看消息记录最新消息（**增量拉新**：带 `since` 只拉新消息，新消息拼到列表最前，有未读亮角标）；**2.78**：图片 `<img referrerpolicy="no-referrer">`（QQ CDN 见到 Referer 会 400 导致裂图，真正原因）；视频 / 语音 / 文件走本机代理 `GET /api/messages/attachment?id=&index=&mode=view|download`（新窗口 inline 看/播放，不再被 QQ 的 Content-Disposition 逼着下载成无后缀的 download；下载用原名带后缀），每条旁标「有效期至 MM-DD HH:MM」或「链接已过期」 |
+| 图库 | **不只存图片：图片 / 视频 / 语音 / 文件都记**（`bot_greeting_images.media_type` = image/video/audio/file，另存原始 `name`）。手工上传：图片拖本地图或加外链，按 600×800 框等比缩放、**超 500KB 自动压**（转 webp，动图缩宽），「压缩大图」一键补刀；视频 / 语音 / 文件 ≤32MB 原样落盘（sha1 文件名，不压缩）或只记外链。网格里按类型（`type` / 「全部类型」下拉）和用途（通用/早安/晚安/`media` 媒体库）筛、改用途、停用、删除、用量清零；顶部配「媒体基址」，本地上传的靠它拼公网 URL（`/greetings/xxx` 静态出口支持 Range，视频可拖进度条）。**消息附件自动进图库**：收到消息的图片 / 视频 / 语音 / 文件**不管过不过期都自动登记为链接型条目**（`kind=media`，只记链接不下载，`expires_at` ≈ 收到时间 + 2 小时；不参与早安 / 晚安轮转），每张卡显示 **☑ 勾选框 + 「有效期至 …」/「链接已过期」+ 「查看」/「⬇ 下载」（正确文件名）+ 「缓存到磁盘」**，顶部「全选 / 已选 N / ⬇ 缓存到磁盘（选中）」批量下载落盘并原地换成 `/greetings/xxx`（`POST /api/greeting/cache`）。**历史资源**：扫描 `bot_messages.attachments` 里的全部附件（`GET /api/greeting/history`），单张 / 全部「仅链接」导入（适合补登旧消息）。**「发消息」页 / 消息卡片输入框**都能从图库挑媒体发（只列已缓存到磁盘的，避免过期链接发不出去）；早安 / 晚安配图只从本地图片里挑 |
+| 消息记录 | 每条群聊/私聊消息永久入库，可按关键词（内容/昵称）、场景、起止时间检索并翻页；**按「哪个群 / 哪个私聊 / 服务器」分卡片**（卡片约 350×450，**卡内消息可鼠标滚动**，**一行几张随宽度自适应**）；日期像 QQ 一样只在换天时出一条横杠分隔（今天/昨天/12月25日 周五），消息行只显示 **时:分:秒**；**卡片底部有输入框可直接发到该群 / 该私聊**（除服务器卡片外，旁边还能 **📎 发本地媒体** / **🖼 从图库选**）；**「服务器」卡片**记录机器人自己转发的群服互通消息（`event_type=SERVER_RELAY`）；**全局右下角 💬 气泡**随时看最新消息（**增量拉新**：带 `since` 只拉新消息，新消息拼到列表最前，有未读亮角标）。**附件**：`<faceType=…>` 表情标签解析成 `[表情:描述]`；图片带 `referrerpolicy="no-referrer"` 直接用链接显示（QQ CDN 见 Referer 会 400 导致裂图），并标「有效期至 MM-DD HH:MM」/「链接已过期」，附件同时自动进图库，可在过期前勾选缓存到磁盘；视频 / 语音 / 文件走本机代理 `GET /api/messages/attachment?id=&index=&mode=view\|download`（新窗口 inline 看/播放，不再被 QQ 的 Content-Disposition 逼着下载成无后缀的 `download`；下载用原名带后缀）；小程序 / 分享卡片渲染 `ark_data`（预览图 + 标题跳 `jump_url`） |
 | AI 对话 | 每次调用大模型都留档：问题、回复、来源（闲聊/`/ai`/自动回复）、模型、耗时、成功或失败原因；可按群友、关键词、来源、结果、时间检索，点行看完整问答，可一键清空 |
 | 事件记录 | 成员进出、入群申请、按钮交互、审核、未识别调度事件全部入库，可按类型/关键词/时间检索并翻页 |
-| 群友档案 | 搜索/筛选/排序群友；**可按群聊 / 私聊分类**（下拉列出机器人见过的每个群，看谁在哪个群、各说了多少），列表直接显示「所在群」标签；**群名片按群单独记**（同一个人在不同群的群友名字不一样：`bot_member_groups.group_card`，按群筛选时列表显示本群名片、详情「所在群」每条带各群名片）；**缺档 / 状态标签**（列表与详情都会标「无 OpenID」qun:占位 /「无 QQ 号」/「已退出 / 已被踢出」/「禁言中」）；**进群/退群会自动更新**（退群只标记不删档，群里仍显示「已退群」），没订阅事件也能点「同步群成员」按官方名单对账；点开看签到排名、等级、14 天活跃、常用命令、MC 绑定、最近发言与违规；可写备注/标签/收藏，一键导出 CSV（含 QQ 号、所在群与在群/退群状态，不含 OpenID）；**「从 Q群 导入」**把 qun.qq.com 的名单并进档案（补 QQ 号 / 群名片 / 入群时间 / 群内最后发言 / 群身份） |；**2.61 增强**：⚡ 一键获取群成员（官方名单存库，名字 / QQ号 / 入群时间 / 最后发言 / 群身份 / 群状态 每次变化都写入「资料变更历史」，详情里逐项显示改前→改后）；列表更紧凑并多出 等级 / 最后发言 / 被踢 等列；点开详情显示 OpenID / QQ号 / 群 OpenID + 一键复制；🦶 勾选批量踢出（全选/筛选候选，官方 `batch_remove_members` 每批 20 自动分批），可按 最后发言 / 最近活跃 / 入群时间 / 发言数 / 积分 / MC 最后上线 / 是否报名某活动 等维度筛人，踢出需输入「确认踢出」（可另设密码），踢出后档案保留标「已被踢出」，自己退的标「已退出」
+| 群友档案 | 搜索/筛选/排序群友，**全量显示不截断**（`limit=all`，取消旧 500 上限）；**可按群聊 / 私聊分类**（下拉列出机器人见过的每个群，看谁在哪个群、各说了多少），列表直接显示「所在群」标签；**群名片按群单独记**（同一个人在不同群的群友名字不一样：`bot_member_groups.group_card`，按群筛选时列表显示本群名片、详情「所在群」每条带各群名片）；**缺档 / 状态标签**（列表与详情都会标「无 OpenID」qun:占位 /「无 QQ 号」/「已退出 / 已被踢出」/「禁言中」）；**进群/退群会自动更新**（退群只标记不删档，群里仍显示「已退群」），没订阅事件也能点「同步群成员」按官方名单对账；点开看签到排名、等级、14 天活跃、常用命令、MC 绑定、最近发言与违规；可写备注/标签/收藏，一键导出 CSV（含 QQ 号、所在群与在群/退群状态，不含 OpenID）；**「从 Q群 导入」**把 qun.qq.com 的名单并进档案（补 QQ 号 / 群名片 / 入群时间 / 群内最后发言 / 群身份）；**2.61 增强**：⚡ 一键获取群成员（官方名单存库，名字 / QQ号 / 入群时间 / 最后发言 / 群身份 / 群状态每次变化都写入「资料变更历史」，详情里逐项显示改前→改后）；列表更紧凑并多出 等级 / 最后发言 / 被踢 等列；点开详情显示 OpenID / QQ号 / 群 OpenID + 一键复制；🦶 勾选批量踢出（全选/筛选候选，官方 `batch_remove_members` 每批 20 自动分批），可按 最后发言 / 最近活跃 / 入群时间 / 发言数 / 积分 / MC 最后上线 / 是否报名某活动 等维度筛人，踢出需输入「确认踢出」（可另设密码），踢出后档案保留标「已被踢出」，自己退的标「已退出」 |
 | 抽卡图鉴 | 20 张卡面收集进度（未拥有灰显）、累计抽卡/SSR 出货/实际概率统计；**可按群友检索**（输入昵称或下拉选人）只看他一个人的收集情况；抽卡流水支持稀有度/群友筛选（带缩略图） |
 | 好感度 | 6 张统计卡（对机器人人数/总分、群友关系对/总分、今日与累计流水）；排行榜可在机器人好感榜 / 群友人气榜 / 群友 CP 榜之间切换；好感流水按类型与名字/来源/留言筛选 |
 | 运势 | 今日运势汇总：6 张统计卡（今日人数 / 平均分 / 最旺 / 最需要小心 / 大吉+中吉占比 / 语料条数）+ 6 档等级分布与今日点评 + 今日签文构成与热门幸运色；**今日运势榜**（按分数倒序，可搜名字 / OpenID）；**群友运势查询**（选人看 TA 今天的完整运势，和群里 /运势 同一份）；底部列出**语料库**条数与 6 个开源项目及其许可。只算「发过言」的群友（Q群导入的占位行不算） |
@@ -170,7 +170,7 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | POST | `/api/guild/war/settle` | 提前结算 `{"guildId":7}` |
 | POST | `/api/guild/war/season` | 开启新赛季 `{"name":"第 2 赛季"}`，当前赛季结束 |
 | GET | `/api/settings` | 当前生效的玩法参数（闲聊 / 小游戏 / 自动禁言：重复刷屏 + 触发关键词 / 词云屏蔽词 / 服务器信息展示群）、`.env` 默认值、是否已自定义、最后修改时间 |
-| GET | `/api/server/overview` | 服务器概况：`bridge`（群服互通实时在线：每台 `source=live|events|none`、`players[]` 名字/UUID/基岩标记、`serverInfo` 名字版本是否 Geyser）、`onlineSource=bridge|plan`、`onlineCount`（bridge 优先）、`planOnlineCount`、`online[]`（bridge 在线玩家带 `serverId/serverName/platform`；Plan 时带秒数/延迟）；`summary`（总玩家 / 在线 = 各服之和 / 今日活跃去重 / 7 天新增 / 主服务器 TPS/MSPT/CPU/内存/实体/区块 / `serverCount`）+ `servers[]`（每台 plan_servers 一条：`live`、`online`、`onlinePlayers[]`、`todayActive`、`todayPlayers[]`、`totalPlayers`、`tps/mspt/cpu/ramMb/entities/chunks`、`lastSampleAt`、`sampledOnline`）+ `online[]`（跨服在线名单，带 `serverId/serverName`）+ `onlineCount`；Plan 没连上时返回 `available:false` 和原因 |
+| GET | `/api/server/overview` | 服务器概况：`bridge`（群服互通实时在线：每台 `source=live\|events\|none`、`players[]` 名字/UUID/基岩标记、`serverInfo` 名字版本是否 Geyser）、`onlineSource=bridge\|plan`、`onlineCount`（bridge 优先）、`planOnlineCount`、`online[]`（bridge 在线玩家带 `serverId/serverName/platform`；Plan 时带秒数/延迟）；`summary`（总玩家 / 在线 = 各服之和 / 今日活跃去重 / 7 天新增 / 主服务器 TPS/MSPT/CPU/内存/实体/区块 / `serverCount`）+ `servers[]`（每台 plan_servers 一条：`live`、`online`、`onlinePlayers[]`、`todayActive`、`todayPlayers[]`、`totalPlayers`、`tps/mspt/cpu/ramMb/entities/chunks`、`lastSampleAt`、`sampledOnline`）+ `online[]`（跨服在线名单，带 `serverId/serverName`）+ `onlineCount`；Plan 没连上时返回 `available:false` 和原因 |
 | GET | `/api/server/players?limit=&offset=` | 玩家列表（按最近在线）+ 注册总数 + 在线人数（`onlineCount` / `onlineSource` / `onlineNames[]`：群服互通连着时用 EasyBot 实时在线名单，玩家的「状态」列也会标在线） |
 | GET | `/api/server/ranks?kind=&limit=&offset=` | 排行榜：`balance` / `playtime` / `deaths` / `kills`，非法值回落南瓜币 |
 | GET | `/api/server/player?keyword=` | 按游戏 ID / 中文昵称 / UUID 查单个玩家档案 |
@@ -193,17 +193,51 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | POST | `/api/mutes/mute` | body `{"memberOpenid":"…","seconds":600,"reason":"刷屏"}`，不传 `groupOpenid` 时自动按该成员最近发言定位群 |
 | POST | `/api/mutes/unmute` | body `{"memberOpenid":"…"}`，解除禁言并撤销本地记录 |
 | GET | `/api/commands` | 命令列表 |
+| GET | `/api/usage?limit=` | 命令调用统计（`bot_command_usage`，默认 100 最多 500） |
 | POST | `/api/command` | body `{"input":"/签到","scene":"group","targetOpenid":"…"}`，本地执行一条命令并返回 `{ok,handled,output}`（与网页控制台、CLI 同一套逻辑） |
 | GET | `/api/logs?level=&keyword=&from=&to=&limit=&offset=` | 运行日志检索，`from`/`to` 支持 `YYYY-MM-DD` 或 `YYYY-MM-DDTHH:mm` |
 | DELETE | `/api/logs` | 清空数据库中的日志（文件存档不受影响） |
+| POST | `/api/messages/media/cache` | 兼容旧版的单张图片补缓存接口（`{"id":"消息id","index":0}` → 下载到 `/msg-media/` 并返回 `local`）；当前页面默认直接用链接 + `no-referrer`，不再自动调用 |
 | GET | `/api/messages/attachment?id=&index=&mode=view\|download&token=` | 消息附件代理：`mode=view` 内联查看/播放（视频不再被 QQ 的 attachment 头逼成下载），`download` 下载且用原名带后缀；支持 Range；新窗口链接带不了 header，这条允许 `?token=` |
 | GET | `/api/greeting/view?id=&token=` / `/api/greeting/download?id=&token=` | 图库条目查看 / 下载（本地读盘，链接型代理 QQ 链接，带正确文件名和类型） |
 | POST | `/api/greeting/cache` | 批量缓存到磁盘：`{"ids":[1,2]}`，把链接型条目下载存 `/greetings/` 并原地换成本地路径；返回 `cached` / `skipped` / `failed` |
+| GET | `/api/greeting/list?kind=&type=` | 图库列表：`kind` 为 `morning` / `night` / `both` / `media`（媒体库，消息附件自动登记的链接），`type` 按 `image` / `video` / `audio` / `file` 筛；每条带 `isLink` / `isLocal` / `expiresAt` / `linkExpired` / `url`，顶层另有 `mediaCounts` / `stats` / `mediaBase` / `totalBytesText` |
+| GET | `/api/greeting/history?limit=` | 历史资源：从 `bot_messages.attachments` 扫出所有附件（图片/视频/语音/文件，按 url 去重、新的在前），带 `mediaType` / `expiresAt` / `inGallery` |
+| POST | `/api/greeting/upload` | 本地上传：`{"kind":"both","data":"<base64>","fileName":"a.mp4","mediaType":"video"}`；图片 ≤8MB 自动压缩，视频/语音/文件 ≤32MB 原样落盘 |
+| POST | `/api/greeting/add` | 加外链：`{"url":"https://…","kind":"both","mediaType":""}`（图片会先下载转存+压缩，拉不动才只存链接）；带 `from:"history"` 时改为**仅链接**导入（`kind=media`，带 `name` / `expiresAt`，不下载） |
+| POST | `/api/greeting/base` | 保存媒体基址 `{"base":"https://bot.example.com"}`，空串清除 |
+| POST | `/api/greeting/enable` | 启停：`{"id":1,"enabled":false}`（只影响早安/晚安轮转） |
+| POST | `/api/greeting/kind` | 改用途：`{"id":1,"kind":"both\|morning\|night\|media"}` |
+| POST | `/api/greeting/delete` | 删除：`{"id":1}`（本地文件一并删除，外链只删记录） |
+| POST | `/api/greeting/compress` | 压缩大图：`{"limit":512000}`（可省，默认 500KB），只压 `/greetings/` 本地图片，视频/语音/文件与外链跳过 |
+| POST | `/api/greeting/reset` | 所有条目用量清零，下次从第一张重新轮 |
 | GET | `/api/messages?keyword=&scene=&user=&from=&to=&since=&limit=&offset=` | 消息检索，返回 `total` 与当前页；`since=YYYY-MM-DD HH:mm:ss(.SSS)` 只取该时间（含）之后的新消息，右下角消息气泡轮询用（没新消息回包几乎为空）；每条带 `attachments`（附件 JSON：图片 / 视频 / 语音 / 文件）与 `arkData`（结构化卡片 JSON） |
 | GET | `/api/events?type=&keyword=&from=&to=&limit=&offset=` | 事件检索，返回 `total` 与当前页 |
 | GET | `/api/data` | 积分榜与倒计时 |
 | POST | `/api/data/countdown/delete` | body `{"id":"..."}` 删除倒计时 |
 | POST | `/api/data/reset` | body `{"confirm":"RESET"}` 清空全部数据 |
+| GET | `/api/activities` / `/api/activity/list?groupOpenid=&status=&limit=&offset=` | 活动列表 + 概览统计（报名中/进行中/已结束/报名与到场），`status` 逗号分隔 |
+| GET | `/api/activity/detail?id=` | 单个活动详情：报名/候补/到场名单、未来提醒计划 |
+| POST | `/api/activity/create` | 新建活动 `{"groupOpenid","title","description","startAt","durationMin","endAt","signupUntil","capacity","remindBefore","mentionAll","notify"}`（附带 `notify:true` 立刻群发通知） |
+| POST | `/api/activity/update` | 改时间/名额/状态/提醒/@全体：`{"id","title?","description?","startAt?","durationMin?","endAt?","capacity?","remindBefore?","mentionAll?","status?"}` |
+| POST | `/api/activity/notify` | 群发活动通知：`{"id","notice","mentionAll"}` |
+| POST | `/api/activity/signup/add` | 补录报名：`{"id","openid","name","note"}` |
+| POST | `/api/activity/signup/status` | 改报名状态：`{"id","openid","status":"signed\|waitlist\|present\|absent\|canceled"}` |
+| POST | `/api/activity/signup/remove` | 移除报名：`{"id","openid"}` |
+| POST | `/api/activity/finish` / `/api/activity/cancel` | 结束 / 取消活动：`{"id"}`（取消可带 `reason`、`notifyGroup:false`） |
+| POST | `/api/activity/delete` | 删除活动：`{"id"}` |
+| GET | `/api/activity/templates?groupOpenid=` | 活动模板列表（内置 6 个 + 本群自存） |
+| POST | `/api/activity/template/save` | 存模板：`{"id?","groupOpenid","name","title","description","durationMin","capacity","remindBefore","mentionAll"}` |
+| POST | `/api/activity/template/delete` | 删模板：`{"id"}` |
+| POST | `/api/activity/template/use` | 用模板发起活动：`{"groupOpenid","key","startAt?","notify?"}` |
+| GET | `/api/schedule/list?scene=&kind=&contentType=&activityId=&enabled=&keyword=&page=&size=` | 定时任务分页列表（含内容类型标签、下次/上次执行时间） |
+| GET | `/api/schedule/overview` | 定时统计：总数 / 启用停用 / 24 小时内待执行 |
+| GET | `/api/schedule/categories` | 定时任务分类（场景、内容类型、可选群） |
+| POST | `/api/schedule/create` | 新建任务：`{"scene":"group\|c2c","openid","kind":"at\|daily\|every","spec","content","enabled","createdBy"}` |
+| POST | `/api/schedule/update` | 改任务：`{"id","content?","kind?","spec?","enabled?"}` |
+| POST | `/api/schedule/toggle` | 启停：`{"id","enabled":false}` |
+| POST | `/api/schedule/run` | 立即执行一条：`{"id"}` |
+| POST | `/api/schedule/delete` | 删除任务：`{"id"}` |
 | GET | `/api/members?limit=&sort=&scene=&group=&status=` | 群友列表，`limit=all` 显示全部（默认 100，最多 100000；后台「群友档案」用 `all`），`sort` 为 `messages` / `points` / `recent` / `commands`；`scene=c2c` 只看私聊过的，`group=<群 OpenID>` 只看那个群的人，`status=active\|left` 只看在群 / 已退群，都不传就是全部。每条带 `groupCount` / `groupList`（`+群名` 在群、`-群名` 已退群）/ `activeGroups` / `leftGroups` |
 | GET | `/api/members/stats` | 全库群友状态（不受筛选影响）：`total` / `active`（至少还在一个群）/ `left` / `kicked`（已退群且含被踢）/ `c2cOnly` |
 | GET | `/api/groups` | 群目录：机器人见过的群 + 群名 + 本地建档人数，筛选下拉用（没名字的额外给 `displayName`，用 OpenID 尾号兜底） |
@@ -261,6 +295,8 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 「常用目标」保存在 MySQL 表 `bot_send_targets`，群聊与私聊分开存放，按使用次数与最近使用排序；在后台发送成功后次数自动 +1，未保存过的临时 OpenID 不会被自动收录。
 
 ### 群友档案：资料变更历史与批量踢出（2.61）
+
+- **全量显示与按群记名（2.67–2.69）**：后台列表一次取全库（`/api/members?limit=all`，不再卡 500 条）；`bot_member_groups.group_card` 按群单独记群名片（同一个人在不同群的名字不一样，改名判定也按本群旧名片比）；列表与详情统一标「无 OpenID」（`qun:<QQ号>` 占位）、「无 QQ 号」、「已退出 / 已被踢出」、「禁言中」；私聊按人分卡、消息卡片内可直接回复。
 
 - **⚡ 一键获取群成员**：按当前筛选的群（或全部群）调官方 `GET /v2/groups/{group_openid}/members` 名单存进 MySQL——新人补档、官方名单里没有的标「已退出」；官方名单里的名字变了也会更新（`group_name` / `name` 写回）。
   - **官方接口没权限（`40012010 应用无接口访问权限` / `11253`，QQ 开放平台内邀·白名单能力）**：不是程序问题，需要到 QQ 开放平台申请「群成员列表 / 群成员管理」接口权限；「⚡ 一键获取群成员」**只用官方接口**，报错时原样提示，不会改用 Q群管家。「从 Q群 导入」是另一种数据来源（qun.qq.com 的 QQ 号 / 群名片 / 群内最后发言），两者互不替代。官方成员列表还会带回群身份（`member_role`：member / admin / owner）与入群时间（`joined_at`），同步时写进 `bot_member_groups.qun_role` / `join_at` 并记变更历史（source=official）。
@@ -934,7 +970,7 @@ UUID 可留空；Java 可填标准 UUID，基岩可填 XUID 或 Floodgate UUID�
 - 走本机 **ffmpeg**（`libwebp` / `libwebp_anim` / `gif`），零 npm 依赖；装好 ffmpeg 或用 `FFMPEG_PATH` 指一下就行，找不到不算错 —— 原样保存，后台会提示一句。
 - 静态图一档一档往下试：1600/q82 → 1280/q78 → 1080/q72 → 900/q66 → 720/q60 → 600/q55，够小就停；动图只缩宽度（gif 640→280，动画 webp 640→300），不换格式免得掉帧。
 - 文件名仍是**压缩后内容**的 sha1，同一张原图重复上传只留一份；老图在后台「图库」点 **🗜 压缩大图** 补一刀（`/api/greeting/compress`），换名、改宽高、删旧文件一次做完，撞车就自动合并。
-- 外链添加时会**先把图下载下来转存 + 压缩**（上限 8MB），拉不动（防盗链/超时）才退回只存链接。
+- 手工「加外链」时（`from` 非 `history`）图片会**先下载下来转存 + 压缩**（上限 8MB），拉不动（防盗链/超时）才退回只存链接；历史资源导入与消息附件自动登记**只记链接、不下载**，避免链接过期前占用磁盘。
 
 **媒体基址（必须配）**：markdown 插图是「QQ 服务器自己去下载这个 URL」，所以本地上传的图**不能是 127.0.0.1**。库里存的是相对路径 `/greetings/xxx.webp`，发送时拼上后台「图库 → 媒体基址」里配的公网地址（存 `bot_settings.media_base`）。换了域名、加了反代只改这一处，不用动图片记录。没配基址时：
 - 外链图照常发；
@@ -945,11 +981,11 @@ UUID 可留空；Java 可填标准 UUID，基岩可填 XUID 或 Floodgate UUID�
 
 **消息附件自动进图库**：收到带附件的消息时（`bot.ts` 里 `registerAttachmentLinks`），**不管会不会过期都先把链接登记进图库**（`kind=media`，`created_by='message:attach'`，`expires_at` = 收到时间 + 2 小时 ≈ rkey 有效期），不下载——界面上每条显示「有效期至 …」或「链接已过期」。想留到本地就勾选后点 **⬇ 缓存到磁盘**（`POST /api/greeting/cache`，图片压到 500KB 内，视频 / 语音 / 文件原样存，原地换成 `/greetings/xxx`，不产生重复条）。图片用 `<img referrerpolicy="no-referrer">` 直接显示（QQ CDN 见 Referer 会 400 → 这是之前裂图的真凶）；视频 / 语音 / 文件点开走代理 `GET /api/messages/attachment`，新窗口内联播放而不是下载成无后缀的 `download`。
 
-**发消息可以直接选图库的图**：「发消息」页消息类型选「图片 / GIF / 视频」后，点 **🖼 从图库选择** 会弹出图库网格（图片 / 视频 / 语音 / 文件都会列出来），点一张就选好了；提交时带 `media_gallery_id`（+ `media_type`），后端自己找图库里的本地文件（`/greetings/xxx`，本地直接读）或外链发出去，不用再填 URL。
+**发消息可以直接选图库的图**：「发消息」页消息类型选「图片 / GIF / 视频」后，点 **🖼 从图库选择** 会弹出图库网格（**只列已缓存到磁盘的图片 / 视频 / 语音 / 文件**，链接型条目过期就发不出去），点一张就选好了；提交时带 `media_gallery_id`（+ `media_type`），后端自己找图库里的本地文件（`/greetings/xxx`，本地直接读）发出去，不用再填 URL。接口 `/send` 也支持外链型 `media_gallery_id`，但同样受链接时效限制。
 
-**消息卡片输入框也能发媒体**（服务器卡片除外）：卡片底部输入框旁边有 **📎 本地文件**（≤5MB，读成 base64 走 `/send` `msg_type:7`）和 **🖼 图库**（浮层挑一张图库里的媒体，带 `media_gallery_id`）；文字直接发就是 `msg_type:0`。
+**消息卡片输入框也能发媒体**（服务器卡片除外）：卡片底部输入框旁边有 **📎 本地文件**（≤5MB，读成 base64 走 `/send` `msg_type:7`）和 **🖼 图库**（浮层挑一张已缓存到磁盘的图库媒体，带 `media_gallery_id`）；文字直接发就是 `msg_type:0`。
 
-**加图的两种方式**：后台「图库」页直接拖/选本地文件（一次多张，jpg/png/webp/gif 混着传都行，按文件头识别真格式，不信后缀），或者填外链 `https://…`（后端会先下载下来转存并压缩，拉不动才退回只存链接）。也能用命令行批量灌（同样会压）：
+**加图的两种方式**：后台「图库」页直接拖/选本地文件（一次多张，图片 / 视频 / 语音 / 文件都行，按文件头识别真格式，不信后缀），或者填外链 `https://…`（图片会先下载下来转存并压缩，拉不动才退回只存链接）。也能用命令行批量灌图片（同样会压）：
 
 ```bash
 node scripts/import-greetings.mjs F:/PICTURE/phone "F:/PICTURE/pc/二次元" --kind=both
@@ -994,14 +1030,14 @@ bot.router.register({
 
 ## 六、数据库存储
 
-所有运行时信息都持久化到本机 MySQL。`qqbot` 库和 54 张表在首次启动时自动创建：
+所有运行时信息都持久化到本机 MySQL。`qqbot` 库和 55 张表在首次启动时自动创建：
 
 | 表（默认前缀 `bot_`） | 内容 |
 | --- | --- |
 | `bot_checkins` | 唯一积分账户：签到/钓鱼加分、抽卡扣分，另存连续天数、签到次数（`spent_points` 记已花积分、`fish_points` 记钓鱼来源，消费不掉等级） |
 | `bot_countdowns` | 倒计时 |
 | `bot_logs` | 全部运行日志（敏感字段已脱敏） |
-| `bot_messages` | 收到的每条群聊/私聊消息（`event_type=SERVER_RELAY` = 机器人自己转发的群服互通服务器消息，在网页里归到「服务器」卡片）；`attachments` 存附件 JSON（图片 / 视频 / 语音 / 文件的官方链接；图片收到时会下载到 `public/msg-media/` 并回写 `local` 路径），`ark_data` 存结构化卡片 JSON（小程序 / 分享卡片：title / desc / jump_url / preview） |
+| `bot_messages` | 收到的每条群聊/私聊消息（`event_type=SERVER_RELAY` = 机器人自己转发的群服互通服务器消息，在网页里归到「服务器」卡片）；`attachments` 存附件 JSON（图片 / 视频 / 语音 / 文件的官方链接，含可选 `local` 本地缓存路径），`ark_data` 存结构化卡片 JSON（小程序 / 分享卡片：title / desc / jump_url / preview） |
 | `bot_members` | 群友档案与发言统计（一人一行，跨群合并）；`qq_uin` 是 Q 群管家导入的 QQ 号 |
 | `bot_member_groups` | 群友归属：一个人 × 一个群一行，各群分别记发言数与首末活跃，网页按群筛选靠它；`group_card`（本群群名片，每个群单独记）、`qq_uin` / `join_at`（入群时间）/ `last_speak_at`（群内最后发言）/ `qun_role`（0 成员 1 管理员 2 群主） |
 | `bot_groups` | 群目录：机器人见过的群、群名与群号 `group_code`（名字靠官方接口刷新，拿不到就显示尾号） |
@@ -1034,8 +1070,26 @@ bot.router.register({
 | `bot_favor_bot` | 群友 ↔ 机器人好感：一人一行（跨群合并），`score` 总分、`today_score`/`today_date` 用于每天 +50 的上限 |
 | `bot_favor_pairs` | 群友 ↔ 群友好感：有向一条（A→B），`score` 分数、`total_given` 送过几次、`last_date` 用于同一人每天一次 |
 | `bot_favor_logs` | 好感流水：`kind`（bot/pair）、来源、对象、delta、reason、留言、群、`day` |
+| `bot_events` | 事件审计：成员进出、入群申请、按钮交互、审核、未识别调度事件（含 `raw_json`） |
+| `bot_schedules` | 定时任务：场景/目标、类型（at/daily/every）、执行规则 `spec`、内容、启停、下次与上次执行 |
+| `bot_game_stats` | 小游戏统计（按群友存 JSON） |
+| `bot_feeds` | RSS 订阅：场景/目标、URL、关键词、上次 GUID、启用 |
+| `bot_ai_sessions` | AI 对话上下文（按群友存历史 JSON） |
+| `bot_mod_settings` | 群级防刷屏/黑名单设置：限流、重复刷屏阈值、动作、禁言秒数 |
+| `bot_mod_violations` | 违规记录：群、成员、原因、处理动作、时间 |
+| `bot_member_names` | 改名留痕：`old_name` → `new_name`、场景、时间 |
+| `bot_love_saves` | 恋爱模拟「心动物语」存档：角色、章节、好感/信任/心动、结局 |
+| `bot_achievements` | 成就解锁记录：群友、成就代号、解锁时间 |
+| `bot_race_bets` | 赛马押注：日期、马匹、赔率、注额、结算与派奖 |
+| `bot_wheel_logs` | 幸运转盘流水：奖品、积分变动、日期 |
+| `bot_bombs` | 数字炸弹：群、范围、秘密数、进行状态、开局人、猜测次数 |
+| `bot_votes` | 群投票：标题、选项 JSON、发起人、是否关闭 |
+| `bot_vote_ballots` | 投票明细：投票、群友、所选选项 |
+| `bot_pets` | 群宠物：名字、等级经验、喂养次数与最近喂养人 |
+| `bot_bonds` | 结缘关系：双方 OpenID 与昵称、结缘时间 |
+| `bot_soup_games` | 海龟汤对局：会话、题号、状态（playing/solved/revealed/abandoned）、开局人、提问/提示次数 |
 
-表数量会随功能增加（当前 54 张），启动时自动建表、老库自动补列，不需要手工执行 SQL。老库若没自动建出新表或新列，可手动执行 `deploy/migrations/` 下的增量脚本：002（自定义命令表）、003（补 `aliases` 列）、004（公会三张表）、005（公告历史表）、006（公会默认审批）、007（公会介绍列）、008（群友归属与群目录）、009（群友进退群状态）、010（公会战六张表）、011（群友 QQ 号与群号列）、012（活动三张表）、013（图库表）、014（好感度三张表）、015（趣味玩法八张表）、016（海龟汤对局表）、017（群友资料变更历史 + 被踢字段）——都幂等，重复执行安全。
+表数量会随功能增加（当前 55 张），启动时自动建表、老库自动补列，不需要手工执行 SQL。老库若没自动建出新表或新列，可手动执行 `deploy/migrations/` 下的增量脚本：002（自定义命令表）、003（补 `aliases` 列）、004（公会三张表）、005（公告历史表）、006（公会默认审批）、007（公会介绍列）、008（群友归属与群目录）、009（群友进退群状态）、010（公会战六张表）、011（群友 QQ 号与群号列）、012（活动三张表）、013（图库表）、014（好感度三张表）、015（趣味玩法八张表）、016（海龟汤对局表）、017（群友资料变更历史 + 被踢字段）、018（按群记群名片 `group_card`）、019（消息附件 `attachments`）、020（结构化卡片 `ark_data`）、021（图库 `media_type` / `name`）、022（图库链接预计过期 `expires_at`）——都幂等，重复执行安全。
 
 配置见 `.env.example` 的 `QQBOT_DB_*` 段：
 
@@ -1120,7 +1174,7 @@ cp deploy/deploy.env.example deploy/deploy.env && vi deploy/deploy.env
 sudo bash deploy/deploy.sh --caddy bot.example.com
 ```
 
-脚本自动完成：装 Node ≥18 与 MySQL、建库建账号、导入 `deploy/schema.sql`（49 张 `bot_` 表）、
+脚本自动完成：装 Node ≥18 与 MySQL、建库建账号、导入 `deploy/schema.sql`（50 张 `bot_` 表，其余表由程序启动自动补齐）、
 同步到 `/opt/qqbot`、`npm ci --omit=dev`、生成 `.env`、配 systemd 开机自启、健康检查；
 给了 `--caddy` 就顺手写 `/etc/caddy/qqbot.caddy`、在 `Caddyfile` 里加 `import` 并 reload。
 
@@ -1137,7 +1191,7 @@ bash scripts/package-patch.sh        # --with-data 可让全量包带上本机�
 tar -xzf qqbot-patch-*-update.tar.gz -C /opt/qqbot && systemctl restart qqbot
 ```
 
-增量包会自动把本次 git 改动的 `src/*.ts` 对应到编译好的 `dist/*.js`，带上改动的 `public/*`、`README.md` / `CHANGELOG.md` / `deploy/` 迁移，并附一份 `UPDATE.md`（文件清单 + 解压重启命令 + 本次更新摘要）。
+增量包会自动把本次 git 改动的 `src/*.ts` 对应到编译好的 `dist/*.js`，带上改动的 `public/*`、`README.md` / `CHANGELOG.md` / `deploy/` 迁移，并附 `UPDATE.md`（文件清单 + 解压重启命令 + 本次更新摘要）与 `COMMIT-MESSAGE.txt`（本次提交信息，可用 `--msg` 指定，缺省按 CHANGELOG 最新一节生成）；每次更新都会按这条信息 `git commit`。
 
 部署后记得把服务器出口 IP 加进 QQ 开放平台 IP 白名单（否则报 40023002）。
 Caddy 配置、数据迁移、升级与排错见 [`deploy/README.md`](deploy/README.md)。
@@ -1161,6 +1215,9 @@ Caddy 配置、数据迁移、升级与排错见 [`deploy/README.md`](deploy/REA
 | 启动报数据库连接失败 | 检查 `QQBOT_DB_*` 配置；账号需有 `CREATE DATABASE` 权限（仅首次建库） |
 | 本地接口 401 | `X-Local-Token` 与 `QQBOT_HTTP_TOKEN` 不一致；网页右上角「Token」按钮可重新输入 |
 | 网页打开是 JSON 404 | 确认 `public/index.html` 存在，且从项目根目录启动；页面不在 `dist/` 里 |
+| 消息记录里的图片显示裂图 | QQ 附件 CDN（`multimedia.nt.qq.com.cn`）见到浏览器带来的 `Referer` 会直接 400 `invalid url`。页面已设 `<meta name="referrer" content="no-referrer">`，图片再加 `referrerpolicy="no-referrer"`；如果还裂，多半是链接已过期（见下一条） |
+| 附件链接过期 / 视频点开变成了下载 `download` 且没后缀 | QQ 附件链接带签名 `rkey`，约 **2 小时**有效，过期后图 / 视频 / 文件都打不开。消息附件收到时会自动以**仅链接**方式登记进图库并标「有效期至 …」；想长期留存就在过期前勾选「缓存到磁盘」。视频 / 语音 / 文件请点「查看」（`/api/messages/attachment?...mode=view` 新窗口内联播放）或「⬇ 下载」（用原名带后缀，不再下成无后缀的 `download`） |
+| 图库里多出很多「媒体库」条目 | 这是消息附件自动登记的链接型条目（`kind=media`，只记链接不下载、不进早安 / 晚安轮转），带预计过期时间；可以勾选批量「缓存到磁盘」，或按「用途 → 媒体库」单独筛选管理 |
 
 ## 九、安全提醒
 
