@@ -10,8 +10,6 @@ dist-deploy/
 deploy/data.sql
 deploy/sync/
 deploy/deploy.env
-.workbuddy/memory
-.workbuddy/fortune-src
-.workbuddy/soup-src
+.workbuddy/
 .history/
 scripts/package-patch.sh
