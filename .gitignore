@@ -5,7 +5,7 @@ dist/
 logs/
 .DS_Store
 coverage/
-data/
+/data/
 dist-deploy/
 deploy/data.sql
 deploy/sync/
