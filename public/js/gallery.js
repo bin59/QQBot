@@ -632,9 +632,11 @@
     if (raw === null) return;
     var days = Number(raw);
     if (!isFinite(days) || days < 0 || days > 365) { showAlert('请输入 0 ~ 365 之间的天数', 'err'); return; }
+    var pruneDays = Math.trunc(days);
+    if (pruneDays > 0 && !await uiConfirm('确定删除超过 ' + pruneDays + ' 天的消息附件 / 卡片内容吗？消息正文会保留，删掉的内容无法恢复。')) return;
     try {
       var data = await api('/api/messages/prune', {
-        method: 'POST', body: JSON.stringify({ olderThanDays: Math.trunc(days) }),
+        method: 'POST', body: JSON.stringify({ olderThanDays: pruneDays }),
       });
       showAlert(data.retentionDays === 0
         ? '已关闭旧附件清理策略'

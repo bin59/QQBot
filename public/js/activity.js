@@ -414,6 +414,9 @@
       return;
     }
     if (action === 'signup-remove') {
+      var signupRow = (actState.detail && actState.detail.signups || []).find(function (row) { return row.openid === btn.dataset.openid; });
+      var who = (signupRow && (signupRow.name || signupRow.openid)) || btn.dataset.openid || '这个群友';
+      if (!await uiConfirm('确定把「' + who + '」移出这场活动的报名名单吗？')) return;
       actAction('/api/activity/signup/remove', { id: id, openid: btn.dataset.openid }, '已移出名单');
       return;
     }

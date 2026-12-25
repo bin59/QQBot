@@ -1089,6 +1089,9 @@
       var removeEl = $('gwarSignMember');
       var removeOpenid = removeEl ? removeEl.value : '';
       if (!removeOpenid) { showAlert('先选一个成员', 'err'); return; }
+      var removeOpt = removeEl.selectedOptions && removeEl.selectedOptions[0];
+      var removeName = removeOpt ? (removeOpt.textContent || '').trim() : '';
+      if (!await uiConfirm('确定把' + (removeName ? '「' + removeName + '」' : '选中的成员') + '从公会战报名名单里移出吗？')) return;
       guildWarPost('/api/guild/war/cancel', { guildId: guild.id, openid: removeOpenid });
       return;
     }
