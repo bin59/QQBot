@@ -679,6 +679,67 @@
   .alert.ok { background: var(--accent-soft); color: var(--accent); }
   .alert.err { background: rgba(185,107,107,.12); color: var(--red); }
 
+  /* 消息记录：按群 / 私聊分卡片，紧凑行 */
+  .msg-cards { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  .msg-card { padding: 0; overflow: hidden; }
+  .msg-card-head {
+    display: flex; align-items: center; gap: 8px; padding: 5px 10px;
+    background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 12px;
+  }
+  .msg-card-head b { font-size: 13px; }
+  .msg-card-head .hint { margin: 0; }
+  .msg-card-head .hint:last-child { margin-left: auto; }
+  .msg-rows { display: flex; flex-direction: column; }
+  .msg-row {
+    display: flex; align-items: baseline; gap: 8px; padding: 2px 10px;
+    font-size: 12px; line-height: 1.45; border-top: 1px solid var(--border);
+  }
+  .msg-row:first-child { border-top: 0; }
+  .msg-row:hover { background: var(--accent-soft); }
+  .msg-row .msg-time {
+    flex: 0 0 84px; color: var(--muted); font-family: ui-monospace, Consolas, monospace;
+    font-size: 11px; white-space: nowrap;
+  }
+  .msg-row .msg-author {
+    flex: 0 0 108px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .msg-row .msg-text { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; word-break: break-word; }
+  .msg-row .tag { flex: 0 0 auto; }
+
+  /* 全局右下角消息气泡：任何页面都能看消息记录的最新消息 */
+  .msg-bubble-wrap {
+    position: fixed; right: 16px; bottom: 16px; z-index: 30;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  }
+  .msg-bubble-btn {
+    position: relative; width: 46px; height: 46px; border-radius: 50%;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+    font-size: 21px; line-height: 1; cursor: pointer; box-shadow: var(--shadow);
+  }
+  .msg-bubble-btn:hover { border-color: var(--accent); box-shadow: var(--glow); }
+  .msg-bubble-badge {
+    position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 4px;
+    border-radius: 9px; background: var(--red); color: #fff; font-size: 10px; line-height: 18px; text-align: center;
+  }
+  .msg-bubble-panel {
+    width: 340px; max-width: calc(100vw - 32px); max-height: 62vh;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden;
+  }
+  .msg-bubble-panel[hidden] { display: none; }
+  .msg-bubble-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 10px; background: var(--surface-2); border-bottom: 1px solid var(--border); font-size: 12px;
+  }
+  .msg-bubble-list { overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 5px; }
+  .msg-bubble-item {
+    padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface-2); font-size: 12px; line-height: 1.4;
+  }
+  .msg-bubble-item.is-new { border-color: var(--accent); }
+  .msg-bubble-item .meta { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+  .msg-bubble-item .text { white-space: pre-wrap; word-break: break-word; color: var(--text); }
+
   /* 登录遮罩 */
   .login-mask {
     position: fixed; inset: 0; background: rgba(20,18,14,.55); display: none;
@@ -1566,12 +1627,7 @@
           <button class="btn sm primary" id="messageSearchBtn">查询</button>
           <button class="btn sm" id="messageResetBtn">重置</button>
         </div>
-        <div class="card table-wrap" style="margin-top:10px">
-          <table>
-            <thead><tr><th>时间</th><th>场景</th><th>事件</th><th>发送者</th><th>内容</th></tr></thead>
-            <tbody id="messageBody"><tr><td colspan="5">加载中…</td></tr></tbody>
-          </table>
-        </div>
+        <div id="messageCards" class="msg-cards"><div class="card"><div class="hint" style="margin:0;padding:10px">加载中…</div></div></div>
         <div class="btn-row" style="justify-content:space-between;margin-top:8px">
           <div class="hint" id="messageCount">全部消息永久保留</div>
           <div class="btn-row"><button class="btn sm" id="messagePrev">上一页</button><button class="btn sm" id="messageNext">下一页</button></div>
@@ -2600,6 +2656,21 @@
       <button class="btn primary" id="loginOk">确定</button>
     </div>
   </div>
+</div>
+
+<!-- 全局右下角消息气泡：所有页面都能看消息记录里的最新消息 -->
+<div class="msg-bubble-wrap" id="msgBubbleWrap">
+  <div class="msg-bubble-panel" id="msgBubblePanel" hidden>
+    <div class="msg-bubble-head">
+      <b>消息记录 · 最新</b>
+      <span style="margin-left:auto;display:flex;gap:6px">
+        <button class="btn sm" id="msgBubbleGo" title="打开消息记录页">全部</button>
+        <button class="btn sm" id="msgBubbleRefresh" title="重新加载最新消息">↻</button>
+      </span>
+    </div>
+    <div class="msg-bubble-list" id="msgBubbleList"><div class="hint" style="padding:6px">加载中…</div></div>
+  </div>
+  <button class="msg-bubble-btn" id="msgBubbleToggle" title="消息记录 · 最新消息">💬<span class="msg-bubble-badge" id="msgBubbleBadge" hidden>0</span></button>
 </div>
 
 <script>
@@ -4058,18 +4129,57 @@
     $(name + 'Count').textContent = pagerText(name, page, limit, total);
   }
 
+  function msgConvKey(m) {
+    return m.scene === 'c2c' ? '__c2c__' : ('g:' + String(m.groupOpenid || ''));
+  }
+  function msgSceneTag(m) {
+    if (m.scene === 'c2c') return '';
+    var gid = String(m.groupOpenid || '');
+    return '<span class="tag green" title="' + esc(gid ? ('群 OpenID ' + gid) : '群聊') + '">群聊</span>';
+  }
+  function msgConvTitle(m) {
+    if (m.scene === 'c2c') return '私聊';
+    var gid = String(m.groupOpenid || '');
+    return gid ? (groupLabelOf(gid) || ('群 ' + gid.slice(-6))) : '群聊';
+  }
+
   async function loadMessages(page) {
     try {
       page = Math.max(0, page || 0);
       var query = recordQuery('message', page);
       var extra = $('messageScene').value;
       if (extra) query.params.set('scene', extra);
+      await fetchGroups();
       var data = await api('/api/messages?' + query.params.toString());
-      $('messageBody').innerHTML = data.messages.map(function (m) {
-        return '<tr><td class="mono">' + esc(String(m.receivedAt).slice(0, 19)) + '</td><td>' + esc(m.scene) +
-          '</td><td class="mono">' + esc(m.eventType) + '</td><td>' + esc(m.authorName) +
-          '</td><td>' + esc(String(m.content).slice(0, 300)) + '</td></tr>';
-      }).join('') || '<tr><td colspan="5">没有符合条件的消息</td></tr>';
+      var rows = data.messages || [];
+      // 按「哪个群 / 私聊」分类，每个分类一张卡片，卡片内是紧凑行
+      var grouped = {};
+      var order = [];
+      rows.forEach(function (m) {
+        var key = msgConvKey(m);
+        if (!grouped[key]) { grouped[key] = { sample: m, rows: [] }; order.push(key); }
+        grouped[key].rows.push(m);
+      });
+      $('messageCards').innerHTML = order.map(function (key) {
+        var bucket = grouped[key];
+        var sample = bucket.sample;
+        var rowsHtml = bucket.rows.map(function (m) {
+          var evt = m.eventType && !/MESSAGE_CREATE$/i.test(String(m.eventType))
+            ? '<span class="tag" title="事件类型：' + esc(m.eventType) + '">' + esc(String(m.eventType).slice(0, 18)) + '</span>'
+            : '';
+          return '<div class="msg-row" title="' + esc(String(m.content || '')) + '">' +
+            '<span class="msg-time">' + esc(String(m.receivedAt || '').slice(5, 19)) + '</span>' +
+            '<span class="msg-author">' + esc(m.authorName || '未知群友') + '</span>' + evt +
+            '<span class="msg-text">' + esc(String(m.content).slice(0, 300)) + '</span></div>';
+        }).join('');
+        return '<div class="card msg-card">' +
+          '<div class="msg-card-head">' + msgSceneTag(sample) + '<b>' + esc(msgConvTitle(sample)) + '</b>' +
+            (sample.scene !== 'c2c' && sample.groupOpenid
+              ? '<span class="hint mono" title="群 OpenID ' + esc(sample.groupOpenid) + '">' + esc(String(sample.groupOpenid).slice(-8)) + '</span>'
+              : '') +
+            '<span class="hint">本页 ' + bucket.rows.length + ' 条</span></div>' +
+          '<div class="msg-rows">' + rowsHtml + '</div></div>';
+      }).join('') || '<div class="card"><div class="hint" style="margin:0;padding:10px">没有符合条件的消息</div></div>';
       updatePager('message', page, query.limit, data.total || 0);
     } catch (error) { showAlert(error.message, 'err'); }
   }
@@ -9024,6 +9134,75 @@
     });
   };
 
+  // ---------- 全局右下角消息气泡：显示消息记录里的最新消息 ----------
+  var msgBubbleTimer = null;
+  var msgBubbleMap = [];
+  var msgBubbleLastId = '';
+  var msgBubbleSeenInit = false;
+  var msgBubbleUnread = 0;
+  var msgBubbleOpen = false;
+  var msgBubbleGroupsTried = false;
+
+  function msgBubbleLabel(m) {
+    if (m.scene === 'c2c') return { text: '私聊', cls: 'orange' };
+    var gid = String(m.groupOpenid || '');
+    return { text: gid ? (groupLabelOf(gid) || ('群 ' + gid.slice(-6))) : '群聊', cls: 'green' };
+  }
+  function renderMsgBubbleList() {
+    var box = $('msgBubbleList');
+    if (!box) return;
+    if (!msgBubbleMap.length) {
+      box.innerHTML = '<div class="hint" style="padding:6px">还没有消息记录</div>';
+      return;
+    }
+    box.innerHTML = msgBubbleMap.map(function (m) {
+      var lb = msgBubbleLabel(m);
+      return '<div class="msg-bubble-item' + (m.__fresh ? ' is-new' : '') + '">' +
+        '<div class="meta"><span class="tag ' + lb.cls + '">' + esc(lb.text) + '</span>' +
+        '<span>' + esc(m.authorName || '未知群友') + '</span>' +
+        '<span style="margin-left:auto">' + esc(String(m.receivedAt || '').slice(5, 16)) + '</span></div>' +
+        '<div class="text">' + esc(String(m.content || '').slice(0, 200)) + '</div></div>';
+    }).join('');
+  }
+  async function loadMsgBubble() {
+    if (!token) return;
+    try {
+      var data = await api('/api/messages?limit=20');
+      var rows = data.messages || [];
+      if (!groupCache.length && !msgBubbleGroupsTried) {
+        msgBubbleGroupsTried = true;
+        try { await fetchGroups(); } catch (e) { /* 群名拿不到就先显示群尾号 */ }
+      }
+      var newest = rows.length ? String(rows[0].id || '') : '';
+      if (msgBubbleSeenInit && newest && newest !== msgBubbleLastId) {
+        var fresh = [];
+        for (var i = 0; i < rows.length; i++) {
+          if (String(rows[i].id || '') === msgBubbleLastId) break;
+          fresh.push(rows[i]);
+        }
+        fresh.forEach(function (r) { r.__fresh = true; });
+        if (fresh.length && !msgBubbleOpen) {
+          msgBubbleUnread += fresh.length;
+          var badge = $('msgBubbleBadge');
+          if (badge) { badge.hidden = false; badge.textContent = msgBubbleUnread > 99 ? '99+' : String(msgBubbleUnread); }
+        }
+      }
+      msgBubbleLastId = newest;
+      msgBubbleSeenInit = true;
+      msgBubbleMap = rows;
+      renderMsgBubbleList();
+    } catch (error) { /* 未登录 / 接口暂时不可用：静默跳过，不打扰当前操作 */ }
+  }
+  function msgBubblePanelToggle(open) {
+    msgBubbleOpen = open;
+    $('msgBubblePanel').hidden = !open;
+    if (open) {
+      msgBubbleUnread = 0;
+      $('msgBubbleBadge').hidden = true;
+      loadMsgBubble();
+    }
+  }
+
   function applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem(THEME_KEY, theme);
@@ -9040,6 +9219,7 @@
     if (token) localStorage.setItem(KEY, token); else localStorage.removeItem(KEY);
     showAlert('Token 已保存到当前浏览器');
     loadOverview();
+    loadMsgBubble();
   }
   $('tokenBtn').onclick = openTokenDialog;
   $('tokenBtn2').onclick = openTokenDialog;
@@ -9049,7 +9229,7 @@
   $('loginOk').onclick = function () {
     var value = $('loginToken').value.trim();
     if (!value) { showAlert('Token 不能为空', 'err'); return; }
-    token = value; localStorage.setItem(KEY, token); hideLogin(); loadOverview();
+    token = value; localStorage.setItem(KEY, token); hideLogin(); loadOverview(); loadMsgBubble();
   };
   $('loginToken').onkeydown = function (event) { if (event.key === 'Enter') $('loginOk').click(); };
 
@@ -9063,6 +9243,14 @@
   // ?tab=members&qun=1 直接展开「从 Q群 导入」面板（截图 / 收藏都方便）
   if (params.get('qun') === '1') setTimeout(function () { openQunImport(); }, 600);
   overviewTimer = setInterval(function () { if (currentTab === 'overview') loadOverview(); }, 10000);
+  // 全局右下角消息气泡：定时拉最新 20 条消息记录，有新的就亮角标
+  if ($('msgBubbleToggle')) {
+    $('msgBubbleToggle').onclick = function () { msgBubblePanelToggle(!msgBubbleOpen); };
+    $('msgBubbleRefresh').onclick = function () { loadMsgBubble(); };
+    $('msgBubbleGo').onclick = function () { msgBubblePanelToggle(false); switchTab('messages'); };
+    msgBubbleTimer = setInterval(function () { if (token) loadMsgBubble(); }, 6000);
+    setTimeout(function () { if (token) loadMsgBubble(); }, 800);
+  }
 })();
 </script>
 </body>
