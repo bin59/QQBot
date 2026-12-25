@@ -51,15 +51,18 @@ test('群名片按群单独记：发言时写进本群 group_card，并且改名
   const harness = fakeDatabase();
   try {
     harness.setHandler((sql) => {
-      if (sql.includes('AS `groupCard`') && sql.includes('FROM')) return [{ groupCard: '旧群名片' }];
-      if (sql.includes('`last_group_openid` AS `lastGroup`')) {
-        return [{ groupName: '别的群的名字', c2cName: '', lastGroup: 'G2' }];
+      // 合并后的那条 SELECT 同时带 groupCard 与 lastGroup
+      if (sql.includes('AS `groupCard`') && sql.includes('AS `lastGroup`')) {
+        return [{ groupName: '别的群的名字', c2cName: '', lastGroup: 'G2', groupCard: '旧群名片' }];
       }
       return [];
     });
     await (harness.db as any).upsertMember({
       userOpenid: 'U1', authorName: '新群名片', scene: 'group', targetOpenid: 'G1',
     });
+    const selects = harness.calls.filter((c) => c.sql.trimStart().startsWith('SELECT'));
+    assert.equal(selects.length, 1, '成员状态 + 本群群名片合并成一条 SELECT');
+    assert.ok(selects[0]!.sql.includes('LEFT JOIN'), '群名片跟着 members 一起 LEFT JOIN 取');
     const upsert = harness.calls.find((c) => c.sql.includes('INSERT INTO') && c.sql.includes('member_groups'));
     assert.ok(upsert, '应写 member_groups');
     assert.ok(upsert!.sql.includes('`group_card`'), 'member_groups 的写入要带上 group_card');
@@ -68,6 +71,44 @@ test('群名片按群单独记：发言时写进本群 group_card，并且改名
     assert.ok(rename, '本群旧名片变了应记一条改名');
     assert.ok(rename!.params.includes('旧群名片'), '旧名应是本群的上一次名片，而不是别的群的全局名');
     assert.ok(!rename!.params.includes('别的群的名字'));
+    assert.equal(harness.calls.length, 4, '整条消息成员写入共 4 条 SQL（1 SELECT + 改名 + 2 upsert）');
+  } finally {
+    await harness.close();
+  }
+});
+
+test('发言入库热路径：同名片不记改名时只有 3 条 SQL，且 SELECT 只有 1 条', async () => {
+  const harness = fakeDatabase();
+  try {
+    harness.setHandler((sql) => {
+      if (sql.includes('AS `groupCard`')) {
+        return [{ groupName: '鱼片', c2cName: '', lastGroup: 'G1', groupCard: '鱼片' }];
+      }
+      return [];
+    });
+    await (harness.db as any).upsertMember({
+      userOpenid: 'U1', authorName: '鱼片', scene: 'group', targetOpenid: 'G1',
+    });
+    assert.equal(harness.calls.filter((c) => c.sql.includes('member_names')).length, 0, '同名不记改名');
+    assert.equal(harness.calls.filter((c) => c.sql.trimStart().startsWith('SELECT')).length, 1);
+    assert.equal(harness.calls.filter((c) => c.sql.includes('INSERT INTO')).length, 2, 'members + member_groups 各一条');
+    assert.equal(harness.calls.length, 3);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('私聊消息成员写入：无群名片 LEFT JOIN 也用同一条 SELECT，只写 members 一条 upsert', async () => {
+  const harness = fakeDatabase();
+  try {
+    harness.setHandler(() => [{ groupName: '', c2cName: '鱼片', lastGroup: '', groupCard: '' }]);
+    await (harness.db as any).upsertMember({
+      userOpenid: 'U1', authorName: '鱼片', scene: 'c2c', targetOpenid: 'U1',
+    });
+    assert.equal(harness.calls.length, 2, '1 SELECT + 1 members upsert');
+    const select = harness.calls[0]!;
+    assert.deepEqual(select.params, ['', 'U1'], '私聊不查 group_card，group_openid 传空串');
+    assert.ok(!harness.calls.some((c) => c.sql.includes('member_groups') && c.sql.includes('INSERT INTO')));
   } finally {
     await harness.close();
   }

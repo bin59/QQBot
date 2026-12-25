@@ -170,6 +170,36 @@ test('附件收到就登记进图库：kind=media、只记链接（不下载）�
   assert.equal(added[0]!.createdBy, 'message:attach');
 });
 
+test('附件批量登记：db 有 addGreetingImages 时整条消息一次交给批量方法', async () => {
+  const { registerAttachmentLinks } = await import('../src/features/msgmedia');
+  const batches: any[][] = [];
+  const db: any = {
+    addGreetingImages: async (items: any[]) => { batches.push(items); return items.length; },
+    // 有批量方法就不该再走逐条
+    addGreetingImage: async () => { throw new Error('不应逐条登记'); },
+  };
+  const count = await registerAttachmentLinks(db, [
+    { url: 'https://multimedia.nt.qq.com.cn/download?fileid=a', contentType: 'image/jpeg', filename: 'a.jpg', size: 100, width: 10, height: 20 },
+    { url: 'https://multimedia.nt.qq.com.cn/download?fileid=v', contentType: 'video/mp4', filename: 'v.mp4', size: 999 },
+    { url: '', filename: 'no-url.bin' },
+  ], '2026-12-25 13:55:00');
+  assert.equal(count, 2);
+  assert.equal(batches.length, 1, '只调用一次批量方法');
+  assert.equal(batches[0]!.length, 2, '没有 url 的附件不入库');
+  assert.ok(batches[0]!.every((row) => row.kind === 'media' && row.createdBy === 'message:attach'));
+  assert.equal(batches[0]![0]!.expiresAt, '2026-12-25 15:55:00');
+  assert.equal(batches[0]![1]!.mediaType, 'video');
+});
+
+test('附件批量登记失败不影响收消息：返回 0 且不抛错', async () => {
+  const { registerAttachmentLinks } = await import('../src/features/msgmedia');
+  const db: any = { addGreetingImages: async () => { throw new Error('db down'); } };
+  const count = await registerAttachmentLinks(db, [
+    { url: 'https://multimedia.nt.qq.com.cn/download?fileid=a', contentType: 'image/jpeg' },
+  ], '2026-12-25 13:55:00');
+  assert.equal(count, 0);
+});
+
 test('消息附件代理：新窗口查看用 inline + 正确文件名，下载用 attachment（不再下成 download）', async () => {
   const { default: http } = await import('node:http');
   const { proxyMedia } = await import('../src/features/msgmedia');

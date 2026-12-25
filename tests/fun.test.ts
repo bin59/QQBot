@@ -16,6 +16,7 @@ import { registerGameCommands } from '../src/features/games';
 import { registerPopularFeatures } from '../src/features/popular';
 import { registerFavorCommands } from '../src/features/favor';
 import { buildGuideResult, createGuidePlugin, guideImageUrl } from '../src/features/guide';
+import { clearMediaBaseCache } from '../src/features/greeting';
 
 const logger = new Logger('error');
 const config = loadConfig({ dryRun: true });
@@ -612,6 +613,7 @@ test('@机器人欢迎卡：介绍 + 图片 + 分类按钮一排两个；带文�
   // 配图地址：媒体基址 + /bot-card.png；没配置时为空
   assert.equal(await guideImageUrl(mem.db), 'https://bot.example.com/bot-card.png');
   mem.raw.getSetting = async () => null;
+  clearMediaBaseCache(mem.db); // getMediaBase 有 5 秒缓存，绕过 setMediaBase 改库后手动失效
   assert.equal(await guideImageUrl(mem.db), '');
 });
 

@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2.80.0 (2026-12-25)
+
+- **优化 6/7/8：消息热路径合并、配置读缓存、群友表分块渲染**（`待优化问题.md` P1 三项）：
+  - **消息热路径 SQL 合并**：`upsertMember` 原来 2 条 SELECT（本群群名片 + 成员两个名字）合并成 1 条 `members LEFT JOIN member_groups`，改名记录 / `members` upsert / `member_groups` upsert 用 `Promise.all` 并发（群聊 5 条 SQL → 3 条、私聊 2 条，串行等待 3 次 → 1 次）；新增 `addGreetingImages` 批量登记，一次 `SELECT ... WHERE path IN (...)` 查已存在 + 一条多行 `INSERT` 写新增（原来每个附件 3 条 SQL），批内重复链接去重；`registerAttachmentLinks` 优先走批量方法，旧桩退回逐条。整条群聊文本消息 6 → 4 条 SQL，带附件的消息不再随附件数线性增长。
+  - **`getMediaBase()` 读缓存**：按数据库实例隔离的 5 秒 TTL 内存缓存（`MEDIA_BASE_CACHE_MS = 5000`，空值也缓存），`setMediaBase` 写入后立即失效，另导出 `clearMediaBaseCache()`；图库列表 / 发图 / 欢迎语 / 引导图不再每个请求查 `bot_settings`。
+  - **群友档案表分块渲染**：后端 `/api/members?limit=all` 保持全量；前端 `renderMemberTable` 拆出 `memberRowHtml` + `appendMemberChunk`，首屏先渲染 200 行，表尾「继续加载（还有 N 位）」由 `IntersectionObserver` 滚到底自动追加（不支持时点按钮），提示显示「已显示 X / Y 位（共 Z 位）」；筛选、表头全选与批量踢出仍按全量计算，行为不变。
+  - **测试与验证**：新增 `tests/mediaBaseCache.test.ts`（缓存命中 / 按库隔离 / 写入失效 / TTL 过期）与 `tests/messageHotPath.test.ts`（批量登记去重与 SQL 条数），`tests/memberGroupCard.test.ts` 补热路径 SQL 计数断言，`tests/msgmedia.test.ts` 补批量登记与失败静默用例；全量 538 测试 537 通过 / 1 跳过 / 0 失败，`npm run check` 通过（14 个引用、13 个 JS 语法合法）。纯后端 / 前端脚本改动，升级后重启服务并刷新管理页即可。
+
 ## 2.79.0 (2026-12-25)
 
 - **优化 3/4/5：图库与消息保留策略、索引补齐、媒体短时签名链接**（`待优化问题.md` P0/P1 三项）：

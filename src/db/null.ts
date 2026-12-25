@@ -527,6 +527,7 @@ export class NullDatabase {
       enabled: 1, useCount: 0, lastUsedAt: '', createdBy: '', createdAt: '',
     };
   }
+  async addGreetingImages(): Promise<number> { return 0; }
   async getGreetingImageByPath(): Promise<GreetingImageRow | null> { return null; }
   async getGreetingImageById(): Promise<GreetingImageRow | null> { return null; }
   async listHistoryImageAttachments(): Promise<HistoryImageAttachment[]> { return []; }

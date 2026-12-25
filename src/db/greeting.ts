@@ -146,21 +146,38 @@ export function greetingColumns(this: Database): string {
     ].join(' ');
   }
 
+export interface GreetingImageInput {
+  kind: GreetingKind;
+  path: string;
+  width?: number;
+  height?: number;
+  bytes?: number;
+  createdBy?: string;
+  /** image / video / audio / file，默认 image */
+  mediaType?: string;
+  /** 原始文件名 / 链接标题 */
+  name?: string;
+  /** 链接型条目的预计过期时间（'YYYY-MM-DD HH:mm:ss'） */
+  expiresAt?: string;
+}
+
+/** 入库前统一截断/规范化，单条与批量登记走同一套规则。 */
+function normalizeGreetingImageInput(input: GreetingImageInput) {
+  return {
+    kind: String(input.kind ?? 'both').slice(0, 16),
+    path: String(input.path ?? '').slice(0, 500),
+    width: Math.max(0, Math.trunc(input.width ?? 0)),
+    height: Math.max(0, Math.trunc(input.height ?? 0)),
+    bytes: Math.max(0, Math.trunc(input.bytes ?? 0)),
+    createdBy: String(input.createdBy ?? '').slice(0, 255),
+    mediaType: String(input.mediaType ?? 'image').slice(0, 16),
+    name: String(input.name ?? '').slice(0, 255),
+    expiresAt: String(input.expiresAt ?? '').trim() || null,
+  };
+}
+
 /** 加一张图；同一个 path 不重复入库（返回已有那行）。 */
-export async function addGreetingImage(this: Database, input: {
-    kind: GreetingKind;
-    path: string;
-    width?: number;
-    height?: number;
-    bytes?: number;
-    createdBy?: string;
-    /** image / video / audio / file，默认 image */
-    mediaType?: string;
-    /** 原始文件名 / 链接标题 */
-    name?: string;
-    /** 链接型条目的预计过期时间（'YYYY-MM-DD HH:mm:ss'） */
-    expiresAt?: string;
-  }): Promise<GreetingImageRow> {
+export async function addGreetingImage(this: Database, input: GreetingImageInput): Promise<GreetingImageRow> {
     const path = input.path.slice(0, 500);
     const exists = await this.q<RowDataPacket[]>(
       `SELECT ${this.greetingColumns()} FROM ${this.t('greeting_images')} WHERE \`path\` = ? LIMIT 1`,
@@ -168,26 +185,58 @@ export async function addGreetingImage(this: Database, input: {
     );
     if (exists[0]) return exists[0] as unknown as GreetingImageRow;
 
+    const row = normalizeGreetingImageInput(input);
     await this.q<ResultSetHeader>(
       `INSERT INTO ${this.t('greeting_images')}
        (\`kind\`, \`path\`, \`width\`, \`height\`, \`bytes\`, \`enabled\`, \`created_by\`, \`media_type\`, \`name\`, \`expires_at\`)
        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
-      [
-        input.kind, path,
-        Math.max(0, Math.trunc(input.width ?? 0)),
-        Math.max(0, Math.trunc(input.height ?? 0)),
-        Math.max(0, Math.trunc(input.bytes ?? 0)),
-        (input.createdBy ?? '').slice(0, 255),
-        String(input.mediaType ?? 'image').slice(0, 16),
-        String(input.name ?? '').slice(0, 255),
-        String(input.expiresAt ?? '').trim() || null,
-      ],
+      [row.kind, row.path, row.width, row.height, row.bytes, row.createdBy, row.mediaType, row.name, row.expiresAt],
     );
     const rows = await this.q<RowDataPacket[]>(
       `SELECT ${this.greetingColumns()} FROM ${this.t('greeting_images')} WHERE \`path\` = ? LIMIT 1`,
-      [path],
+      [row.path],
     );
     return rows[0] as unknown as GreetingImageRow;
+  }
+
+/**
+ * 批量登记（消息附件自动入图库走这里）：同一个 path 不重复入库。
+ * 原来每条附件 3 次 SQL（SELECT 存在 / INSERT / SELECT 回读），带 3 个附件的消息就是 9 次；
+ * 这里合成 2 次：一次 SELECT 查这批 path 里已在库的，再一条多行 INSERT 写入新增的。
+ * 返回真正新插入的行数。
+ */
+export async function addGreetingImages(this: Database, items: GreetingImageInput[]): Promise<number> {
+    const rows = (items ?? [])
+      .map((input) => normalizeGreetingImageInput(input))
+      .filter((row) => row.path.length > 0);
+    if (rows.length === 0) return 0;
+    // 同一条消息里重复的链接只入库一次
+    const seen = new Set<string>();
+    const unique = rows.filter((row) => {
+      if (seen.has(row.path)) return false;
+      seen.add(row.path);
+      return true;
+    });
+    const found = await this.q<RowDataPacket[]>(
+      `SELECT \`path\` FROM ${this.t('greeting_images')}
+       WHERE \`path\` IN (${unique.map(() => '?').join(', ')})`,
+      unique.map((row) => row.path),
+    );
+    const existing = new Set(found.map((row) => String(row.path ?? '')));
+    const fresh = unique.filter((row) => !existing.has(row.path));
+    if (fresh.length === 0) return 0;
+    const placeholders = fresh.map(() => '(?, ?, ?, ?, ?, 1, ?, ?, ?, ?)').join(', ');
+    const params: Array<string | number | null> = [];
+    for (const row of fresh) {
+      params.push(row.kind, row.path, row.width, row.height, row.bytes, row.createdBy, row.mediaType, row.name, row.expiresAt);
+    }
+    const result = await this.q<ResultSetHeader>(
+      `INSERT INTO ${this.t('greeting_images')}
+       (\`kind\`, \`path\`, \`width\`, \`height\`, \`bytes\`, \`enabled\`, \`created_by\`, \`media_type\`, \`name\`, \`expires_at\`)
+       VALUES ${placeholders}`,
+      params,
+    );
+    return Number(result?.affectedRows ?? 0);
   }
 
 /** 按 path 找一行：压缩后文件名变了，得先看新名字有没有撞车。 */

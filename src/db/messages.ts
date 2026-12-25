@@ -318,24 +318,22 @@ export async function upsertMember(this: Database, ctx: MessageContext): Promise
     const groupOpenid = scene === 'group' ? text(ctx.targetOpenid, 255) : '';
     const inGroup = scene === 'group';
 
+    // 群名片和 QQ 名字分开存：群里 authorName 是群名片，私聊是 QQ 名字。
+    // 每个群的群名片也不一样：本群的上一次名片在 member_groups.group_card，按群单独比。
+    // 原来分两条 SELECT（member_groups 群名片 + members 两个名字）串行查，这里合并成一条 LEFT JOIN。
+    let oldName = '';
     if (name) {
-      // 群名片和 QQ 名字分开存：群里 authorName 是群名片，私聊是 QQ 名字。
-      // 每个群的群名片也不一样：本群的上一次名片在 member_groups.group_card，按群单独比。
-      let groupCard = '';
-      if (inGroup && groupOpenid) {
-        const cardRows = await this.q<RowDataPacket[]>(
-          `SELECT COALESCE(\`group_card\`, '') AS \`groupCard\` FROM ${this.t('member_groups')}
-           WHERE \`openid\` = ? AND \`group_openid\` = ? LIMIT 1`,
-          [openid, groupOpenid],
-        );
-        groupCard = String(cardRows[0]?.groupCard ?? '');
-      }
       const rows = await this.q<RowDataPacket[]>(
-        `SELECT \`group_name\` AS \`groupName\`, \`c2c_name\` AS \`c2cName\`,
-                \`last_group_openid\` AS \`lastGroup\`
-         FROM ${this.t('members')} WHERE \`openid\` = ? LIMIT 1`,
-        [openid],
+        `SELECT m.\`group_name\` AS \`groupName\`, m.\`c2c_name\` AS \`c2cName\`,
+                m.\`last_group_openid\` AS \`lastGroup\`,
+                COALESCE(mg.\`group_card\`, '') AS \`groupCard\`
+         FROM ${this.t('members')} m
+         LEFT JOIN ${this.t('member_groups')} mg
+           ON mg.\`openid\` = m.\`openid\` AND mg.\`group_openid\` = ?
+         WHERE m.\`openid\` = ? LIMIT 1`,
+        [inGroup && groupOpenid ? groupOpenid : '', openid],
       );
+      const groupCard = String(rows[0]?.groupCard ?? '');
       const state: MemberNameState | null = rows.length === 0
         ? null
         : {
@@ -344,19 +342,23 @@ export async function upsertMember(this: Database, ctx: MessageContext): Promise
             lastGroupOpenid: String(rows[0]?.lastGroup ?? ''),
           };
       // 有本群旧名片就按本群名片比；老数据没回填到名片时沿用「同一个群才比」兜底
-      const oldName = inGroup && groupCard
+      oldName = inGroup && groupCard
         ? (shouldRecordRename(groupCard, name, null) ? groupCard : '')
         : renameInScene(scene, groupOpenid, name, state);
-      if (oldName) {
-        await this.q(
-          `INSERT INTO ${this.t('member_names')} (\`openid\`, \`scene\`, \`old_name\`, \`new_name\`) VALUES (?, ?, ?, ?)`,
-          [openid, scene, oldName, name],
-        );
-      }
+    }
+
+    // 三条写库互不依赖：改名记录（只在改名时）+ members upsert + member_groups upsert。
+    // 并发发出去（连接池 5 个连接），把 3 次串行等待合成 1 次往返，顺序无关。
+    const writes: Array<Promise<unknown>> = [];
+    if (oldName) {
+      writes.push(this.q(
+        `INSERT INTO ${this.t('member_names')} (\`openid\`, \`scene\`, \`old_name\`, \`new_name\`) VALUES (?, ?, ?, ?)`,
+        [openid, scene, oldName, name],
+      ));
     }
 
     // 两个名字列各自只被对应场景写入，空值不覆盖；`name` 留作最近一次说话的名字
-    await this.q(
+    writes.push(this.q(
       `INSERT INTO ${this.t('members')}
          (\`openid\`, \`name\`, \`scene\`, \`group_name\`, \`c2c_name\`, \`last_group_openid\`, \`message_count\`)
        VALUES (?, ?, ?, ?, ?, ?, 1)
@@ -367,19 +369,20 @@ export async function upsertMember(this: Database, ctx: MessageContext): Promise
          \`last_group_openid\`=IF(VALUES(\`last_group_openid\`) = '', \`last_group_openid\`, VALUES(\`last_group_openid\`)),
          \`message_count\`=\`message_count\` + 1`,
       [openid, name, scene, inGroup ? name : '', inGroup ? '' : name, groupOpenid],
-    );
+    ));
 
     // 「谁在哪个群」单独记一份：同一个人可以待过多个群，群友档案和选人组件都按这个分类；
     // 每个群的群名片单独存 group_card（同一个人在不同群的群名片不一样）
     if (inGroup && groupOpenid) {
-      await this.q(
+      writes.push(this.q(
         `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`, \`group_card\`)
          VALUES (?, ?, 1, ?)
          ON DUPLICATE KEY UPDATE \`message_count\` = \`message_count\` + 1, \`in_group\` = 1, \`left_at\` = NULL,
            \`group_card\` = IF(VALUES(\`group_card\`) = '', \`group_card\`, VALUES(\`group_card\`))`,
         [openid, groupOpenid, name],
-      );
+      ));
     }
+    await Promise.all(writes);
   }
 
 export async function recordCommand(this: Database, command: string, ctx: MessageContext): Promise<void> {

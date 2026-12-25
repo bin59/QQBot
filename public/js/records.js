@@ -724,66 +724,89 @@
     });
     renderMemberTable();
   }
-  function renderMemberTable() {
-    var rows = filteredMembers();
-    $('memberHint').textContent = '显示 ' + rows.length + ' / ' + memberCache.length + ' 位 · 点击任意一行看完整档案（ID / 每项资料变更历史）· 勾选左侧可批量踢出';
-    $('memberBody').innerHTML = rows.map(function (m) {
-      var lv = memberLevel(Number(m.exp) || 0);
-      var tags = parseTags(m.tagsJson).slice(0, 3);
-      var primary = m.groupName || m.c2cName || m.name || '某位群友';
-      var alt = (m.groupName && m.c2cName && m.c2cName !== m.groupName)
-        ? (m.scene === 'c2c' ? '群名片 ' + m.groupName : 'QQ名字 ' + m.c2cName) : '';
-      var groupIds = String(m.groupIds || '').split('|').filter(Boolean);
-      var groupItems = String(m.groupList || '').split('|').filter(Boolean).map(function (item) {
-        return { flag: item.charAt(0), name: item.slice(1) };
-      });
-      if (!groupItems.length) {
-        groupItems = String(m.groupNames || '').split('|').filter(Boolean).map(function (name) { return { flag: '+', name: name }; });
-      }
-      var chips = groupItems.slice(0, 2).map(function (g) {
-        var cls = g.flag === '+' ? 'green' : (g.flag === 'x' ? 'red' : 'ghost');
-        var suffix = g.flag === '+' ? '' : (g.flag === 'x' ? ' · 已被踢出（档案保留）' : ' · 已退出（档案保留）');
-        return '<span class="tag ' + cls + '" title="' + esc(g.name + suffix) + '">' + esc(g.name) + '</span>';
-      }).join('');
-      if (groupItems.length > 2) {
-        chips += '<span class="tag" title="' + esc(groupItems.map(function (g) {
-          return g.name + (g.flag === '+' ? '' : (g.flag === 'x' ? '（已被踢出）' : '（已退出）'));
-        }).join(' / ')) + '">+' + (groupItems.length - 2) + '</span>';
-      }
-      var key = memberPickKey(m.openid, m.scene);
-      var picked = !!memberPicked[key];
-      return '<tr data-openid="' + esc(m.openid) + '" data-scene="' + esc(m.scene) + '" data-group="' + esc(groupIds[0] || '') + '"' + (picked ? ' class="picked"' : '') + '>' +
-        '<td class="pick-cell"><input type="checkbox" class="member-pick" data-pick-openid="' + esc(m.openid) + '" data-pick-scene="' + esc(m.scene) + '" data-pick-name="' + esc(primary) + '"' + (picked ? ' checked' : '') + '></td>' +
-        '<td><div class="member-who">' + avatarHtml(primary) + '<div><b>' + esc(primary) + '</b>' +
-          memberFlagTags(m, memberMuteCache[m.openid]) + ' ' +
-          (alt ? ' <span class="tag" title="同一人的另一个名字">' + esc(alt) + '</span>' : '') +
-          (m.nameChanges ? ' <span class="tag" title="点开看改名记录">改名×' + m.nameChanges + '</span>' : '') +
-          '<div class="member-note">' + (m.qqUin ? 'QQ ' + esc(m.qqUin) + ' · ' : '') + (m.note ? esc(m.note) : 'Lv.' + lv.level + ' ' + lv.name) +
-            (tags.length ? ' ' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join(' ') : '') + '</div>' +
-          '</div></div></td>' +
-        '<td>' + memberRowStatus(m) + ' ' + chips + (m.c2cName ? ' <span class="tag orange" title="私聊过">私聊</span>' : '') + '</td>' +
-        '<td class="mono">' + (m.messageCount || 0) + '</td>' +
-        '<td class="mono">' + (m.points || 0) + '</td>' +
-        '<td class="mono">Lv.' + lv.level + '</td>' +
-        '<td class="mono">' + (m.commandCount || 0) + '</td>' +
-        '<td>' + (m.bindingCount ? '<span class="tag green">×' + m.bindingCount + '</span>' : '<span class="tag">—</span>') + '</td>' +
-        '<td class="mono" style="font-size:11px">' + esc(shortTime(m.lastSpeakAt || m.lastSeen).slice(5, 16)) + '</td>' +
-        '<td class="mono" style="font-size:11px">' + esc(shortTime(m.lastSeen).slice(5, 16)) + '</td>' +
-        '<td><button class="star' + (m.favorite ? ' on' : '') + '" data-star="' + esc(m.openid) + '" data-star-scene="' + esc(m.scene) + '" title="切换收藏">' + (m.favorite ? '★' : '☆') + '</button></td></tr>';
-    }).join('') || '<tr><td colspan="11">没有符合条件的群友</td></tr>';
-    $('memberBody').querySelectorAll('tr[data-openid]').forEach(function (tr) {
+  // 群友表分块渲染：后端仍返回全量（limit=all），前端先渲染 200 行，滚到底 / 点按钮再追加，
+  // 避免 1000+ 行一次性 innerHTML + 绑事件（筛选、全选、批量踢出语义不变）。
+  var MEMBER_PAGE_SIZE = 200;
+  var memberRenderRows = [];
+  var memberRenderShown = 0;
+  var memberMoreObserver = null;
+
+  function memberRowHtml(m) {
+    var lv = memberLevel(Number(m.exp) || 0);
+    var tags = parseTags(m.tagsJson).slice(0, 3);
+    var primary = m.groupName || m.c2cName || m.name || '某位群友';
+    var alt = (m.groupName && m.c2cName && m.c2cName !== m.groupName)
+      ? (m.scene === 'c2c' ? '群名片 ' + m.groupName : 'QQ名字 ' + m.c2cName) : '';
+    var groupIds = String(m.groupIds || '').split('|').filter(Boolean);
+    var groupItems = String(m.groupList || '').split('|').filter(Boolean).map(function (item) {
+      return { flag: item.charAt(0), name: item.slice(1) };
+    });
+    if (!groupItems.length) {
+      groupItems = String(m.groupNames || '').split('|').filter(Boolean).map(function (name) { return { flag: '+', name: name }; });
+    }
+    var chips = groupItems.slice(0, 2).map(function (g) {
+      var cls = g.flag === '+' ? 'green' : (g.flag === 'x' ? 'red' : 'ghost');
+      var suffix = g.flag === '+' ? '' : (g.flag === 'x' ? ' · 已被踢出（档案保留）' : ' · 已退出（档案保留）');
+      return '<span class="tag ' + cls + '" title="' + esc(g.name + suffix) + '">' + esc(g.name) + '</span>';
+    }).join('');
+    if (groupItems.length > 2) {
+      chips += '<span class="tag" title="' + esc(groupItems.map(function (g) {
+        return g.name + (g.flag === '+' ? '' : (g.flag === 'x' ? '（已被踢出）' : '（已退出）'));
+      }).join(' / ')) + '">+' + (groupItems.length - 2) + '</span>';
+    }
+    var key = memberPickKey(m.openid, m.scene);
+    var picked = !!memberPicked[key];
+    return '<tr data-openid="' + esc(m.openid) + '" data-scene="' + esc(m.scene) + '" data-group="' + esc(groupIds[0] || '') + '"' + (picked ? ' class="picked"' : '') + '>' +
+      '<td class="pick-cell"><input type="checkbox" class="member-pick" data-pick-openid="' + esc(m.openid) + '" data-pick-scene="' + esc(m.scene) + '" data-pick-name="' + esc(primary) + '"' + (picked ? ' checked' : '') + '></td>' +
+      '<td><div class="member-who">' + avatarHtml(primary) + '<div><b>' + esc(primary) + '</b>' +
+        memberFlagTags(m, memberMuteCache[m.openid]) + ' ' +
+        (alt ? ' <span class="tag" title="同一人的另一个名字">' + esc(alt) + '</span>' : '') +
+        (m.nameChanges ? ' <span class="tag" title="点开看改名记录">改名×' + m.nameChanges + '</span>' : '') +
+        '<div class="member-note">' + (m.qqUin ? 'QQ ' + esc(m.qqUin) + ' · ' : '') + (m.note ? esc(m.note) : 'Lv.' + lv.level + ' ' + lv.name) +
+          (tags.length ? ' ' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join(' ') : '') + '</div>' +
+        '</div></div></td>' +
+      '<td>' + memberRowStatus(m) + ' ' + chips + (m.c2cName ? ' <span class="tag orange" title="私聊过">私聊</span>' : '') + '</td>' +
+      '<td class="mono">' + (m.messageCount || 0) + '</td>' +
+      '<td class="mono">' + (m.points || 0) + '</td>' +
+      '<td class="mono">Lv.' + lv.level + '</td>' +
+      '<td class="mono">' + (m.commandCount || 0) + '</td>' +
+      '<td>' + (m.bindingCount ? '<span class="tag green">×' + m.bindingCount + '</span>' : '<span class="tag">—</span>') + '</td>' +
+      '<td class="mono" style="font-size:11px">' + esc(shortTime(m.lastSpeakAt || m.lastSeen).slice(5, 16)) + '</td>' +
+      '<td class="mono" style="font-size:11px">' + esc(shortTime(m.lastSeen).slice(5, 16)) + '</td>' +
+      '<td><button class="star' + (m.favorite ? ' on' : '') + '" data-star="' + esc(m.openid) + '" data-star-scene="' + esc(m.scene) + '" title="切换收藏">' + (m.favorite ? '★' : '☆') + '</button></td></tr>';
+  }
+
+  function updateMemberHintText() {
+    var total = memberRenderRows.length;
+    var more = memberRenderShown < total;
+    $('memberHint').textContent = '已显示 ' + memberRenderShown + ' / ' + total + ' 位（共 ' + memberCache.length + ' 位）' +
+      (more ? ' · 滚动到底自动加载' : '') +
+      ' · 点击任意一行看完整档案（ID / 每项资料变更历史）· 勾选左侧可批量踢出';
+  }
+
+  function memberSyncPickAll() {
+    var pickAll = $('memberPickAll');
+    if (!pickAll) return;
+    pickAll.checked = memberRenderRows.length > 0 && memberRenderRows.every(function (x) {
+      return !!memberPicked[memberPickKey(x.openid, x.scene)];
+    });
+    pickAll.onchange = function () { memberPickAllVisible(pickAll.checked); };
+  }
+
+  function bindMemberRows(scope) {
+    scope.querySelectorAll('tr[data-openid]').forEach(function (tr) {
       tr.onclick = function (event) {
         if (event.target.closest('[data-star]') || event.target.closest('.pick-cell')) return;
         openMemberDetail(tr.dataset.openid, tr.dataset.scene, tr.dataset.group || '');
       };
     });
-    $('memberBody').querySelectorAll('[data-star]').forEach(function (btn) {
+    scope.querySelectorAll('[data-star]').forEach(function (btn) {
       btn.onclick = function (event) {
         event.stopPropagation();
         toggleMemberStar(btn.dataset.star, btn.dataset.starScene);
       };
     });
-    $('memberBody').querySelectorAll('.member-pick').forEach(function (box) {
+    scope.querySelectorAll('.member-pick').forEach(function (box) {
       box.onchange = function (event) {
         event.stopPropagation();
         var key = memberPickKey(box.dataset.pickOpenid, box.dataset.pickScene);
@@ -792,17 +815,65 @@
         var tr = box.closest('tr');
         if (tr) tr.classList.toggle('picked', box.checked);
         renderMemberBatchBar();
-        var pickAll = $('memberPickAll');
-        if (pickAll) {
-          pickAll.checked = rows.length > 0 && rows.every(function (x) { return !!memberPicked[memberPickKey(x.openid, x.scene)]; });
-        }
+        memberSyncPickAll();
       };
     });
-    var pickAll = $('memberPickAll');
-    if (pickAll) {
-      pickAll.checked = rows.length > 0 && rows.every(function (x) { return !!memberPicked[memberPickKey(x.openid, x.scene)]; });
-      pickAll.onchange = function () { memberPickAllVisible(pickAll.checked); };
+  }
+
+  function appendMemberChunk() {
+    var tbody = $('memberBody');
+    if (!tbody) return;
+    if (memberRenderShown >= memberRenderRows.length) {
+      updateMemberHintText();
+      return;
     }
+    if (memberMoreObserver) { memberMoreObserver.disconnect(); memberMoreObserver = null; }
+    var oldMore = tbody.querySelector('.member-more-row');
+    if (oldMore) oldMore.remove();
+    var start = memberRenderShown;
+    var end = Math.min(memberRenderRows.length, start + MEMBER_PAGE_SIZE);
+    var slice = memberRenderRows.slice(start, end);
+    memberRenderShown = end;
+    var remain = memberRenderRows.length - memberRenderShown;
+    var html = slice.map(memberRowHtml).join('');
+    if (remain > 0) {
+      html += '<tr class="member-more-row"><td colspan="11">' +
+        '<button class="btn sm" id="memberMoreBtn">继续加载（还有 ' + remain + ' 位）</button>' +
+        '<span class="hint" style="margin-left:8px">继续向下滚动也会自动加载</span></td></tr>';
+    }
+    tbody.insertAdjacentHTML('beforeend', html);
+    bindMemberRows(tbody);
+    updateMemberHintText();
+    var moreRow = tbody.querySelector('.member-more-row');
+    if (moreRow) {
+      var btn = $('memberMoreBtn');
+      if (btn) btn.onclick = function () { appendMemberChunk(); };
+      if (typeof IntersectionObserver === 'function') {
+        memberMoreObserver = new IntersectionObserver(function (entries) {
+          if (entries.some(function (entry) { return entry.isIntersecting; })) appendMemberChunk();
+        }, { rootMargin: '200px 0px' });
+        memberMoreObserver.observe(moreRow);
+      }
+    }
+  }
+
+  function renderMemberTable() {
+    var rows = filteredMembers();
+    memberRenderRows = rows;
+    memberRenderShown = 0;
+    if (memberMoreObserver) { memberMoreObserver.disconnect(); memberMoreObserver = null; }
+    var tbody = $('memberBody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="11">没有符合条件的群友</td></tr>';
+      updateMemberHintText();
+      memberSyncPickAll();
+      renderMemberBatchBar();
+      return;
+    }
+    appendMemberChunk();
+    memberSyncPickAll();
     renderMemberBatchBar();
   }
   function rarityBadge(rarity) {

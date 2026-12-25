@@ -7,6 +7,7 @@
  * 文件名用内容 sha1：同一张图重复收到只留一份；静态出口 `/msg-media/` 只认白名单文件名。
  */
 import type { BotDatabase, GreetingKind } from '../db';
+import type { GreetingImageInput } from '../db/greeting';
 import { historyMediaType } from '../db';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -196,6 +197,8 @@ export function attachmentExpiresAt(receivedAt: string): string {
  * 不管会不会过期，收到就先入档，界面上每个显示「预计过期时间」；
  * 想留到本地时再在图库里勾选「缓存到磁盘」。
  * 返回成功登记（含已在库）的条数。
+ *
+ * 批量走 db.addGreetingImages（整条消息 2 次 SQL），旧桩只实现单条时退回逐条登记。
  */
 export async function registerAttachmentLinks(
   db: BotDatabase,
@@ -203,29 +206,45 @@ export async function registerAttachmentLinks(
   receivedAt: string,
 ): Promise<number> {
   if (!attachments || attachments.length === 0) return 0;
-  if (typeof db.addGreetingImage !== 'function') return 0;
+  const canBatch = typeof db.addGreetingImages === 'function';
+  if (!canBatch && typeof db.addGreetingImage !== 'function') return 0;
   const expiresAt = attachmentExpiresAt(receivedAt);
-  let count = 0;
+  const rows: GreetingImageInput[] = [];
   for (const item of attachments) {
     const url = String(item.url ?? '').trim();
     if (!/^https?:\/\//i.test(url)) continue;
     const contentType = String(item.contentType ?? '');
     const filename = String(item.filename ?? '');
+    rows.push({
+      kind: 'media' as GreetingKind,
+      path: url.slice(0, 500),
+      width: Number(item.width ?? 0) || 0,
+      height: Number(item.height ?? 0) || 0,
+      bytes: Number(item.size ?? 0) || 0,
+      createdBy: 'message:attach',
+      mediaType: historyMediaType(contentType, filename || url),
+      name: filename.slice(0, 255),
+      expiresAt,
+    });
+  }
+  if (rows.length === 0) return 0;
+
+  let count = 0;
+  if (canBatch) {
     try {
-      await db.addGreetingImage({
-        kind: 'media' as GreetingKind,
-        path: url.slice(0, 500),
-        width: Number(item.width ?? 0) || 0,
-        height: Number(item.height ?? 0) || 0,
-        bytes: Number(item.size ?? 0) || 0,
-        createdBy: 'message:attach',
-        mediaType: historyMediaType(contentType, filename || url),
-        name: filename.slice(0, 255),
-        expiresAt,
-      });
-      count += 1;
+      await db.addGreetingImages(rows);
+      count = rows.length;
     } catch {
       // 登记失败不影响收消息
+    }
+  } else {
+    for (const row of rows) {
+      try {
+        await db.addGreetingImage(row);
+        count += 1;
+      } catch {
+        // 登记失败不影响收消息
+      }
     }
   }
   // 媒体库外链只增不删会无限膨胀：按节流触发一次保留策略清理（只删外链记录，不动本地文件）

@@ -635,6 +635,9 @@
   .member-table.compact tr.picked td { background: var(--accent-soft); }
   .member-table.compact .pick-cell { width: 24px; text-align: center; padding-left: 2px; padding-right: 2px; }
   .member-table.compact .pick-cell input, .member-table.compact .kick-pick { width: auto; margin: 0; }
+  /* 群友表分块加载：表尾「继续加载」行不响应整行点击 / 悬停高亮 */
+  .member-table.compact .member-more-row td { text-align: center; padding: 8px 6px; cursor: default; }
+  .member-table tbody tr.member-more-row:hover td { background: transparent; }
   .member-batch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
   .member-batch b { color: var(--text); }
   .kick-confirm { margin-top: 10px; border: 1px solid var(--red); border-radius: 4px; padding: 10px 12px; background: rgba(255,95,130,.06); }

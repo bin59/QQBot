@@ -1146,6 +1146,7 @@ export class Database {
   declare saveSetting: StripThis<typeof greeting.saveSetting>;
   declare greetingColumns: StripThis<typeof greeting.greetingColumns>;
   declare addGreetingImage: StripThis<typeof greeting.addGreetingImage>;
+  declare addGreetingImages: StripThis<typeof greeting.addGreetingImages>;
   declare getGreetingImageByPath: StripThis<typeof greeting.getGreetingImageByPath>;
   declare getGreetingImageById: StripThis<typeof greeting.getGreetingImageById>;
   declare listHistoryImageAttachments: StripThis<typeof greeting.listHistoryImageAttachments>;

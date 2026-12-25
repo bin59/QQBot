@@ -14,20 +14,43 @@ import { fitImageSize } from '../imageSize';
 
 export const MEDIA_BASE_SETTING = 'media_base';
 
+/** 读媒体基址的内存缓存时长：图库每个请求都要读，5 秒内复用；setMediaBase 写入后立即失效。 */
+export const MEDIA_BASE_CACHE_MS = 5000;
+interface MediaBaseCacheEntry {
+  value: string;
+  expiresAt: number;
+}
+let mediaBaseCache = new WeakMap<BotDatabase, MediaBaseCacheEntry>();
+
+/** 清浏览器基址缓存：不传 db 清空全部（测试用）；写入路径用 setMediaBase 内部失效即可。 */
+export function clearMediaBaseCache(db?: BotDatabase): void {
+  if (db) mediaBaseCache.delete(db);
+  else mediaBaseCache = new WeakMap<BotDatabase, MediaBaseCacheEntry>();
+}
+
+function normalizeMediaBase(raw: unknown): string {
+  return String(raw ?? '').trim().replace(/\/+$/, '');
+}
+
 /** 读媒体基址：去掉末尾斜杠；没配返回空串（此时相对路径的图发不出去）。 */
 export async function getMediaBase(db: BotDatabase): Promise<string> {
+  const now = Date.now();
+  const cached = mediaBaseCache.get(db);
+  if (cached && cached.expiresAt > now) return cached.value;
   const row = await db.getSetting(MEDIA_BASE_SETTING);
-  const value = String(row?.value ?? '').trim();
-  return value.replace(/\/+$/, '');
+  const value = normalizeMediaBase(row?.value);
+  mediaBaseCache.set(db, { value, expiresAt: now + MEDIA_BASE_CACHE_MS });
+  return value;
 }
 
 /** 写媒体基址：只接受 http(s)，末尾斜杠自动去掉。返回规范化后的值。 */
 export async function setMediaBase(db: BotDatabase, base: string): Promise<string> {
-  const value = String(base ?? '').trim().replace(/\/+$/, '');
+  const value = normalizeMediaBase(base);
   if (value && !/^https?:\/\//i.test(value)) {
     throw new Error('媒体基址要以 http:// 或 https:// 开头');
   }
   await db.saveSetting(MEDIA_BASE_SETTING, value);
+  mediaBaseCache.delete(db);
   return value;
 }
 
