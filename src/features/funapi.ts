@@ -27,7 +27,7 @@ export interface FunApiInput {
   pathname: string;
   query: URLSearchParams;
   /** POST 时的 JSON 请求体（目前只有 /api/fun/digest/send 用） */
-  body?: Record<string, any>;
+  body?: Record<string, unknown>;
   /** 发播报要用的机器人（拿 settings 与 sendTo）；不上传就不支持立即发送 */
   bot?: QQBot;
   db: BotDatabase;
@@ -55,7 +55,7 @@ function clampLimit(value: string | null, fallback: number, max: number): number
 /** 群名 / 群号映射：投票、宠物、炸弹都按 group_openid 存，后台展示要能认出是哪个群。 */
 async function groupLabels(db: BotDatabase): Promise<Map<string, string>> {
   const map = new Map<string, string>();
-  if (typeof (db as any).getGroups !== 'function') return map;
+  if (typeof db.getGroups !== 'function') return map;
   try {
     const groups = await db.getGroups();
     for (const group of groups || []) {

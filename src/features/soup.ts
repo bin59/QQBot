@@ -35,7 +35,7 @@ const FALLBACK_SOUP: SoupSettings = {
 
 /** 当前生效的海龟汤参数（网页后台改了即时生效；没配就用默认）。 */
 export function soupSettingsOf(bot: QQBot): SoupSettings {
-  const value = bot && bot.settings && typeof bot.settings.get === 'function' ? (bot.settings.get() as any).soup : null;
+  const value = bot?.settings?.get?.()?.soup;
   return { ...FALLBACK_SOUP, ...(value ?? {}) };
 }
 
@@ -95,7 +95,7 @@ async function logSoupAi(
   question: string, answer: string, ok: boolean, error: string, latencyMs: number,
 ): Promise<void> {
   try {
-    if (typeof (db as any).insertAiLog !== 'function') return;
+    if (typeof db.insertAiLog !== 'function') return;
     await db.insertAiLog({
       scene: ctx.scene, groupOpenid: ctx.scene === 'group' ? ctx.targetOpenid : '',
       userOpenid: ctx.userOpenid, userName: ctx.authorName || '',
@@ -112,8 +112,8 @@ interface JudgeCall { reply: string; error?: string; latencyMs: number }
 async function callSoupAi(
   bot: QQBot, db: BotDatabase, ctx: MessageContext, system: string, user: string,
 ): Promise<JudgeCall> {
-  const current = bot && bot.settings && typeof bot.settings.get === 'function' ? (bot.settings.get() as any) : null;
-  const ai = current?.ai ?? (bot as any)?.config?.ai;
+  const current = bot?.settings?.get?.();
+  const ai = current?.ai?.apiKey ? current.ai : bot?.config?.ai;
   if (!ai || !ai.apiKey) return { reply: '', error: 'AI 未配置密钥（网页「设置 → 大模型接入」）', latencyMs: 0 };
   const started = Date.now();
   try {
@@ -123,7 +123,7 @@ async function callSoupAi(
     return { reply, latencyMs };
   } catch (error) {
     const latencyMs = Date.now() - started;
-    const message = String((error as any)?.message ?? error).slice(0, 180);
+    const message = String(error instanceof Error ? error.message : error).slice(0, 180);
     void logSoupAi(db, ctx, ai.model ?? '', user, '', false, message, latencyMs);
     return { reply: '', error: message, latencyMs };
   }

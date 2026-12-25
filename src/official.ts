@@ -4,6 +4,7 @@
  * 覆盖 2026-12-11 的「群机器人状态与权限事件」、2026-12-18 的「自动建议 / 事件下线」，
  * 以及相关接口的新字段。这里只放纯函数，方便单测，不碰网络与数据库。
  */
+import { asObj } from './types';
 
 /** 20261211 新增的 4 类事件，Intent 都是 GROUP_AND_C2C_EVENT (1<<25)，默认已订阅。 */
 export const OFFICIAL_GROUP_EVENTS = [
@@ -52,9 +53,10 @@ export function formatPermissions(value: unknown): string {
   const list = Array.isArray(value) ? value : [];
   if (list.length === 0) return '无权限快照';
   return list
-    .map((item: any) => {
-      const raw = String(item?.permission ?? '');
-      const authorized = item?.group_authorized ?? item?.enabled;
+    .map((entry: unknown) => {
+      const item = asObj(entry);
+      const raw = String(item.permission ?? '');
+      const authorized = item.group_authorized ?? item.enabled;
       const mark = authorized === undefined ? '' : authorized ? '已授权' : '未授权';
       return `${labelOf(PERMISSION_LABELS, raw)}${mark ? `（${mark}）` : ''}`;
     })
@@ -66,7 +68,7 @@ export function formatPermissionChanges(value: unknown): string {
   const list = Array.isArray(value) ? value : [];
   if (list.length === 0) return '无权限项变更';
   return list
-    .map((item: any) => `${labelOf(PERMISSION_LABELS, item?.permission)}${item?.enabled ? '开启' : '关闭'}`)
+    .map((entry: unknown) => { const item = asObj(entry); return `${labelOf(PERMISSION_LABELS, item.permission)}${item.enabled ? '开启' : '关闭'}`; })
     .join('、');
 }
 
@@ -74,7 +76,7 @@ export function formatPermissionChanges(value: unknown): string {
  * 新事件的人话描述；认不出来返回空串，交给调用方沿用旧逻辑。
  * d 是 payload.d（事件体）。
  */
-export function describeOfficialEvent(type: string | undefined, d: Record<string, any> = {}): string {
+export function describeOfficialEvent(type: string | undefined, d: Record<string, unknown> = {}): string {
   switch (type) {
     case 'GROUP_BOT_PROACTIVE_MSG_CHANGE': {
       const now = d.allow_proactive_msg === true;
@@ -103,7 +105,7 @@ export function describeOfficialEvent(type: string | undefined, d: Record<string
 }
 
 /** 群公告列表（GET /v2/groups/{openid}/announces）的单条展示。 */
-export function formatAnnouncement(item: Record<string, any>, index: number): string {
+export function formatAnnouncement(item: Record<string, unknown>, index: number): string {
   const kind = item?.type === 'instruction' ? '入群须知' : '公告';
   const tag = item?.pinned ? ' [置顶]' : '';
   const who = String(item?.publisher_name ?? '') || shortOpenid(item?.publisher_openid);
@@ -115,7 +117,7 @@ export function formatAnnouncement(item: Record<string, any>, index: number): st
 }
 
 /** 用户基本信息（GET /v2/users/{openid}/info）的展示。 */
-export function formatUserInfo(value: Record<string, any>): string {
+export function formatUserInfo(value: Record<string, unknown>): string {
   const name = String(value?.username ?? '') || '未知昵称';
   const proactive = value?.allow_proactive_msg === true ? '接收主动推送' : '不接收主动推送';
   const union = value?.union_openid ? ` · union ${shortOpenid(value.union_openid)}` : '';
@@ -123,7 +125,7 @@ export function formatUserInfo(value: Record<string, any>): string {
 }
 
 /** 群资料 / 机器人状态：把 20261211 新增字段并成一段人话。 */
-export function formatGroupState(info: Record<string, any>, state: Record<string, any>): string {
+export function formatGroupState(info: Record<string, unknown>, state: Record<string, unknown>): string {
   const lines = [
     `群名：${String(info?.group_name ?? info?.name ?? '') || '接口未返回'}`,
     `群主：${info?.owner_openid ? shortOpenid(info.owner_openid) : '接口未返回'}` +
@@ -164,7 +166,7 @@ export function normalizeSuggestPrompt(value: unknown): { items: SuggestPrompt[]
   const items: SuggestPrompt[] = [];
   for (const entry of raw) {
     const text = String(
-      typeof entry === 'string' ? entry : (entry && typeof entry === 'object' ? (entry as any).text : ''),
+      typeof entry === 'string' ? entry : (entry && typeof entry === 'object' ? asObj(entry).text : ''),
     ).trim();
     if (!text) return { items: [], error: '自动建议不能为空' };
     if (text.length > 20) return { items: [], error: `自动建议每条最多 20 个汉字：${text.slice(0, 10)}…` };

@@ -2,7 +2,7 @@ import type { Router } from '../router';
 import type { BotDatabase } from '../db';
 import type { Logger } from '../logger';
 import type { Plugin } from '../plugins';
-import type { MessageContext } from '../types';
+import { asObj, type MessageContext } from '../types';
 import type { AiSettings } from '../settings';
 import { shouldIgnore } from '../text';
 import { FAVOR_RULES, favorPromptFor } from '../favor';
@@ -36,13 +36,16 @@ export async function chatCompletion(source: AiConfigSource, messages: ChatMessa
     signal: AbortSignal.timeout(ai.timeoutMs),
   });
   const text = await response.text();
-  let data: any = {};
+  let data: Record<string, unknown> = {};
   try { data = text ? JSON.parse(text) : {}; } catch { /* 下面统一报错 */ }
   if (!response.ok || data?.error) {
-    const detail = data?.error?.message ?? data?.message ?? `HTTP ${response.status}`;
+    const err = asObj(data.error);
+    const detail = err.message ?? data.message ?? `HTTP ${response.status}`;
     throw new Error(`AI 接口失败: ${String(detail).slice(0, 160)}`);
   }
-  const answer = data?.choices?.[0]?.message?.content;
+  const choices = Array.isArray(data.choices) ? data.choices : [];
+  const first = asObj(choices[0]);
+  const answer = asObj(first.message).content;
   if (typeof answer !== 'string' || !answer.trim()) throw new Error('AI 接口未返回内容');
   return answer.trim();
 }
@@ -51,8 +54,7 @@ function parseHistory(json: string): ChatMessage[] {
   try {
     const value = JSON.parse(json);
     return Array.isArray(value)
-      ? value.filter((item: any) => item && typeof item.content === 'string' &&
-          ['user', 'assistant'].includes(item.role)).slice(-40)
+      ? value.filter((item: unknown) => { const row = asObj(item); return typeof row.content === 'string' && ['user', 'assistant'].includes(String(row.role)); }).slice(-40)
       : [];
   } catch {
     return [];

@@ -1,5 +1,5 @@
 import type { BotDatabase } from './db';
-import type { MessageContext, Scene } from './types';
+import { asObj, payloadData, type MessageContext, type Scene } from './types';
 
 /**
  * 把「@某人 / 昵称 / OpenID / 我 / 本群」统一解析成真正的 OpenID。
@@ -19,16 +19,17 @@ export function stripMentions(text: string): string {
   return text.replace(/<@[A-Za-z0-9_-]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-function mentionList(ctx: MessageContext): any[] {
-  const data = (ctx.payload as any)?.d;
+function mentionList(ctx: MessageContext): unknown[] {
+  const data = payloadData(ctx.payload);
   return Array.isArray(data?.mentions) ? data.mentions : [];
 }
 
 /** 消息里被 @ 的成员列表（跳过 @机器人 自己）。 */
 export function mentionedMembers(ctx: MessageContext): Array<{ openid: string; name: string }> {
   const result: Array<{ openid: string; name: string }> = [];
-  for (const item of mentionList(ctx)) {
-    if (!item || item.is_you === true) continue;
+  for (const raw of mentionList(ctx)) {
+    const item = asObj(raw);
+    if (item.is_you === true) continue;
     const openid = String(item.member_openid ?? item.id ?? '').trim();
     if (!openid) continue;
     result.push({ openid, name: String(item.member_nickname ?? item.username ?? '') });
@@ -43,7 +44,8 @@ export function mentionedMember(ctx: MessageContext): { openid: string; name: st
 
 /** 按 OpenID 在 mentions 里找昵称（发命令时 @ 过就能拿到）。 */
 export function mentionName(ctx: MessageContext, openid: string): string {
-  for (const item of mentionList(ctx)) {
+  for (const raw of mentionList(ctx)) {
+    const item = asObj(raw);
     if (!item) continue;
     const id = String(item.member_openid ?? item.id ?? '').trim();
     if (id === openid) return String(item.member_nickname ?? item.username ?? '');

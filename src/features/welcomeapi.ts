@@ -22,7 +22,7 @@ export interface WelcomeApiInput {
   method: string;
   pathname: string;
   query: URLSearchParams;
-  body?: Record<string, any>;
+  body?: Record<string, unknown>;
   bot?: QQBot;
   db: BotDatabase;
   log: Logger;
@@ -59,9 +59,9 @@ async function groupRows(db: BotDatabase): Promise<GroupRow[]> {
 function parseJoinEvent(row: EventRow): {
   userOpenid: string; name: string; groupOpenid: string; receivedAt: string;
 } {
-  let data: Record<string, any> = {};
+  let data: Record<string, unknown> = {};
   try {
-    data = (JSON.parse(row.rawJson || '{}') ?? {}) as Record<string, any>;
+    data = (JSON.parse(row.rawJson || '{}') ?? {}) as Record<string, unknown>;
   } catch { /* 坏 JSON 就只用行上的字段 */ }
   const openid = String(row.userOpenid || data.member_openid || data.user_openid || '');
   const name = String(data.nickname ?? data.username ?? data.member_nickname ?? '').trim()

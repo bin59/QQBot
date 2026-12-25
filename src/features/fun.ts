@@ -36,7 +36,7 @@ function checkinKeyOf(ctx: MessageContext): string {
   return `${ctx.scene}:${ctx.userOpenid}`;
 }
 
-function parseGameData(json: string | undefined): Record<string, any> {
+function parseGameData(json: string | undefined): Record<string, unknown> {
   try {
     const value = JSON.parse(json ?? '{}');
     return value && typeof value === 'object' ? value : {};

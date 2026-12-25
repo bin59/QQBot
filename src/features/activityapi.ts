@@ -30,7 +30,7 @@ export interface ActivityApiInput {
   method: string;
   pathname: string;
   query: URLSearchParams;
-  body: Record<string, any>;
+  body: Record<string, unknown>;
   bot: QQBot;
   db: BotDatabase;
   log: Logger;

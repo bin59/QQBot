@@ -270,7 +270,7 @@ export async function runFunDigestTick(
 async function groupNamesOf(db: BotDatabase): Promise<Map<string, string>> {
   const map = new Map<string, string>();
   try {
-    if (typeof (db as any).getGroups !== 'function') return map;
+    if (typeof db.getGroups !== 'function') return map;
     for (const group of await db.getGroups()) {
       const name = String(group.name ?? '').trim() || (group.groupCode ? `群 ${group.groupCode}` : `群 ${group.groupOpenid.slice(0, 8)}…`);
       map.set(group.groupOpenid, name);

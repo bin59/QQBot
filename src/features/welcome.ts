@@ -13,7 +13,7 @@ import type { Logger } from '../logger';
 import type { Plugin } from '../plugins';
 import type { QQBot } from '../bot';
 import type { Router } from '../router';
-import type { OutgoingMessage } from '../types';
+import { payloadData, type OutgoingMessage } from '../types';
 import type { WelcomeSettings } from '../settings';
 import { formatLocal } from '../timeutil';
 import { withKeyboard } from '../messages';
@@ -135,7 +135,7 @@ export function createWelcomePlugin(db: BotDatabase, logger: Logger): Plugin {
     name: 'welcome',
     async onEvent(payload, bot) {
       if (payload.t !== 'GROUP_MEMBER_ADD') return;
-      const d = payload.d ?? {};
+      const d = payloadData(payload);
       const groupOpenid = String(d.group_openid ?? '');
       const memberOpenid = String(d.member_openid ?? d.user_openid ?? '');
       if (!groupOpenid || !memberOpenid) return;

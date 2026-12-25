@@ -177,7 +177,7 @@ export function createMcBridgePlugin(hub: McBridgeHub, db: BotDatabase, logger: 
         const uuid = pending.uuid || hub.playerUuid(pending.serverId, pending.playerName);
         // 这台服务器勾了多个平台（Java 基岩互通服）时，按「已有绑定 → 名字前缀 → 第一个平台」自动认
         const existingPlatforms: Array<'java' | 'bedrock'> = [];
-        if (typeof (db as any).getMcBindingByPlayer === 'function') {
+        if (typeof db.getMcBindingByPlayer === 'function') {
           for (const item of ['java', 'bedrock'] as const) {
             try {
               if (await db.getMcBindingByPlayer(item, pending.playerName)) existingPlatforms.push(item);

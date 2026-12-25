@@ -28,7 +28,7 @@ async function main(): Promise<void> {
     config = loadConfig({ dryRun });
     accountsReturn = loadAccounts(config);
   } catch (error) {
-    console.error(`配置错误: ${error instanceof Error ? error.message : String(error)}`);
+    new Logger('error').error('配置错误', { error: error instanceof Error ? error.message : String(error) });
     process.exit(1);
     return;
   }
@@ -141,6 +141,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
-  console.error(`启动失败: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+  new Logger('error').error('启动失败', { error: error instanceof Error ? error.stack ?? error.message : String(error) });
   process.exitCode = 1;
 });

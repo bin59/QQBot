@@ -1,9 +1,20 @@
 export interface GatewayPayload {
   id?: string;
   op: number;
-  d?: any;
+  /** 网关原始事件体：不同 op / 事件类型结构不同，按场景收窄 */
+  d?: unknown;
   s?: number | null;
   t?: string;
+}
+
+/** 把任意 JSON 字段安全收窄成对象（undefined / 非对象返回空对象）。 */
+export function asObj(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? value as Record<string, unknown> : {};
+}
+
+/** 把网关事件体安全收窄成对象（心跳 ack 等非对象事件返回空对象）。 */
+export function payloadData(payload: { d?: unknown }): Record<string, unknown> {
+  return asObj(payload.d);
 }
 
 export interface GroupUser {

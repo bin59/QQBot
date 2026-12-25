@@ -1,4 +1,4 @@
-import type { MessageContext } from '../types';
+import { asObj, type MessageContext } from '../types';
 import type { Plugin } from '../plugins';
 
 /**
@@ -172,10 +172,11 @@ export async function searchBilibiliVideo(keyword: string, limit = 3): Promise<B
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) return [];
-    const data = await response.json() as any;
-    if (data?.code !== 0 || !Array.isArray(data?.data?.result)) return [];
-    return (data.data.result as any[])
-      .filter((item) => item?.bvid)
+    const data = await response.json() as Record<string, unknown>;
+    if (data.code !== 0 || !Array.isArray(asObj(data.data).result)) return [];
+    return (asObj(data.data).result as unknown[])
+      .map(asObj)
+      .filter((item) => item.bvid)
       .map((item) => ({
         bvid: String(item.bvid),
         title: cleanText(item.title),

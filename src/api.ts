@@ -151,27 +151,27 @@ export class QQApi {
 
   // ---------- 官方群管理接口（机器人需为群管理员） ----------
 
-  getGroupInfo(groupOpenid: string): Promise<Record<string, any>> {
+  getGroupInfo(groupOpenid: string): Promise<Record<string, unknown>> {
     return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/info`);
   }
 
-  getGroupBotState(groupOpenid: string): Promise<Record<string, any>> {
+  getGroupBotState(groupOpenid: string): Promise<Record<string, unknown>> {
     return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/bot_state`);
   }
 
   /** 20261211：查询群公告列表，公告与入群须知合并，支持游标分页；需白名单机器人（11253）。 */
-  getGroupAnnounces(groupOpenid: string, cursor?: string, limit = 10): Promise<Record<string, any>> {
+  getGroupAnnounces(groupOpenid: string, cursor?: string, limit = 10): Promise<Record<string, unknown>> {
     const params = new URLSearchParams({ limit: String(Math.min(Math.max(limit, 1), 50)) });
     if (cursor) params.set('cursor', cursor);
     return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/announces?${params}`);
   }
 
   /** 20261116：获取用户基本信息（昵称、头像、是否接收主动推送），需好友关系（40184001）。 */
-  getUserInfo(userOpenid: string): Promise<Record<string, any>> {
+  getUserInfo(userOpenid: string): Promise<Record<string, unknown>> {
     return this.request('GET', `/v2/users/${encodeURIComponent(userOpenid)}/info`);
   }
 
-  getGroupMuteSetting(groupOpenid: string): Promise<Record<string, any>> {
+  getGroupMuteSetting(groupOpenid: string): Promise<Record<string, unknown>> {
     return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/restrict_chat_setting`);
   }
 
@@ -179,13 +179,13 @@ export class QQApi {
   setGroupMemberMute(
     groupOpenid: string,
     members: Array<{ op: 'add' | 'update' | 'del'; member_openid: string; mute_expire_at?: string }>,
-  ): Promise<Record<string, any>> {
+  ): Promise<Record<string, unknown>> {
     return this.request('POST', `/v2/groups/${encodeURIComponent(groupOpenid)}/restrict_chat_setting`, {
       members: members.slice(0, 20),
     });
   }
 
-  getGroupJoinRequests(groupOpenid: string, cursor?: string, limit = 20): Promise<Record<string, any>> {
+  getGroupJoinRequests(groupOpenid: string, cursor?: string, limit = 20): Promise<Record<string, unknown>> {
     const params = new URLSearchParams({ limit: String(limit) });
     if (cursor) params.set('cursor', cursor);
     return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/join_request_list?${params}`);
@@ -195,7 +195,7 @@ export class QQApi {
     groupOpenid: string,
     memberOpenid: string,
     body: { op: 'approve' | 'decline'; join_request_id?: string; reject_reason?: string; add_to_member_blacklist?: boolean },
-  ): Promise<Record<string, any>> {
+  ): Promise<Record<string, unknown>> {
     return this.request(
       'POST',
       `/v2/groups/${encodeURIComponent(groupOpenid)}/approval_join_request/${encodeURIComponent(memberOpenid)}`,
@@ -207,7 +207,7 @@ export class QQApi {
    * 官方「获取群成员列表」（GET /v2/groups/{group_openid}/members）：游标分页，每次最多 30 条。
    * 这是 QQ 开放平台的**内邀（白名单）能力**：应用没开通时平台回 40012010 / 11253「应用无接口访问权限」。
    */
-  getGroupMembers(groupOpenid: string, cursor?: string): Promise<Record<string, any>> {
+  getGroupMembers(groupOpenid: string, cursor?: string): Promise<Record<string, unknown>> {
     const query = `cursor=${encodeURIComponent(cursor ?? '')}`;
     return this.request('GET', `/v2/groups/${encodeURIComponent(groupOpenid)}/members?${query}`);
   }
@@ -225,8 +225,8 @@ export class QQApi {
     let cursor = '';
     for (let page = 0; page < maxPages; page += 1) {
       const data = await this.getGroupMembers(groupOpenid, cursor);
-      const raw = data as Record<string, any>;
-      const list: Record<string, any>[] = Array.isArray(raw.members)
+      const raw = data as Record<string, unknown>;
+      const list: Record<string, unknown>[] = Array.isArray(raw.members)
         ? raw.members
         : Array.isArray(raw.list) ? raw.list : [];
       for (const item of list) {
@@ -249,7 +249,7 @@ export class QQApi {
   }
 
   /** 部分能力需要官方内邀白名单；没开通时会返回 11253。 */
-  removeGroupMember(groupOpenid: string, memberOpenid: string): Promise<Record<string, any>> {
+  removeGroupMember(groupOpenid: string, memberOpenid: string): Promise<Record<string, unknown>> {
     return this.request(
       'DELETE',
       `/v2/groups/${encodeURIComponent(groupOpenid)}/members/${encodeURIComponent(memberOpenid)}`,
@@ -261,7 +261,7 @@ export class QQApi {
    * 官方限制：单次最多 20 个 openid、30 QPM；需机器人有「移除群成员」权限（否则 40103011/40103012/11253）。
    * 成功响应 remove_members_result === 'success'。
    */
-  batchRemoveGroupMembers(groupOpenid: string, memberOpenids: string[]): Promise<Record<string, any>> {
+  batchRemoveGroupMembers(groupOpenid: string, memberOpenids: string[]): Promise<Record<string, unknown>> {
     return this.request(
       'POST',
       `/v2/groups/${encodeURIComponent(groupOpenid)}/batch_remove_members`,
@@ -282,18 +282,18 @@ export class QQApi {
     });
 
     const text = await response.text();
-    let data: Record<string, any> = {};
+    let data: Record<string, unknown> = {};
     if (text) {
       try {
-        data = JSON.parse(text) as Record<string, any>;
+        data = JSON.parse(text) as Record<string, unknown>;
       } catch {
         throw new ApiError(`OpenAPI 返回非 JSON 内容: ${text.slice(0, 160)}`, response.status);
       }
     }
 
     if (!response.ok || (data.err_code !== undefined && data.err_code !== 0)) {
-      const code = data.err_code ?? response.status;
-      const traceId = data.trace_id ?? response.headers.get('x-tps-trace-id') ?? undefined;
+      const code = Number(data.err_code ?? response.status) || response.status;
+      const traceId = (typeof data.trace_id === 'string' ? data.trace_id : undefined) ?? response.headers.get('x-tps-trace-id') ?? undefined;
       // 官方有时把原因放在 message / msg 里，日志带上才能查（以前只有裸 code）
       const detail = String(data.message ?? data.msg ?? data.error ?? '');
       this.logger.warn('OpenAPI 调用失败', { endpoint, code, traceId, detail });

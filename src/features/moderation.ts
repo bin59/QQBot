@@ -2,7 +2,7 @@ import type { Router } from '../router';
 import type { BotDatabase, ModSettingRow } from '../db';
 import type { Logger } from '../logger';
 import type { Plugin } from '../plugins';
-import type { MessageContext } from '../types';
+import { asObj, type MessageContext } from '../types';
 import type { QQBot } from '../bot';
 import { clampMuteSeconds, formatDateTime, MAX_MUTE_SECONDS, MIN_MUTE_SECONDS } from './mute';
 import { displayMember, resolveMemberTarget } from '../target';
@@ -254,10 +254,10 @@ export function registerModerationCommands(router: Router, db: BotDatabase): voi
       const limit = Math.min(50, Math.max(1, Number(args[0] ?? 10) || 10));
       try {
         const data = await bot.api.getGroupAnnounces(groupOpenid, undefined, limit);
-        const list = Array.isArray((data as any).announces) ? (data as any).announces : [];
+        const list = Array.isArray(data.announces) ? data.announces : [];
         if (list.length === 0) return '本群没有公告或入群须知';
-        const lines = list.map((item: any, index: number) => formatAnnouncement(item, index));
-        if ((data as any).next_cursor) lines.push('还有更多，可用网页后台翻页查看');
+        const lines = list.map((item: unknown, index: number) => formatAnnouncement(asObj(item), index));
+        if (data.next_cursor) lines.push('还有更多，可用网页后台翻页查看');
         return lines.join('\n');
       } catch (error) {
         return `拉取失败: ${error instanceof Error ? error.message : String(error)}（官方错误码 11253 表示需平台白名单）`;
@@ -291,10 +291,11 @@ export function registerModerationCommands(router: Router, db: BotDatabase): voi
       if (!groupOpenid) return '这条命令只能在群里用';
       try {
         const data = await bot.api.getGroupJoinRequests(groupOpenid, undefined, 20);
-        const list = (data as any).list ?? (data as any).requests ?? [];
+        const list = data.list ?? data.requests ?? [];
         if (!Array.isArray(list) || list.length === 0) return '没有待审批的申请';
         return [
-          ...list.map((item: any, index: number) => {
+          ...list.map((raw: unknown, index: number) => {
+            const item = asObj(raw);
             const who = item.username || item.nickname || `第 ${index + 1} 位`;
             const rid = item.join_request_id ? `（申请ID ${item.join_request_id}）` : '';
             const at = item.apply_at ? ` · ${item.apply_at}` : '';
@@ -345,11 +346,12 @@ export function registerModerationCommands(router: Router, db: BotDatabase): voi
       const limit = Math.min(100, Math.max(1, Number(args[0] ?? 20) || 20));
       try {
         const data = await bot.api.getGroupMembers(groupOpenid);
-        const list = (data as any).members ?? (data as any).list ?? [];
+        const list = data.members ?? data.list ?? [];
         if (!Array.isArray(list)) return `接口返回异常: ${JSON.stringify(data).slice(0, 200)}`;
-        const rows = list.slice(0, limit).map((item: any) =>
-          `${item.username || item.nickname || '（未设置昵称）'}`,
-        );
+        const rows = list.slice(0, limit).map((raw: unknown) => {
+          const item = asObj(raw);
+          return `${item.username || item.nickname || '（未设置昵称）'}`;
+        });
         if (rows.length === 0) return '没有成员数据';
         return ['群成员（要用到成员的命令可以直接 @他 或写昵称）：',
           ...rows.map((name, index) => `${index + 1}. ${name}`)].join('\n');

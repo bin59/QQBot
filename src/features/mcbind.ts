@@ -1,6 +1,6 @@
 import type { Router } from '../router';
 import type { BotDatabase, McPlatform } from '../db';
-import type { MessageContext } from '../types';
+import { asObj, type MessageContext } from '../types';
 import { normalizeMcPlatform, normalizeMcUuid } from '../db';
 import { displayMember, mentionOpenidInText, resolveMemberTarget } from '../target';
 
@@ -111,7 +111,7 @@ export function registerMcBindCommands(router: Router, db: BotDatabase): void {
       const shown = bindings.slice(0, 40);
       const lines = shown.map((item) => {
         const suffix = item.uuid ? ` ${item.uuid}` : '';
-        const who = displayMember((item as any).memberName, item.qqOpenid);
+        const who = displayMember(String(asObj(item).memberName ?? ''), item.qqOpenid);
         return `#${item.id} ${who} [${platformLabel(item.platform)}] ${item.playerName}${suffix}`;
       });
       if (bindings.length > shown.length) lines.push(`…还有 ${bindings.length - shown.length} 条`);

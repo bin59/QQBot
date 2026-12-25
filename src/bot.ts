@@ -21,7 +21,7 @@ import { Router } from './router';
 import { LocalHttpServer } from './http';
 import { toMessageContext } from './context';
 import { Dedupe } from './utils';
-import type { GatewayPayload, MessageContext, OutgoingMessage, Scene, SendResult } from './types';
+import { asObj, payloadData, type GatewayPayload, type MessageContext, type OutgoingMessage, type Scene, type SendResult } from './types';
 import type { Plugin } from './plugins';
 import { NullDatabase, type BotDatabase } from './db';
 import { SettingsStore } from './settings';
@@ -76,20 +76,20 @@ const NON_MESSAGE_EVENTS = new Set([
 ]);
 
 function describeEvent(payload: GatewayPayload): string {
-  const d = payload.d ?? {};
+  const d = payloadData(payload);
   // 官方 20261211 / 20261218 的新事件优先走专门的人话描述
   const official = describeOfficialEvent(payload.t, d);
   if (official) return official;
-  const name = d.username ?? d.member_nickname ?? d.nickname ?? d.user?.username ?? '';
+  const name = d.username ?? d.member_nickname ?? d.nickname ?? asObj(d.user).username ?? '';
   switch (payload.t) {
     case 'GROUP_MEMBER_ADD': return `${name || d.member_openid || '成员'} 加入群聊`;
     case 'GROUP_MEMBER_REMOVE': return `${name || d.member_openid || '成员'} 退出群聊`;
     case 'GROUP_JOIN_REQUEST': return `${name || d.member_openid || '用户'} 申请入群（${d.join_request_id ?? ''}）`;
-    case 'INTERACTION_CREATE': return `按钮/菜单交互：${d.data?.resolved?.button_id ?? d.button_id ?? d.data?.button_id ?? ''}`;
+    case 'INTERACTION_CREATE': return `按钮/菜单交互：${asObj(asObj(d.data).resolved).button_id ?? d.button_id ?? asObj(d.data).button_id ?? ''}`;
     case 'MESSAGE_AUDIT_PASS': return '消息审核通过';
     case 'MESSAGE_AUDIT_REJECT': return '消息审核驳回';
-    case 'MESSAGE_REACTION_ADD': return `新增表态：${d.emoji?.name ?? d.emoji?.id ?? ''}`;
-    case 'MESSAGE_REACTION_REMOVE': return `移除表态：${d.emoji?.name ?? d.emoji?.id ?? ''}`;
+    case 'MESSAGE_REACTION_ADD': return `新增表态：${asObj(d.emoji).name ?? asObj(d.emoji).id ?? ''}`;
+    case 'MESSAGE_REACTION_REMOVE': return `移除表态：${asObj(d.emoji).name ?? asObj(d.emoji).id ?? ''}`;
     default: return payload.t ?? '未知事件';
   }
 }
@@ -423,7 +423,7 @@ export class QQBot {
   private async onDispatch(payload: GatewayPayload): Promise<void> {
     this.eventCount += 1;
     if (payload.t === 'GROUP_ADD_ROBOT') {
-      const groupOpenid = payload.d?.group_openid as string | undefined;
+      const groupOpenid = payloadData(payload).group_openid as string | undefined;
       void this.recordEvent(payload, '机器人被加入群聊');
       this.log.info('机器人被加入群聊', { groupOpenid });
       if (groupOpenid) {
@@ -451,7 +451,7 @@ export class QQBot {
     }
     if (payload.t === 'GROUP_DEL_ROBOT') {
       void this.recordEvent(payload, '机器人被移出群聊');
-      this.log.info('机器人被移出群聊', { groupOpenid: payload.d?.group_openid });
+      this.log.info('机器人被移出群聊', { groupOpenid: payloadData(payload).group_openid });
       return;
     }
 
@@ -534,8 +534,8 @@ export class QQBot {
 
   /** 事件落库，失败静默：审计不能影响机器人主流程。 */
   private async recordEvent(payload: GatewayPayload, summary: string): Promise<void> {
-    const d = payload.d ?? {};
-    const userOpenid = d.member_openid ?? d.user_openid ?? d.author?.member_openid ?? d.author?.id ?? d.user?.id ?? '';
+    const d = payloadData(payload);
+    const userOpenid = d.member_openid ?? d.user_openid ?? asObj(d.author).member_openid ?? asObj(d.author).id ?? asObj(d.user).id ?? '';
     try {
       await this.db.insertEvent({
         eventType: payload.t ?? 'UNKNOWN',
@@ -552,8 +552,8 @@ export class QQBot {
 
   /** 进群 / 退群：只动归属状态，不删档——历史发言、积分、公会都还在。 */
   private async trackGroupMembership(payload: GatewayPayload): Promise<void> {
-    const d = payload.d ?? {};
-    const openid = String(d.member_openid ?? d.user_openid ?? d.author?.member_openid ?? '');
+    const d = payloadData(payload);
+    const openid = String(d.member_openid ?? d.user_openid ?? asObj(d.author).member_openid ?? '');
     const groupOpenid = String(d.group_openid ?? '');
     if (!openid || !groupOpenid) return;
     const name = String(d.nickname ?? d.username ?? d.member_nickname ?? '');
@@ -644,8 +644,8 @@ export class QQBot {
     }
 
     if (payload.t === 'INTERACTION_CREATE') {
-      const d = payload.d ?? {};
-      const buttonId = String(d.data?.resolved?.button_id ?? d.button_id ?? d.data?.button_id ?? '');
+      const d = payloadData(payload);
+      const buttonId = String(asObj(asObj(d.data).resolved).button_id ?? d.button_id ?? asObj(d.data).button_id ?? '');
       const handler = buttonId && this.interactionHandlers.get(buttonId);
       if (handler) {
         try {

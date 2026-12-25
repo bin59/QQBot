@@ -4,7 +4,7 @@ import type { BotDatabase } from '../db'
 import type { Logger } from '../logger'
 import type { Plugin } from '../plugins'
 import { normalizeText, shouldIgnore } from '../text'
-import type { MessageContext } from '../types'
+import { asObj, type MessageContext } from '../types'
 import { askWithHistory } from './ai'
 import { compileChatRules, DEFAULT_CHAT_RULES, type ChatRuleSetting } from './chatrules'
 import { FAVOR_RULES } from '../favor'
@@ -28,7 +28,7 @@ export { normalizeText, shouldIgnore }
  * 群里 @别人 也是这个格式（实测全量消息里 `<@群友openid>` 很常见），那样会到处乱插嘴。
  */
 export function isMentioned(ctx: MessageContext): boolean {
-  const mentions = ctx.payload?.d?.mentions as
+  const mentions = asObj(ctx.payload?.d).mentions as
     | Array<{ is_you?: boolean }>
     | undefined
   if (Array.isArray(mentions) && mentions.some(item => item?.is_you === true))

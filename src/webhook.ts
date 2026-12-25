@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Logger } from './logger';
-import type { GatewayPayload } from './types';
+import { payloadData, type GatewayPayload } from './types';
 
 /**
  * 官方 Webhook 回调：Ed25519 验签 + op=13 地址校验。
@@ -149,8 +149,8 @@ export class WebhookReceiver {
     }
 
     if (payload.op === 13) {
-      const token = String(payload.d?.plain_token ?? '');
-      const eventTs = String(payload.d?.event_ts ?? '');
+      const token = String(payloadData(payload).plain_token ?? '');
+      const eventTs = String(payloadData(payload).event_ts ?? '');
       if (!token || !eventTs) {
         res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: false, error: 'invalid validation payload' }));

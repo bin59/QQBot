@@ -1,5 +1,5 @@
 import type { QQBot } from './bot';
-import type { MessageContext, Scene, SendResult } from './types';
+import type { MessageContext, OutgoingMessage, Scene, SendResult } from './types';
 
 export interface ConsoleOptions {
   scene?: Scene;
@@ -38,7 +38,7 @@ function consoleContext(input: string, options: ConsoleOptions): MessageContext 
     attachments: [],
     isBot: false,
     dedupeKey: `console:${Date.now()}:${Math.random().toString(36).slice(2)}`,
-    payload: { op: 0, d: { mentions: [] } } as any,
+    payload: { op: 0, d: { mentions: [] } } as MessageContext['payload'],
   };
 }
 
@@ -80,8 +80,10 @@ export async function runConsoleCommand(
   // 用原型链复制一个 bot：db / api / settings / plan 全部沿用真实的，
   // 只把「被动回复」截流到本地；sendTo 不动，所以 /say、/发图 仍会真的发出去。
   const proxy = Object.create(bot) as QQBot;
-  (proxy as any).reply = async (_ctx: MessageContext, content: string) => capture(content);
-  (proxy as any).replyWith = async (_ctx: MessageContext, message: any) => {
+  interface ProxyReply { reply: (ctx: MessageContext, content: string) => Promise<SendResult>; replyWith: (ctx: MessageContext, message: OutgoingMessage) => Promise<SendResult> }
+  const replyHook = proxy as unknown as ProxyReply;
+  replyHook.reply = async (_ctx: MessageContext, content: string) => capture(content);
+  replyHook.replyWith = async (_ctx: MessageContext, message: OutgoingMessage) => {
     // 文本 / Markdown 都能还原成可读内容；纯媒体/卡片没有文字时给个占位
     const content = typeof message?.content === 'string' && message.content
       ? message.content

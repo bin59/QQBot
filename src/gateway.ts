@@ -4,7 +4,7 @@ import type { Config } from './config';
 import type { Logger } from './logger';
 import type { QQApi } from './api';
 import type { TokenManager } from './token';
-import type { GatewayPayload } from './types';
+import { asObj, payloadData, type GatewayPayload } from './types';
 import { sleep } from './utils';
 
 /**
@@ -116,9 +116,9 @@ export class GatewayClient extends EventEmitter {
       case 0: {
         if (typeof payload.s === 'number') this.seq = payload.s;
         if (payload.t === 'READY') {
-          this.sessionId = payload.d?.session_id as string | undefined;
+          this.sessionId = payloadData(payload).session_id as string | undefined;
           this.reconnectAttempt = 0;
-          this.log.info('网关鉴权成功', { botId: payload.d?.user?.id });
+          this.log.info('网关鉴权成功', { botId: asObj(payloadData(payload).user).id });
           this.emit('ready', payload);
         } else if (payload.t === 'RESUMED') {
           this.reconnectAttempt = 0;
@@ -145,7 +145,7 @@ export class GatewayClient extends EventEmitter {
         break;
       }
       case 10: {
-        const interval = Number(payload.d?.heartbeat_interval ?? 45000);
+        const interval = Number(payloadData(payload).heartbeat_interval ?? 45000);
         this.startHeartbeat(interval);
         if (this.sessionId && this.seq !== null) {
           this.log.info('恢复网关会话', { seq: this.seq });

@@ -1,11 +1,11 @@
-import type { GatewayPayload, GroupMessageData, C2CMessageData, MessageContext } from './types';
+import { payloadData, type GatewayPayload, type GroupMessageData, type C2CMessageData, type MessageContext } from './types';
 import { parseExt } from './utils';
 
 /** 把网关 Dispatch 事件转换成统一的消息上下文；非消息事件返回 null。 */
 export function toMessageContext(payload: GatewayPayload): MessageContext | null {
   if (!payload.d || typeof payload.d !== 'object') return null;
   const eventId = payload.id ?? '';
-  const data = payload.d as GroupMessageData & C2CMessageData;
+  const data = payload.d as unknown as GroupMessageData & C2CMessageData;
 
   if (payload.t === 'GROUP_AT_MESSAGE_CREATE' || payload.t === 'GROUP_MESSAGE_CREATE') {
     const groupOpenid = data.group_openid;

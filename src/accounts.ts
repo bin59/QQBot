@@ -1,4 +1,5 @@
 import type { Config } from './config';
+import { asObj } from './types';
 
 export interface AccountConfig {
   label: string;
@@ -23,8 +24,9 @@ export function loadAccounts(base: Config, env: NodeJS.ProcessEnv = process.env)
     throw new Error('QQBOT_ACCOUNTS 必须是非空数组');
   }
 
-  return parsed.map((item: any, index: number) => {
-    if (!item || typeof item !== 'object' || !item.appId || !item.clientSecret) {
+  return parsed.map((rawItem: unknown, index: number) => {
+    const item = asObj(rawItem);
+    if (!item.appId || !item.clientSecret) {
       throw new Error(`QQBOT_ACCOUNTS[${index}] 缺少 appId 或 clientSecret`);
     }
     const config: Config = {

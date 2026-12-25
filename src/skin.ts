@@ -1,4 +1,6 @@
 import zlib from 'node:zlib';
+import { Logger } from './logger';
+import { asObj } from './types';
 
 /**
  * 玩家皮肤：从皮肤站（LittleSkin）/ Mojang 查皮肤纹理，本地渲染成正视图 PNG。
@@ -379,16 +381,16 @@ export function parseSkinProperty(properties: unknown): { url: string; model: Sk
     | { value?: string }
     | undefined;
   if (!entry?.value) return null;
-  let decoded: any;
+  let decoded: unknown;
   try {
     decoded = JSON.parse(Buffer.from(entry.value, 'base64').toString('utf8'));
   } catch {
     return null;
   }
-  const skin = decoded?.textures?.SKIN;
-  if (!skin?.url) return null;
-  const model = String(skin?.metadata?.model ?? '').toLowerCase() === 'slim' ? 'slim' : 'classic';
-  return { url: String(skin.url), model };
+  const skin = asObj(asObj(decoded).textures).SKIN;
+  if (!asObj(skin).url) return null;
+  const model = String(asObj(asObj(skin).metadata).model ?? '').toLowerCase() === 'slim' ? 'slim' : 'classic';
+  return { url: String(asObj(skin).url), model };
 }
 
 function statusOf(res: { status?: number; ok?: boolean }): number {
@@ -407,7 +409,7 @@ async function requestJson(
   url: string,
   opts: SkinFetchOptions,
   etag?: string,
-): Promise<{ status: number; json?: any; etag?: string }> {
+): Promise<{ status: number; json?: unknown; etag?: string }> {
   const doFetch = opts.fetchImpl ?? fetch;
   const headers: Record<string, string> = { accept: 'application/json' };
   if (etag) headers['if-none-match'] = etag;
@@ -416,7 +418,7 @@ async function requestJson(
   if (status === 304) return { status, etag: headerOf(res, 'etag') ?? etag };
   if (status !== 200) return { status };
   const text = await res.text();
-  let json: any = null;
+  let json: unknown = null;
   try {
     json = JSON.parse(text);
   } catch {
@@ -483,7 +485,7 @@ async function loadSkin(id: string, opts: SkinFetchOptions): Promise<SkinCacheEn
       }
       if (res.status !== 200) continue;
 
-      const info = parseSkinProperty(res.json?.properties);
+      const info = parseSkinProperty(asObj(res.json).properties);
       if (!info) continue;
 
       // 地址带内容哈希：地址 + 模型都没变 = 皮肤没换，纹理和已渲染的图继续用
@@ -519,7 +521,10 @@ async function loadSkin(id: string, opts: SkinFetchOptions): Promise<SkinCacheEn
     } catch (error) {
       // 网络失败就换下一个源；全都失败时保留旧缓存，别让一次超时把皮肤清掉
       if (process.env.QQBOT_SKIN_DEBUG) {
-        console.warn('[skin]', endpoint.source, 'failed:', error instanceof Error ? error.message : String(error));
+        new Logger('warn').warn('皮肤源请求失败', {
+          source: endpoint.source,
+          error: error instanceof Error ? error.message : String(error),
+        });
       }
     }
   }

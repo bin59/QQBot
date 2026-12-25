@@ -85,7 +85,7 @@ export class McBridgeHub {
   private readonly conns = new Map<string, BridgeConn>();
   private eventHandler: ((event: BridgeGameEvent) => void) | null = null;
   private readonly pending = new Map<string, PendingBind>();
-  private readonly pendingCalls = new Map<string, { resolve: (value: Record<string, any>) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
+  private readonly pendingCalls = new Map<string, { resolve: (value: Record<string, unknown>) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
   private pingTimer: NodeJS.Timeout | null = null;
   private readonly now: () => number;
 
@@ -245,7 +245,7 @@ export class McBridgeHub {
    * 给插件发一个请求并等它的 CallBack（带超时）。插件不在线 / 超时 / 没回包 → null。
    * 协议里所有「服务端 → 插件」的查询（PLAYER_LIST / GET_SERVER_INFO / RUN_COMMAND …）都走这个。
    */
-  async request(serverId: string, execOp: string, fields: Record<string, unknown> = {}, timeoutMs = 2500): Promise<Record<string, any> | null> {
+  async request(serverId: string, execOp: string, fields: Record<string, unknown> = {}, timeoutMs = 2500): Promise<Record<string, unknown> | null> {
     const conn = this.conns.get(serverId);
     if (!conn || conn.ws.readyState !== WebSocket.OPEN) return null;
     const callbackId = `req-${crypto.randomUUID()}`;
@@ -272,7 +272,7 @@ export class McBridgeHub {
     const reply = await this.request(serverId, 'PLAYER_LIST', {}, timeoutMs);
     if (!reply || !Array.isArray(reply.list)) return null;
     const out: BridgeOnlinePlayer[] = [];
-    for (const row of reply.list as Array<Record<string, any>>) {
+    for (const row of reply.list as Array<Record<string, unknown>>) {
       if (!row || typeof row !== 'object') continue;
       const name = String(row.player_name ?? row.name ?? '').trim();
       if (!name) continue;
@@ -324,9 +324,9 @@ export class McBridgeHub {
   private onConnection(ws: WebSocket): void {
     let conn: BridgeConn | null = null;
     ws.on('message', (data: RawData) => {
-      let msg: Record<string, any>;
+      let msg: Record<string, unknown>;
       try {
-        msg = JSON.parse(String(data)) as Record<string, any>;
+        msg = JSON.parse(String(data)) as Record<string, unknown>;
       } catch {
         return;
       }
@@ -441,7 +441,7 @@ export class McBridgeHub {
     }
   }
 
-  private replyCallback(conn: BridgeConn, request: Record<string, any>, fields: Record<string, unknown>): void {
+  private replyCallback(conn: BridgeConn, request: Record<string, unknown>, fields: Record<string, unknown>): void {
     const callbackId = String(request.callback_id ?? '');
     if (!callbackId) return;
     this.sendRaw(conn, {
@@ -452,7 +452,7 @@ export class McBridgeHub {
     });
   }
 
-  private async handlePacket(conn: BridgeConn, msg: Record<string, any>): Promise<void> {
+  private async handlePacket(conn: BridgeConn, msg: Record<string, unknown>): Promise<void> {
     const cfg = this.findConfig(conn.serverId);
     if (!cfg) return;
     const exec = String(msg.exec_op ?? '');
@@ -463,7 +463,7 @@ export class McBridgeHub {
         return;
       }
       case 'PLAYER_JOIN': {
-        const player = (msg.player && typeof msg.player === 'object' ? msg.player : {}) as Record<string, any>;
+        const player = (msg.player && typeof msg.player === 'object' ? msg.player : {}) as Record<string, unknown>;
         const name = String(player.player_name ?? '').trim();
         const uuid = String(player.player_uuid ?? '').trim();
         if (name) {
@@ -480,14 +480,14 @@ export class McBridgeHub {
       }
       case 'SYNC_MESSAGE': {
         if (!cfg.relayGameToQQ) return;
-        const player = (msg.player && typeof msg.player === 'object' ? msg.player : {}) as Record<string, any>;
+        const player = (msg.player && typeof msg.player === 'object' ? msg.player : {}) as Record<string, unknown>;
         const name = String(player.player_name ?? player.player_name_raw ?? '').trim();
         const message = String(msg.message ?? '').replace(/[\r\n]+/g, ' ').trim();
         if (name && message) this.emitEvent({ kind: 'chat', serverId: cfg.id, player: name, message });
         return;
       }
       case 'SYNC_ENTER_EXIT_MESSAGE': {
-        const player = (msg.player && typeof msg.player === 'object' ? msg.player : {}) as Record<string, any>;
+        const player = (msg.player && typeof msg.player === 'object' ? msg.player : {}) as Record<string, unknown>;
         const name = String(player.player_name ?? player.player_name_raw ?? '').trim();
         const uuid = String(player.player_uuid ?? '').trim();
         const isEnter = msg.is_enter === true;
@@ -502,7 +502,7 @@ export class McBridgeHub {
       }
       case 'SYNC_DEATH_MESSAGE': {
         if (!cfg.relayDeath) return;
-        const player = (msg.player && typeof msg.player === 'object' ? msg.player : {}) as Record<string, any>;
+        const player = (msg.player && typeof msg.player === 'object' ? msg.player : {}) as Record<string, unknown>;
         const name = String(player.player_name ?? player.player_name_raw ?? '').trim();
         const raw = String(msg.raw ?? '').replace(/[\r\n]+/g, ' ').trim();
         const killer = String(msg.killer ?? '').trim();
