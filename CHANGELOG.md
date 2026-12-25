@@ -1,5 +1,16 @@
 # 变更记录
 
+## 2.77.0 (2026-12-25)
+
+- **修消息记录图片附件裂图（QQ 附件签名链接过期）**（用户：截图里 multimedia.nt.qq.com.cn 的那张图是裂的）：
+  - 原因：QQ 官方附件链接带 rkey 签名，过一会儿就失效；页面之前直接拿原链 `<img src>`，于是裂图。
+  - 新增 `src/features/msgmedia.ts`：收到消息后把图片附件下载到 `public/msg-media/<sha1>.<ext>`（≤15MB，20 秒超时），并在 `attachments` JSON 里回写 `local: "/msg-media/…"`；同名 sha1 只留一份；下载失败静默。
+  - `src/bot.ts`：`insertMessage` 成功后 `prefetchMessageAttachments`（只在有附件时）；`src/db.ts` 新增 `getMessageAttachments` / `updateMessageAttachments`。
+  - `src/http.ts`：`/msg-media/` 静态出口（免 Token，只认白名单：sha1 + 图片后缀，带 Content-Type）；`POST /api/messages/media/cache {id,index}` 补缓存。
+  - 前端：图片附件优先 `a.local || 原链`；`<img onerror>`（捕获阶段委托）自动调补缓存接口，成功就换成本地地址（只试一次，失败不弹窗）。
+  - 图库「历史资源」也接上：`historyMediaType` 列表带 `local`，缩略图用本地缓存；导入时若已缓存直接读本地文件（链接过期也能导入）。
+  - 新增 `tests/msgmedia.test.ts` 6 条（类型判断、JSON 解析、下载落盘+回写+不重复下载、失败不写库、预下载只挑图片、静态白名单与补缓存接口）；全量 516 通过 / 1 跳过；tsc 0。
+
 ## 2.76.0 (2026-12-25)
 
 - **图库扩容成「各种媒体」+ 消息卡片输入框可发媒体 / 选图库**（用户：图库怎么只存图片，其他获取到或手动存的各种媒体都要记录链接或文件；除服务器卡片外，卡片输入框旁边也能加媒体 / 选图库）：

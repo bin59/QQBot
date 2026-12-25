@@ -967,6 +967,8 @@ export interface HistoryImageAttachment {
   width: number;
   height: number;
   size: number;
+  /** 本地缓存的相对路径（/msg-media/xxx.jpg）；收到时预下载成功的才有 */
+  local: string;
   /** 来源消息 id / 场景 / 群 / 发送者 / 时间 */
   messageId: string;
   scene: string;
@@ -3619,6 +3621,23 @@ export class Database {
         String(input.serverName || '服务器').slice(0, 255),
         String(input.content ?? '').slice(0, 4000),
       ],
+    );
+  }
+
+  /** 读一条消息的 attachments JSON（消息附件本地缓存回写用）。 */
+  async getMessageAttachments(messageId: string): Promise<string> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COALESCE(\`attachments\`, '') AS \`attachments\` FROM ${this.t('messages')} WHERE \`id\` = ? LIMIT 1`,
+      [String(messageId ?? '').slice(0, 255)],
+    );
+    return String(rows[0]?.attachments ?? '');
+  }
+
+  /** 回写 attachments JSON：附件下载到本地后，把 local 路径记回原附件里。 */
+  async updateMessageAttachments(messageId: string, json: string): Promise<void> {
+    await this.q(
+      `UPDATE ${this.t('messages')} SET \`attachments\` = ? WHERE \`id\` = ?`,
+      [String(json ?? '').slice(0, 60000), String(messageId ?? '').slice(0, 255)],
     );
   }
 
@@ -6867,6 +6886,7 @@ export class Database {
         seen.add(url);
         out.push({
           url,
+          local: String(item.local ?? ''),
           mediaType: historyMediaType(contentType, filename || url),
           filename,
           contentType,
@@ -8703,6 +8723,8 @@ export class NullDatabase {
   async clearLogs(): Promise<void> {}
   async insertMessage(): Promise<void> {}
   async insertServerMessage(): Promise<void> {}
+  async getMessageAttachments(): Promise<string> { return ''; }
+  async updateMessageAttachments(): Promise<void> {}
   async upsertMember(): Promise<void> {}
   async recordCommand(): Promise<void> {}
   async getMessages(): Promise<MessageRow[]> { return []; }

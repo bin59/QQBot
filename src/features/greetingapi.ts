@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { imageSize, mediaMime } from '../imageSize';
 import { historyMediaType } from '../db';
+import { msgMediaFilePath } from './msgmedia';
 import { COMPRESS_LIMIT_BYTES, compressImage, ffmpegAvailable, formatBytes } from '../imagecompress';
 import { MEDIA_BASE_SETTING, getMediaBase, resolveMediaUrl, setMediaBase } from './greeting';
 
@@ -329,9 +330,12 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
       });
     }
 
+    // 历史资源里已经本地缓存过的图（消息附件预下载过的）：直接读本地缓存，链接过期也不怕
+    const localRef = String(body.local ?? '').trim();
+    const localFile = localRef.startsWith('/msg-media/') ? msgMediaFilePath(path.basename(localRef)) : null;
     // 先试着把图整个拉下来：能拉就转存本地 + 压到 500KB 以内，这样外链也能瘦身，
     // 而且以后对方服务器挂了图还在。拉不动（防盗链/超时/超过 8MB）就退回只存链接。
-    const downloaded = await downloadRemote(raw);
+    const downloaded = localFile ? fs.readFileSync(localFile) : await downloadRemote(raw);
     if (downloaded && imageSize(downloaded)) {
       const packed = await compressImage(downloaded);
       const createdBy = fromHistory ? 'web:history' : 'web:url';

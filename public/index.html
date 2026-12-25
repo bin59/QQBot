@@ -4380,16 +4380,20 @@
     if (n < 1024 * 1024) return (n / 1024).toFixed(1) + 'KB';
     return (n / 1024 / 1024).toFixed(1) + 'MB';
   }
-  /** 附件展示：图片出缩略图可点开，视频 / 语音 / 文件都是可点链接（官方链接）。 */
-  function msgAttHtml(list) {
+  /** 附件展示：图片出缩略图可点开，视频 / 语音 / 文件都是可点链接（官方链接）。
+   *  图片优先用本地缓存（a.local，QQ 附件链接带签名会过期）；没有就先用原链，裂了再由 onerror 触发补缓存。 */
+  function msgAttHtml(list, messageId) {
     if (!list || !list.length) return '';
-    var parts = list.map(function (a) {
+    var mid = String(messageId || '');
+    var parts = list.map(function (a, idx) {
       var kind = msgAttKind(a);
       var link = kind === 'voice' ? (a.voiceWav || a.url || '') : (a.url || a.voiceWav || '');
       var linkAttrs = link ? ' href="' + esc(link) + '" target="_blank" rel="noopener"' : '';
-      if (kind === 'image' && link) {
+      if (kind === 'image' && (a.local || link)) {
+        var src = a.local || link;
         return '<a class="msg-att-img"' + linkAttrs + ' title="点开看原图: ' + esc(a.filename || '图片') + '">' +
-          '<img src="' + esc(link) + '" loading="lazy" alt="' + esc(a.filename || '图片') + '"></a>';
+          '<img src="' + esc(src) + '" loading="lazy" alt="' + esc(a.filename || '图片') + '"' +
+          (mid ? ' data-mid="' + esc(mid) + '" data-midx="' + idx + '"' : '') + '></a>';
       }
       if (kind === 'video') {
         return '<a class="msg-att"' + linkAttrs + '>🎬 视频' + (a.filename ? ' · ' + esc(a.filename) : '') +
@@ -4403,6 +4407,28 @@
         (a.size ? ' <span class="hint">' + esc(msgAttSize(a.size)) + '</span>' : '') + '</a>';
     }).join('');
     return '<div class="msg-att-row">' + parts + '</div>';
+  }
+
+  // 图片附件裂了：让后端把那张图下载缓存到本地（QQ 附件链接会过期，收到时没缓存成的用这个补）
+  document.addEventListener('error', function (event) {
+    var img = event.target;
+    if (!img || img.tagName !== 'IMG' || !img.dataset || img.dataset.mid === undefined) return;
+    if (img.dataset.healing === '1') return;
+    img.dataset.healing = '1';
+    msgMediaHeal(img);
+  }, true);
+
+  async function msgMediaHeal(img) {
+    try {
+      var data = await api('/api/messages/media/cache', {
+        method: 'POST',
+        body: JSON.stringify({ id: img.dataset.mid, index: Number(img.dataset.midx || 0) }),
+      });
+      if (data && data.local) {
+        img.dataset.healing = '2';
+        img.src = data.local;
+      }
+    } catch (error) { /* 链接过期 / 不是图片：保持裂图，不弹窗打扰 */ }
   }
 
   async function loadMessages(page) {
@@ -4442,7 +4468,7 @@
             '<span class="msg-time">' + esc(msgTimeOf(m)) + '</span>' +
             '<span class="msg-author">' + esc(author) + '</span>' + evt +
             '<div class="msg-text">' + esc(msgFaceClean(String(m.content || '')).slice(0, 300)) +
-              msgAttHtml(msgAttachments(m)) + msgArkHtml(msgArk(m)) + '</div></div>';
+              msgAttHtml(msgAttachments(m), m.id) + msgArkHtml(msgArk(m)) + '</div></div>';
         });
         var target = msgConvTarget(sample);
         var titleText = msgConvTitle(sample);
@@ -8178,7 +8204,7 @@
     var mt = String(item.mediaType || 'image');
     var mtLabel = item.mediaTypeLabel || (mt === 'video' ? '视频' : mt === 'audio' ? '语音' : mt === 'file' ? '文件' : '图片');
     return '<div class="gal-card' + (done ? ' off' : '') + '">'
-      + '<div class="gal-shot">' + galThumbHtml({ url: item.url, mediaType: mt, name: item.filename }) + '</div>'
+      + '<div class="gal-shot">' + galThumbHtml({ url: item.local || item.url, mediaType: mt, name: item.filename }) + '</div>'
       + '<div class="gal-meta">' + badge + ' <span class="tag">' + esc(mtLabel) + '</span> ' + meta + '</div>'
       + '<div class="gal-acts"><button class="btn sm primary" data-hidx="' + idx + '"' + (done || item.importing ? ' disabled' : '') + '>'
       + btnText + '</button></div></div>';
@@ -8218,7 +8244,7 @@
     try {
       var data = await api('/api/greeting/add', {
         method: 'POST',
-        body: JSON.stringify({ url: item.url, kind: $('galHistKind').value || 'both', from: 'history', mediaType: item.mediaType || '' }),
+        body: JSON.stringify({ url: item.url, local: item.local || '', kind: $('galHistKind').value || 'both', from: 'history', mediaType: item.mediaType || '' }),
       });
       item.imported = true;
       showAlert((data.stored === 'local' ? '已下载并转存到图库' : '已加入图库（只存了外链）')
@@ -8251,7 +8277,7 @@
         try {
           await api('/api/greeting/add', {
             method: 'POST',
-            body: JSON.stringify({ url: item.url, kind: $('galHistKind').value || 'both', from: 'history', mediaType: item.mediaType || '' }),
+            body: JSON.stringify({ url: item.url, local: item.local || '', kind: $('galHistKind').value || 'both', from: 'history', mediaType: item.mediaType || '' }),
           });
           item.imported = true;
           okN += 1;

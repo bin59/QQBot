@@ -17,6 +17,7 @@ import { PAGE_SIZE, fetchQunMembers, parseCookieInput, parseCurl, parseQunText }
 import { handleActivityApi } from './features/activityapi';
 import { handleScheduleApi } from './features/scheduleapi';
 import { greetingFilePath, greetingSendSource, handleGreetingApi } from './features/greetingapi';
+import { ensureAttachmentLocal, msgMediaFilePath } from './features/msgmedia';
 import { handleServerApi } from './features/serverapi';
 import { handleMcBridgeApi } from './features/mcbridgeapi';
 import { handleFavorApi } from './features/favorapi';
@@ -328,6 +329,23 @@ export class LocalHttpServer {
           return;
         }
         res.writeHead(200, { ...baseHeaders, 'Content-Length': String(size) });
+        fs.createReadStream(file).pipe(res);
+        return;
+      }
+
+      // 消息记录里图片附件的本地缓存：QQ 附件链接带签名会过期，收到时已下载到 /msg-media/。
+      // 免鉴权（<img> 带不了 Token），但只认白名单文件名（sha1 + 图片后缀）。
+      if (method === 'GET' && url.pathname.startsWith('/msg-media/')) {
+        const name = decodeURIComponent(url.pathname.slice('/msg-media/'.length));
+        const file = msgMediaFilePath(name);
+        if (!file) {
+          json(res, 404, { ok: false, error: '图片缓存不存在' });
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': mediaMime(path.extname(file).slice(1)),
+          'Cache-Control': 'public, max-age=604800',
+        });
         fs.createReadStream(file).pipe(res);
         return;
       }
@@ -827,6 +845,24 @@ export class LocalHttpServer {
           offset,
         });
         json(res, 200, { ok: true, total: page.total, messages: page.rows, limit, offset });
+        return;
+      }
+
+      // 消息图片附件补缓存：页面发现裂图（同一张图链接过期）时调，后端下载存本地后返回 /msg-media/ 路径
+      if (method === 'POST' && url.pathname === '/api/messages/media/cache') {
+        const body = await readJson(req);
+        const id = String(body.id ?? '').trim();
+        if (!id) {
+          json(res, 400, { ok: false, error: '缺少消息 id' });
+          return;
+        }
+        const idxRaw = Number(body.index ?? 0);
+        const local = await ensureAttachmentLocal(this.bot.db, id, Number.isFinite(idxRaw) ? Math.trunc(idxRaw) : 0);
+        if (!local) {
+          json(res, 404, { ok: false, error: '缓存失败（链接可能已过期，或该附件不是图片）' });
+          return;
+        }
+        json(res, 200, { ok: true, local });
         return;
       }
 
