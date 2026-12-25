@@ -4265,7 +4265,7 @@
       if (favOnly && !m.favorite) return false;
       if (boundOnly && !m.bindingCount) return false;
       if (!q) return true;
-      return [m.name, m.groupName, m.c2cName, m.note, m.qqUin, m.openid, parseTags(m.tagsJson).join(' '), String(m.groupNames || '')]
+      return [m.name, m.groupName, m.c2cName, m.note, m.qqUin, m.openid, parseTags(m.tagsJson).join(' '), String(m.groupNames || ''), String(m.groupCards || '')]
         .some(function (field) { return String(field).toLowerCase().indexOf(q) >= 0; });
     });
   }
@@ -4717,6 +4717,7 @@
       await ensureKickGroups();
       var scopeVal = $('memberScope').value;
       if (scopeVal.indexOf('group:') === 0 && $('kickGroup')) $('kickGroup').value = scopeVal.slice(6);
+      await kickLoadActivities($('kickActivity').value);
       renderMemberStats();
       renderMemberTable();
     } catch (error) { showAlert(error.message, 'err'); }
@@ -4840,6 +4841,20 @@
     }).join('');
     select.value = current || '';
     if (select.value !== (current || '')) select.value = '';
+  }
+  /** 活动报名下拉：选完目标群就先把该群的活动列出来（不用等点「筛选候选人」）。 */
+  async function kickLoadActivities(keep) {
+    var select = $('kickActivity');
+    if (!select) return;
+    var group = $('kickGroup') ? $('kickGroup').value : '';
+    var current = keep === undefined ? select.value : keep;
+    if (!group) { kickFillActivities([], current); return; }
+    try {
+      var data = await api('/api/activities?groupOpenid=' + encodeURIComponent(group) + '&limit=200');
+      kickFillActivities(data.activities || [], current);
+    } catch (error) {
+      kickFillActivities([], current);
+    }
   }
   function kickSyncSelected() {
     var n = Object.keys(kickCandidatePicked).length;
@@ -5024,17 +5039,20 @@
       '</div>');
 
     out.push('<div class="block-title">名字</div>');
-    var groupName = m.groupName || (m.scene === 'group' ? m.name : '');
+    // 每个群的群友名字不一样，按群单独记：从某个群点进来就看那个群的群名片
+    var memberGroups = d.groups || [];
+    var viewedGroup = groupOpenid ? memberGroups.find(function (g) { return g.groupOpenid === groupOpenid; }) : null;
+    var groupName = (viewedGroup && viewedGroup.card) || m.groupName || (m.scene === 'group' ? m.name : '');
     var c2cName = m.c2cName || (m.scene === 'c2c' ? m.name : '');
     var nameLines = [];
-    if (groupName) nameLines.push('<div class="detail-item"><span class="tag">群名片</span> <b>' + esc(groupName) + '</b> <span class="hint">群里显示的名字</span></div>');
+    if (groupName) nameLines.push('<div class="detail-item"><span class="tag">群名片</span> <b>' + esc(groupName) + '</b> <span class="hint">' +
+      (viewedGroup && viewedGroup.card ? '本群的群名片（每个群单独记）' : '群里显示的名字（每个群单独记）') + '</span></div>');
     if (c2cName) nameLines.push('<div class="detail-item"><span class="tag orange">QQ 名字</span> <b>' + esc(c2cName) + '</b> <span class="hint">私聊显示的名字</span></div>');
     out.push(nameLines.length
       ? '<div class="detail-list">' + nameLines.join('') + '</div>'
       : '<div class="hint">还没拿到名字</div>');
 
     // 这个人到底在哪些群、各自说了多少、哪个已经退了 —— 群友档案最常问的就是这个
-    var memberGroups = d.groups || [];
     var activeGroupCount = memberGroups.filter(function (g) { return g.inGroup !== false; }).length;
     out.push('<div class="block-title">所在群' + (memberGroups.length ? ' · ' + memberGroups.length + ' 个（在群 ' + activeGroupCount + '）' : '') +
       (m.c2cName ? ' · 有私聊' : '') + '</div>');
@@ -5044,6 +5062,7 @@
       var inGroup = g.inGroup !== false;
       var extras = '';
       if (qunRoleText[g.qunRole]) extras += '<span class="tag orange">' + qunRoleText[g.qunRole] + '</span>';
+      if (g.card) extras += '<span class="tag" title="在本群的群名片（每个群单独记）">名片 ' + esc(g.card) + '</span>';
       if (g.joinAt) extras += '<span class="hint">入群 ' + esc(shortTime(g.joinAt).slice(0, 10)) + '</span>';
       if (g.lastSpeakAt) extras += '<span class="hint">最后发言 ' + esc(shortTime(g.lastSpeakAt).slice(5, 16)) + '</span>';
       var kicked = g.leaveKind === 'kicked';
@@ -7766,6 +7785,7 @@
   };
   $('memberPickClearBtn').onclick = function () { memberPicked = {}; renderMemberTable(); };
   $('kickPreviewBtn').onclick = kickPreview;
+  if ($('kickGroup')) $('kickGroup').onchange = function () { kickLoadActivities(''); };
   $('kickClearBtn').onclick = function () {
     ['kickLastSpeakDays', 'kickLastSeenDays', 'kickJoinedBeforeDays', 'kickMaxMessages', 'kickMaxPoints', 'kickLastMcOnlineDays']
       .forEach(function (id) { $(id).value = ''; });

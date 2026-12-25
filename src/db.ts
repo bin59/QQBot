@@ -303,6 +303,8 @@ export interface MemberRow {
   groupCount: number;
   /** 所在群的名字，`|` 分隔，最近活跃的在前（最多 5 个） */
   groupNames: string;
+  /** 各群名片的合集（`|` 分隔，带重复）：同一个人在每个群的群名片可能不一样，搜索用 */
+  groupCards: string;
   /** 带状态前缀的群清单：`+群名` 在群 / `-群名` 已退群，顺序与 groupIds 一致 */
   groupList: string;
   /** 所在群的 OpenID，`|` 分隔，与 groupNames 一一对应 */
@@ -368,6 +370,8 @@ export interface QunImportResult {
 export interface MemberGroupRow {
   groupOpenid: string;
   groupName: string;
+  /** 本群的群名片（同一个人在不同群的群名片不一样，按群单独记） */
+  card: string;
   messageCount: number;
   /** 是否还在这个群（false = 已退群，历史发言仍保留） */
   inGroup: boolean;
@@ -1272,6 +1276,8 @@ export class Database {
           \`last_speak_at\` DATETIME(3) DEFAULT NULL,
           \`qun_role\` TINYINT NOT NULL DEFAULT 0,
           \`qun_synced_at\` DATETIME(3) DEFAULT NULL,
+          -- 本群的群名片：同一个人在不同群的群名片不一样，按群单独记
+          \`group_card\` VARCHAR(255) NOT NULL DEFAULT '',
           \`first_seen\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
           \`last_seen\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
           PRIMARY KEY (\`openid\`, \`group_openid\`),
@@ -1962,11 +1968,14 @@ export class Database {
       await this.ensureColumn(conn, 'member_groups', 'leave_kind', "`leave_kind` VARCHAR(16) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'member_groups', 'kicked_by', "`kicked_by` VARCHAR(255) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'member_groups', 'kicked_at', '`kicked_at` DATETIME(3) DEFAULT NULL');
+      // 20261225：群名片按群单独记（同一个人不同群的群名片不一样）
+      await this.ensureColumn(conn, 'member_groups', 'group_card', "`group_card` VARCHAR(255) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'groups', 'group_code', "`group_code` VARCHAR(20) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'custom_commands', 'aliases', "`aliases` VARCHAR(1000) NOT NULL DEFAULT ''");
       await this.ensureColumn(conn, 'guilds', 'description', "`description` VARCHAR(1000) NOT NULL DEFAULT ''");
       // 活动 @全体成员：老库补列，新库建表时已带
       await this.ensureColumn(conn, 'activities', 'mention_all', '`mention_all` TINYINT NOT NULL DEFAULT 0');
+      await this.migrateMemberGroupCards(conn);
       await this.migrateLogTimezone(conn);
     } finally {
       conn.release();
@@ -2174,6 +2183,49 @@ export class Database {
       this.log.info('已从历史消息回填群友-群归属');
     } catch (error) {
       this.log.warn('群友-群归属回填失败，跳过', { error: String(error) });
+    }
+  }
+
+  /**
+   * 群名片按群单独记（`member_groups.group_card`）：老库刚加列时一次性回填。
+   * 1) 先用 `bot_members.group_name` 回填它最近说话的那个群（`last_group_openid`）；
+   * 2) 其它群再从历史群消息里取每个人在该群最后说的名字。
+   * 用 `bot_meta.member_group_card_v1` 幂等，只跑一次。
+   */
+  private async migrateMemberGroupCards(conn: PoolConnection): Promise<void> {
+    try {
+      const [marks] = await conn.query<RowDataPacket[]>(
+        `SELECT \`v\` FROM ${this.t('meta')} WHERE \`k\` = 'member_group_card_v1'`,
+      );
+      if (marks.length > 0) return;
+      // 先：最近说话的群（快）
+      await conn.query(
+        `UPDATE ${this.t('member_groups')} mg
+         JOIN ${this.t('members')} m ON m.\`openid\` = mg.\`openid\`
+         SET mg.\`group_card\` = m.\`group_name\`
+         WHERE mg.\`group_card\` = '' AND m.\`group_name\` <> ''
+           AND m.\`last_group_openid\` = mg.\`group_openid\``,
+      );
+      // 再：其它群从历史群消息里取最后一次说的名字（该成员在该群）
+      await conn.query(
+        `UPDATE ${this.t('member_groups')} mg
+         JOIN (
+           SELECT \`user_openid\`, \`group_openid\`,
+                  SUBSTRING_INDEX(GROUP_CONCAT(\`author_name\` ORDER BY \`received_at\` DESC, \`id\` DESC SEPARATOR '\x1f'), '\x1f', 1) AS \`card\`
+           FROM ${this.t('messages')}
+           WHERE \`scene\` = 'group' AND \`author_name\` <> '' AND \`group_openid\` <> '' AND \`user_openid\` <> ''
+           GROUP BY \`user_openid\`, \`group_openid\`
+         ) x ON x.\`user_openid\` = mg.\`openid\` AND x.\`group_openid\` = mg.\`group_openid\`
+         SET mg.\`group_card\` = x.\`card\`
+         WHERE mg.\`group_card\` = ''`,
+      );
+      await conn.query(
+        `INSERT INTO ${this.t('meta')} (\`k\`, \`v\`) VALUES ('member_group_card_v1', '1')
+         ON DUPLICATE KEY UPDATE \`v\` = '1'`,
+      );
+      this.log.info('已回填各群群名片');
+    } catch (error) {
+      this.log.warn('各群群名片回填失败，跳过', { error: String(error) });
     }
   }
 
@@ -3477,7 +3529,16 @@ export class Database {
 
     if (name) {
       // 群名片和 QQ 名字分开存：群里 authorName 是群名片，私聊是 QQ 名字。
-      // 改名前只跟「同一个场景、同一个群」的上一次名字比，避免把两种名字的切换当成改名。
+      // 每个群的群名片也不一样：本群的上一次名片在 member_groups.group_card，按群单独比。
+      let groupCard = '';
+      if (inGroup && groupOpenid) {
+        const cardRows = await this.q<RowDataPacket[]>(
+          `SELECT COALESCE(\`group_card\`, '') AS \`groupCard\` FROM ${this.t('member_groups')}
+           WHERE \`openid\` = ? AND \`group_openid\` = ? LIMIT 1`,
+          [openid, groupOpenid],
+        );
+        groupCard = String(cardRows[0]?.groupCard ?? '');
+      }
       const rows = await this.q<RowDataPacket[]>(
         `SELECT \`group_name\` AS \`groupName\`, \`c2c_name\` AS \`c2cName\`,
                 \`last_group_openid\` AS \`lastGroup\`
@@ -3491,7 +3552,10 @@ export class Database {
             c2cName: String(rows[0]?.c2cName ?? ''),
             lastGroupOpenid: String(rows[0]?.lastGroup ?? ''),
           };
-      const oldName = renameInScene(scene, groupOpenid, name, state);
+      // 有本群旧名片就按本群名片比；老数据没回填到名片时沿用「同一个群才比」兜底
+      const oldName = inGroup && groupCard
+        ? (shouldRecordRename(groupCard, name, null) ? groupCard : '')
+        : renameInScene(scene, groupOpenid, name, state);
       if (oldName) {
         await this.q(
           `INSERT INTO ${this.t('member_names')} (\`openid\`, \`scene\`, \`old_name\`, \`new_name\`) VALUES (?, ?, ?, ?)`,
@@ -3514,13 +3578,15 @@ export class Database {
       [openid, name, scene, inGroup ? name : '', inGroup ? '' : name, groupOpenid],
     );
 
-    // 「谁在哪个群」单独记一份：同一个人可以待过多个群，群友档案和选人组件都按这个分类
+    // 「谁在哪个群」单独记一份：同一个人可以待过多个群，群友档案和选人组件都按这个分类；
+    // 每个群的群名片单独存 group_card（同一个人在不同群的群名片不一样）
     if (inGroup && groupOpenid) {
       await this.q(
-        `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`)
-         VALUES (?, ?, 1)
-         ON DUPLICATE KEY UPDATE \`message_count\` = \`message_count\` + 1, \`in_group\` = 1, \`left_at\` = NULL`,
-        [openid, groupOpenid],
+        `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`, \`group_card\`)
+         VALUES (?, ?, 1, ?)
+         ON DUPLICATE KEY UPDATE \`message_count\` = \`message_count\` + 1, \`in_group\` = 1, \`left_at\` = NULL,
+           \`group_card\` = IF(VALUES(\`group_card\`) = '', \`group_card\`, VALUES(\`group_card\`))`,
+        [openid, groupOpenid, name],
       );
     }
   }
@@ -3649,6 +3715,7 @@ export class Database {
                    COALESCE(p.\`favorite\`, 0) AS \`favorite\`,
                    COALESCE(gg.\`groupCount\`, 0) AS \`groupCount\`,
                    COALESCE(gg.\`groupNames\`, '') AS \`groupNames\`,
+                   COALESCE(gg.\`groupCards\`, '') AS \`groupCards\`,
                    COALESCE(gg.\`groupList\`, '') AS \`groupList\`,
                    COALESCE(gg.\`groupIds\`, '') AS \`groupIds\`,
                    COALESCE(gg.\`activeGroups\`, 0) AS \`activeGroups\`,
@@ -3673,6 +3740,7 @@ export class Database {
                               SUM(mg.\`in_group\` = 0) AS \`leftGroups\`,
                               GROUP_CONCAT(COALESCE(NULLIF(g.\`name\`, ''), CONCAT('群 ', RIGHT(mg.\`group_openid\`, 6)))
                                            ORDER BY mg.\`last_seen\` DESC SEPARATOR '|') AS \`groupNames\`,
+                              GROUP_CONCAT(NULLIF(mg.\`group_card\`, '') ORDER BY mg.\`last_seen\` DESC SEPARATOR '|') AS \`groupCards\`,
                               SUM(mg.\`in_group\` = 0 AND mg.\`leave_kind\` = 'kicked') AS \`kickedGroups\`,
                               COALESCE(DATE_FORMAT(COALESCE(GREATEST(MAX(mg.\`last_speak_at\`), MAX(mg.\`last_seen\`)), MAX(mg.\`last_seen\`)), '%Y-%m-%d %H:%i:%s'), '') AS \`lastSpeakAt\`,
                               GROUP_CONCAT(CONCAT(IF(mg.\`in_group\` = 1, '+', IF(mg.\`leave_kind\` = 'kicked', 'x', '-')),
@@ -3696,6 +3764,7 @@ export class Database {
     result.fishPoints = Number(result.fishPoints ?? 0);
     result.groupCount = Number(result.groupCount ?? 0);
     result.groupNames = String(result.groupNames ?? '');
+    result.groupCards = String(result.groupCards ?? '');
     result.groupList = String(result.groupList ?? '');
     result.groupIds = String(result.groupIds ?? '');
     result.activeGroups = Number(result.activeGroups ?? 0);
@@ -3854,7 +3923,7 @@ export class Database {
     if (!group) return [];
     const rows = await this.q<RowDataPacket[]>(
       `SELECT mg.\`openid\`,
-              COALESCE(NULLIF(m.\`group_name\`, ''), NULLIF(m.\`name\`, ''), mg.\`openid\`) AS \`name\`,
+              COALESCE(NULLIF(mg.\`group_card\`, ''), NULLIF(m.\`group_name\`, ''), NULLIF(m.\`name\`, ''), mg.\`openid\`) AS \`name\`,
               COALESCE(NULLIF(m.\`qq_uin\`, ''), mg.\`qq_uin\`, '') AS \`qqUin\`,
               mg.\`message_count\` AS \`messageCount\`,
               mg.\`in_group\` AS \`inGroup\`,
@@ -3936,7 +4005,29 @@ export class Database {
       `${this.memberSelectSql()}${clause} ORDER BY \`favorite\` DESC, ${order}${limitClause}`,
       limit > 0 ? [...params, limit] : params,
     );
-    return rows.map((row) => this.normalizeMemberRow(row));
+    const members = rows.map((row) => this.normalizeMemberRow(row));
+    if (group && members.length > 0) {
+      // 选了具体的群：展示名用「本群的群名片」（每个群的群友名字不一样，单独记）
+      const cards = new Map<string, string>();
+      const ids = members.map((item) => item.openid);
+      for (let i = 0; i < ids.length; i += 500) {
+        const chunk = ids.slice(i, i + 500);
+        const cardRows = await this.q<RowDataPacket[]>(
+          `SELECT \`openid\`, COALESCE(\`group_card\`, '') AS \`card\` FROM ${this.t('member_groups')}
+           WHERE \`group_openid\` = ? AND \`openid\` IN (${chunk.map(() => '?').join(',')})`,
+          [group, ...chunk],
+        );
+        for (const row of cardRows) {
+          const card = String(row.card ?? '');
+          if (card) cards.set(String(row.openid), card);
+        }
+      }
+      for (const item of members) {
+        const card = cards.get(item.openid);
+        if (card) item.groupName = card;
+      }
+    }
+    return members;
   }
 
   /**
@@ -3955,9 +4046,9 @@ export class Database {
         OR b.\`playerName\` LIKE ? OR m.\`openid\` = ?
         OR EXISTS (SELECT 1 FROM ${this.t('member_groups')} mgx
                      LEFT JOIN ${this.t('groups')} gx ON gx.\`group_openid\` = mgx.\`group_openid\`
-                   WHERE mgx.\`openid\` = m.\`openid\` AND gx.\`name\` LIKE ?))`,
+                   WHERE mgx.\`openid\` = m.\`openid\` AND (gx.\`name\` LIKE ? OR mgx.\`group_card\` LIKE ?)))`,
     ];
-    const params: Array<string | number> = [q, like, like, like, like, q, like];
+    const params: Array<string | number> = [q, like, like, like, like, q, like, like];
     const group = String(filter.group ?? '').trim().slice(0, 255);
     const status = filter.status === 'all' ? '' : filter.status === 'left' ? 'left' : 'active';
     if (group) {
@@ -4031,7 +4122,7 @@ export class Database {
        LIMIT ? OFFSET ?`,
       [...params, limit, Math.max(0, Math.floor(offset))],
     );
-    return rows.map((row) => ({
+    const out = rows.map((row) => ({
       openid: String(row.openid ?? ''),
       name: String(row.groupName || row.name || row.c2cName || ''),
       groupName: String(row.groupName ?? ''),
@@ -4047,6 +4138,25 @@ export class Database {
       activeGroups: Number(row.activeGroups ?? 0),
       leftGroups: Number(row.leftGroups ?? 0),
     }));
+    // 选了具体的群：展示名优先用本群的群名片（每个群的名字单独记）
+    const pickGroup = String(filter.group ?? '').trim().slice(0, 255);
+    if (pickGroup && out.length > 0) {
+      const cardRows = await this.q<RowDataPacket[]>(
+        `SELECT \`openid\`, COALESCE(\`group_card\`, '') AS \`card\` FROM ${this.t('member_groups')}
+         WHERE \`group_openid\` = ? AND \`openid\` IN (${out.map(() => '?').join(',')})`,
+        [pickGroup, ...out.map((item) => item.openid)],
+      );
+      const cards = new Map<string, string>();
+      for (const row of cardRows) {
+        const card = String(row.card ?? '');
+        if (card) cards.set(String(row.openid), card);
+      }
+      for (const item of out) {
+        const card = cards.get(item.openid);
+        if (card) { item.groupName = card; item.name = card; }
+      }
+    }
+    return out;
   }
 
   /** 选人组件的总数：同样的筛选条件算个 count，给界面显示「共 112 位 / 还有 N 位」。 */
@@ -4091,7 +4201,7 @@ export class Database {
 
     // 先记下官方名单里这些人的旧名字 / 本群旧归属 / 旧群身份与入群时间：后面写变更历史用（每个字段一条）
     const priorNames = new Map<string, string>();
-    const priorGroups = new Map<string, { inGroup: boolean; leaveKind: string; qunRole: number; joinAt: string }>();
+    const priorGroups = new Map<string, { inGroup: boolean; leaveKind: string; qunRole: number; joinAt: string; groupCard: string }>();
     for (let i = 0; i < rows.length; i += 200) {
       const chunk = rows.slice(i, i + 200);
       const ids = chunk.map((item) => item.openid);
@@ -4104,7 +4214,7 @@ export class Database {
       if (!group) continue;
       const groupRows = await this.q<RowDataPacket[]>(
         `SELECT \`openid\`, \`in_group\` AS \`inGroup\`, COALESCE(\`leave_kind\`, '') AS \`leaveKind\`,
-                COALESCE(\`qun_role\`, 0) AS \`qunRole\`,
+                COALESCE(\`qun_role\`, 0) AS \`qunRole\`, COALESCE(\`group_card\`, '') AS \`groupCard\`,
                 IFNULL(DATE_FORMAT(\`join_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`joinAt\`
          FROM ${this.t('member_groups')} WHERE \`group_openid\` = ? AND \`openid\` IN (${marks})`,
         [group, ...ids],
@@ -4113,6 +4223,7 @@ export class Database {
         priorGroups.set(String(row.openid), {
           inGroup: Number(row.inGroup ?? 0) === 1, leaveKind: String(row.leaveKind ?? ''),
           qunRole: Number(row.qunRole ?? 0), joinAt: String(row.joinAt ?? ''),
+          groupCard: String(row.groupCard ?? ''),
         });
       }
     }
@@ -4154,10 +4265,11 @@ export class Database {
       );
     }
 
-    // 官方名单里名字变了（群名片改了）：更新并记一条变更历史
+    // 官方名单里名字变了（本群群名片改了）：更新并记一条变更历史（按本群的群名片比，不拿别的群比）
     for (const item of rows) {
       if (!item.name) continue;
-      const prior = priorNames.get(item.openid) ?? '';
+      const pg = priorGroups.get(item.openid);
+      const prior = pg ? pg.groupCard : (priorNames.get(item.openid) ?? '');
       if (prior && prior !== item.name) {
         await this.q(
           `UPDATE ${this.t('members')} SET \`group_name\` = ?, \`name\` = ? WHERE \`openid\` = ?`,
@@ -4174,14 +4286,15 @@ export class Database {
     if (group) {
       for (let i = 0; i < rows.length; i += 100) {
         const chunk = rows.slice(i, i + 100);
-        const placeholders = chunk.map(() => '(?, ?, 0)').join(', ');
+        const placeholders = chunk.map(() => '(?, ?, 0, ?)').join(', ');
         const params: string[] = [];
-        for (const item of chunk) params.push(item.openid, group);
+        for (const item of chunk) params.push(item.openid, group, item.name);
         await this.q(
-          `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`)
+          `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`, \`group_card\`)
            VALUES ${placeholders}
            ON DUPLICATE KEY UPDATE \`openid\` = \`openid\`, \`in_group\` = 1, \`left_at\` = NULL,
-             \`leave_kind\` = '', \`kicked_by\` = '', \`kicked_at\` = NULL`,
+             \`leave_kind\` = '', \`kicked_by\` = '', \`kicked_at\` = NULL,
+             \`group_card\` = IF(VALUES(\`group_card\`) = '', \`group_card\`, VALUES(\`group_card\`))`,
           params,
         );
         // 以前退出 / 被踢的人又回到名单里了：记一条「回来了」
@@ -4202,7 +4315,7 @@ export class Database {
       // 官方成员列表自带的群身份 / 入群时间：有就写回，变了记一条变更历史（字段名和 Q群导入一致：qunRole / joinAt）
       const roleName = (value: number): string => (value === 2 ? '群主' : value === 1 ? '管理员' : '成员');
       for (const item of rows) {
-        const prev = priorGroups.get(item.openid) ?? { inGroup: true, leaveKind: '', qunRole: 0, joinAt: '' };
+        const prev = priorGroups.get(item.openid) ?? { inGroup: true, leaveKind: '', qunRole: 0, joinAt: '', groupCard: '' };
         const sets: string[] = [];
         const params: Array<string | number> = [];
         if (item.role >= 0 && item.role !== prev.qunRole) {
@@ -4308,6 +4421,7 @@ export class Database {
     const rows = await this.q<RowDataPacket[]>(
       `SELECT mg.\`group_openid\` AS \`groupOpenid\`,
               COALESCE(NULLIF(g.\`name\`, ''), CONCAT('群 ', RIGHT(mg.\`group_openid\`, 6))) AS \`groupName\`,
+              COALESCE(mg.\`group_card\`, '') AS \`card\`,
               mg.\`message_count\` AS \`messageCount\`,
               mg.\`in_group\` AS \`inGroup\`,
               CASE WHEN mg.\`left_at\` IS NULL THEN ''
@@ -4332,6 +4446,7 @@ export class Database {
     return rows.map((row) => ({
       groupOpenid: String(row.groupOpenid ?? ''),
       groupName: String(row.groupName ?? ''),
+      card: String(row.card ?? ''),
       messageCount: Number(row.messageCount ?? 0),
       inGroup: Number(row.inGroup ?? 1) === 1,
       leftAt: String(row.leftAt ?? ''),
@@ -4386,8 +4501,9 @@ export class Database {
     const prior = await this.q<RowDataPacket[]>(
       `SELECT (SELECT \`in_group\` FROM ${this.t('member_groups')} WHERE \`openid\` = ? AND \`group_openid\` = ? LIMIT 1) AS \`inGroup\`,
               (SELECT COALESCE(\`leave_kind\`, '') FROM ${this.t('member_groups')} WHERE \`openid\` = ? AND \`group_openid\` = ? LIMIT 1) AS \`leaveKind\`,
+              (SELECT COALESCE(\`group_card\`, '') FROM ${this.t('member_groups')} WHERE \`openid\` = ? AND \`group_openid\` = ? LIMIT 1) AS \`groupCard\`,
               (SELECT \`group_name\` FROM ${this.t('members')} WHERE \`openid\` = ? LIMIT 1) AS \`groupName\``,
-      [id, group, id, group, id],
+      [id, group, id, group, id, group, id],
     );
     await this.q(
       `INSERT INTO ${this.t('members')} (\`openid\`, \`name\`, \`scene\`, \`group_name\`, \`last_group_openid\`, \`message_count\`)
@@ -4399,10 +4515,11 @@ export class Database {
       [id, nickname, nickname, group],
     );
     await this.q(
-      `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`left_at\`, \`leave_kind\`, \`kicked_by\`, \`kicked_at\`)
-       VALUES (?, ?, 0, 1, NULL, '', '', NULL)
-       ON DUPLICATE KEY UPDATE \`in_group\` = 1, \`left_at\` = NULL, \`leave_kind\` = '', \`kicked_by\` = '', \`kicked_at\` = NULL`,
-      [id, group],
+      `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`left_at\`, \`leave_kind\`, \`kicked_by\`, \`kicked_at\`, \`group_card\`)
+       VALUES (?, ?, 0, 1, NULL, '', '', NULL, ?)
+       ON DUPLICATE KEY UPDATE \`in_group\` = 1, \`left_at\` = NULL, \`leave_kind\` = '', \`kicked_by\` = '', \`kicked_at\` = NULL,
+         \`group_card\` = IF(VALUES(\`group_card\`) = '', \`group_card\`, VALUES(\`group_card\`))`,
+      [id, group, nickname],
     );
     await this.q(
       `INSERT INTO ${this.t('groups')} (\`group_openid\`, \`last_seen\`) VALUES (?, NOW(3))
@@ -4418,11 +4535,11 @@ export class Database {
         newValue: '在群', source: 'event',
       });
     }
-    const priorName = String(prior[0]?.groupName ?? '');
-    if (nickname && priorName && priorName !== nickname) {
+    const priorCard = String(prior[0]?.groupCard ?? '');
+    if (nickname && priorCard && priorCard !== nickname) {
       await this.recordMemberChange({
         openid: id, groupOpenid: group, field: 'groupName',
-        oldValue: priorName, newValue: nickname, source: 'event',
+        oldValue: priorCard, newValue: nickname, source: 'event',
       });
     }
   }
@@ -4625,7 +4742,7 @@ export class Database {
     // 第二遍：批量取旧值（每项字段一条「资料变更历史」），再统一落库
     const priorMember = new Map<string, { qqUin: string; groupName: string; name: string }>();
     const priorGroup = new Map<string, {
-      qqUin: string; inGroup: boolean; leaveKind: string; joinAt: string; lastSpeakAt: string; qunRole: number;
+      qqUin: string; inGroup: boolean; leaveKind: string; joinAt: string; lastSpeakAt: string; qunRole: number; groupCard: string;
     }>();
     const planIds = [...new Set(plans.map((item) => item.openid))];
     for (let i = 0; i < planIds.length; i += 200) {
@@ -4647,7 +4764,7 @@ export class Database {
                 COALESCE(\`leave_kind\`, '') AS \`leaveKind\`,
                 COALESCE(DATE_FORMAT(\`join_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`joinAt\`,
                 COALESCE(DATE_FORMAT(\`last_speak_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`lastSpeakAt\`,
-                COALESCE(\`qun_role\`, 0) AS \`qunRole\`
+                COALESCE(\`qun_role\`, 0) AS \`qunRole\`, COALESCE(\`group_card\`, '') AS \`groupCard\`
          FROM ${this.t('member_groups')} WHERE \`group_openid\` = ? AND \`openid\` IN (${marks})`,
         [group, ...chunk],
       );
@@ -4656,6 +4773,7 @@ export class Database {
           qqUin: String(row.qqUin ?? ''), inGroup: Number(row.inGroup ?? 1) === 1,
           leaveKind: String(row.leaveKind ?? ''), joinAt: String(row.joinAt ?? ''),
           lastSpeakAt: String(row.lastSpeakAt ?? ''), qunRole: Number(row.qunRole ?? 0),
+          groupCard: String(row.groupCard ?? ''),
         });
       }
     }
@@ -4699,24 +4817,25 @@ export class Database {
 
       await this.q(
         `INSERT INTO ${this.t('member_groups')}
-           (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`qq_uin\`, \`join_at\`, \`last_speak_at\`, \`qun_role\`, \`qun_synced_at\`)
-         VALUES (?, ?, 0, 1, ?, ?, ?, ?, NOW(3))
+           (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`qq_uin\`, \`join_at\`, \`last_speak_at\`, \`qun_role\`, \`qun_synced_at\`, \`group_card\`)
+         VALUES (?, ?, 0, 1, ?, ?, ?, ?, NOW(3), ?)
          ON DUPLICATE KEY UPDATE
            \`qq_uin\` = VALUES(\`qq_uin\`),
            \`join_at\` = COALESCE(VALUES(\`join_at\`), \`join_at\`),
            \`last_speak_at\` = COALESCE(VALUES(\`last_speak_at\`), \`last_speak_at\`),
            \`qun_role\` = VALUES(\`qun_role\`),
            \`qun_synced_at\` = NOW(3),
+           \`group_card\` = IF(VALUES(\`group_card\`) = '', \`group_card\`, VALUES(\`group_card\`)),
            \`in_group\` = 1,
            \`left_at\` = NULL,
            \`leave_kind\` = '',
            \`kicked_by\` = '',
            \`kicked_at\` = NULL`,
-        [openid, group, row.uin, row.joinAt, row.lastSpeakAt, role],
+        [openid, group, row.uin, row.joinAt, row.lastSpeakAt, role, card],
       );
 
       if (pg) {
-        const oldCard = pm?.groupName || pm?.name || '';
+        const oldCard = pg.groupCard || pm?.groupName || pm?.name || '';
         if (!pg.inGroup) {
           changes.push({
             openid, groupOpenid: group, field: 'inGroup',

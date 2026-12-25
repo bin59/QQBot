@@ -1,5 +1,18 @@
 # 变更记录
 
+## 2.68.0 (2026-12-25)
+
+- **群名片按群单独记**（用户：群友档案的群友名字每个群都是不一样的，要单独记）：
+  - 新列 `bot_member_groups.group_card`（本群群名片，同一个人在不同群可以不同）；`deploy/schema.sql`、`deploy/migrations/018-member-group-card.sql`（幂等）、启动自动补列 `ensureColumn` 都加上了。
+  - 启动一次性回填 `migrateMemberGroupCards`（`bot_meta.member_group_card_v1` 幂等）：先拿 `bot_members.group_name` 回填 `last_group_openid` 那个群，其它群从历史群消息取每个人在该群最后说的名字。
+  - 写入：群消息 `upsertMember`（同时把 `member_groups.group_card` 写上，改名判定按本群旧名片比，不再拿别的群名片误记改名）；官方同步 `ensureMembers`（本群旧名片变了才记变更历史，并写 `group_card`）；进群事件 `markMemberJoined`（若带了昵称就写本群名片）；「从 Q群 导入」`importQunMembers`（`card` 写进本群 `group_card`，变更历史 oldValue 用本群旧名片）。
+  - 读取：群友档案列表选了某个群时展示名用该群 `group_card`（`getMembers`/`searchMemberPicks`，取不到才回退全局名）；详情「所在群」每条带该群名片（`getMemberGroups` 返回 `card`，详情抽屉显示「名片 xxx」、名字区优先显示点击进来的群名片）；`listGroupMemberProfiles`（踢人候选）名字也优先用本群名片；搜索也认各群名片（`groupCards`）。
+- **批量管理 · 按维度筛人踢出：活动报名下拉框没数据修复**：
+  - 原因：`#kickActivity` 只在点「筛选候选人」后拿返回的 `activities` 才填，选完目标群 / 刚进页面时下拉里只有「（不按活动筛）」。
+  - 修：前端新增 `kickLoadActivities()`，选完目标群（`kickGroup.onchange`）和 `loadMembers` 后自动请求 `GET /api/activities?groupOpenid=…&limit=200` 把该群活动填进下拉；点「筛选候选人」仍会再对齐一次。
+- 新增 `tests/memberGroupCard.test.ts` 3 条（列表按群展示名片、发言写 `group_card` 且按本群旧名片判改名、详情所在群返回名片）；全量 496 通过 / 1 跳过；tsc 0。
+- 无新表；老库启动自动补列并回填，无需手动迁移。
+
 ## 2.67.0 (2026-12-25)
 
 - **群友档案不再被 500 条截断**（用户：档案总数最多才 500，要显示全部）：

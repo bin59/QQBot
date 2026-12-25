@@ -84,6 +84,8 @@ CREATE TABLE IF NOT EXISTS `bot_member_groups` (
   `last_speak_at` DATETIME(3) DEFAULT NULL,
   `qun_role` TINYINT NOT NULL DEFAULT 0,
   `qun_synced_at` DATETIME(3) DEFAULT NULL,
+  -- 本群的群名片：同一个人在不同群的群名片不一样，按群单独记
+  `group_card` VARCHAR(255) NOT NULL DEFAULT '',
   -- 离开方式：'' 还在群 / 'left' 自己退的（或同步发现不在）/ 'kicked' 被后台踢出
   `leave_kind` VARCHAR(16) NOT NULL DEFAULT '',
   `kicked_by` VARCHAR(255) NOT NULL DEFAULT '',
