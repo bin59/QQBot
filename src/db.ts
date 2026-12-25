@@ -1010,6 +1010,7 @@ export class Database {
   declare decorateMessageMentions: StripThis<typeof messages.decorateMessageMentions>;
   declare decorateEventMentions: StripThis<typeof messages.decorateEventMentions>;
   declare queryMessages: StripThis<typeof messages.queryMessages>;
+  declare listMessageConversations: StripThis<typeof messages.listMessageConversations>;
   declare getMessages: StripThis<typeof messages.getMessages>;
   declare searchMessages: StripThis<typeof messages.searchMessages>;
   declare getMessageRetentionDays: StripThis<typeof messages.getMessageRetentionDays>;

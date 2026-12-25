@@ -1,5 +1,15 @@
 # 变更记录
 
+## 2.82.0 (2026-12-26)
+
+- **消息记录：所有群 / 私聊都显示卡片，每张卡片各自分页**（用户：所有存在的群和聊天都要显示，不是没有消息就不显示；每次都要显示消息，并且上下页每个卡牌都有）：
+  - **原因**：原来整页只按全局分页拉 100 条消息（`GET /api/messages?limit&offset`），再按「哪个群 / 私聊」把这一页的消息临时分组画成卡片 —— 某个群这一页没消息，它的卡片就整个不见了；翻页也是全局翻页。
+  - **会话列表接口**：新增 `GET /api/messages/conversations`（`listMessageConversations`），一次给出所有存在的会话：群目录（`getGroups`：成员表 / 群表 / 发送目标）∪ 消息里出现过但目录里没有的群；私聊（`scene='c2c'` 出现过的 user_openid）∪ 成员表里聊过私聊的人（`c2c_name` 非空）；有 `SERVER_RELAY` 消息时再加一张「服务器」卡。每个会话带 `key / scene / openid / title / total / lastAt`，有最近消息的在前、没消息的排后面（按标题）。支持 `?scene=group|c2c` 筛选。没消息的群 / 私聊 `total=0` 也返回，页面照样给卡片。
+  - **`/api/messages` 按会话查**：`queryMessages` 新增 `groupOpenid`（`group=`）、`eventType`（`eventType=`）、`excludeEventType`（`excludeEventType=`）三个条件；群卡 `?group=<群openid>&excludeEventType=SERVER_RELAY`、私聊卡 `?scene=c2c&user=<openid>`、服务器卡 `?eventType=SERVER_RELAY`，都带同一套关键词 / 起止时间筛选。
+  - **前端（`public/js/records.js`）**：`loadMessages()` 先拉会话列表，所有会话都画成卡片（没消息的卡片显示「这个会话还没有消息」，有筛选时「没有符合条件的消息」），然后每张卡片各自请求自己的第 1 页（并发 4 路、请求带序号防串台）；卡片内新增分页条「上一页 ｜ 第 x / y 页 · 本页 N 条 ｜ 下一页」，右上角「共 N 条」；每页条数仍跟顶部「50 / 100 / 200 条/页」；卡片底部发送框 / 📎 / 🖼 不变（服务器卡不带发送框）。底部原来那对全局「上一页 / 下一页」按钮去掉，换成会话统计（「共 N 个会话（群聊 X · 私聊 Y）· 每张卡片都能上下翻页 · 全部消息永久保留」）。
+  - **CSS**：新增 `.msg-card-pager`（卡片内的分页条）与 `.msg-rows-empty`（卡片内空状态）。
+  - **测试**：新增 `tests/messageConversations.test.ts`（按群 / 事件类型条件与参数、会话列表含没消息的群、服务器卡只在有消息时出现、排序、`scene` 筛选、两个接口参数）；`tests/records.test.ts` 期望对象补 3 个新字段。`npm run check` / `build` 通过，`npm test` 550 项全过。真库验证：5 个群（含 1 个从没发过言的 `ke_g__` 空群）+ 1 个私聊共 6 张卡片，空群卡片正常显示「这个会话还没有消息」+「第 1 / 1 页 · 本页 0 条」，大群「第 1 / 187 页 · 本页 100 条」。
+
 ## 2.81.1 (2026-12-26)
 
 - **修「清除过期链接没用」：链接本身已过期（`expires_at` 过了）的记录直接清掉**（用户：怎么清除过期链接没有用）：

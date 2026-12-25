@@ -226,7 +226,7 @@
     if (name === 'activity') loadActivities();
     if (name === 'schedule') { loadSchGroups(); loadSchedules(); }
     if (name === 'gallery') loadGallery();
-    if (name === 'messages') loadMessages(0);
+    if (name === 'messages') loadMessages();
     if (name === 'ai') loadAiLogs(0);
     if (name === 'events') { loadEventTypes(); loadEvents(0); }
     if (name === 'members') loadMembers();

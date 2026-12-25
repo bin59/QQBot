@@ -29,6 +29,7 @@ import {
   LoveSaveRow,
   SoupGameRow,
   MessageRow,
+  MessageConversationRow,
   MemberRow,
   GroupRow,
   QunMemberRow,
@@ -229,6 +230,7 @@ export class NullDatabase {
   async recordCommand(): Promise<void> {}
   async getMessages(): Promise<MessageRow[]> { return []; }
   async queryMessages(): Promise<Paged<MessageRow>> { return { rows: [], total: 0 }; }
+  async listMessageConversations(): Promise<MessageConversationRow[]> { return []; }
   async searchMessages(): Promise<MessageRow[]> { return []; }
   async getMessageRetentionDays(): Promise<number> { return 7; }
   async saveMessageRetentionDays(): Promise<number> { return 7; }

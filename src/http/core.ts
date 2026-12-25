@@ -506,6 +506,11 @@ export async function getApiMessages(this: LocalHttpServer, ctx: RouteContext): 
         const page = await this.bot.db.queryMessages({
           scene: url.searchParams.get('scene')?.trim() || undefined,
           userOpenid: url.searchParams.get('user')?.trim() || undefined,
+          // 消息记录页每个群 / 私聊一张卡、各自分页：group=群 OpenID（按群查）
+          groupOpenid: url.searchParams.get('group')?.trim() || undefined,
+          // 服务器转发卡：eventType=SERVER_RELAY；群聊卡排除它：excludeEventType=SERVER_RELAY
+          eventType: url.searchParams.get('eventType')?.trim() || undefined,
+          excludeEventType: url.searchParams.get('excludeEventType')?.trim() || undefined,
           keyword: url.searchParams.get('keyword')?.trim() || undefined,
           from: url.searchParams.get('from')?.trim() || undefined,
           to: url.searchParams.get('to')?.trim() || undefined,
@@ -514,5 +519,14 @@ export async function getApiMessages(this: LocalHttpServer, ctx: RouteContext): 
           offset,
         });
         json(res, 200, { ok: true, total: page.total, messages: page.rows, limit, offset });
+        return;
+}
+
+/** 消息记录页的会话列表：所有存在的群 / 私聊 / 服务器卡（没消息的也列出来）。 */
+export async function getApiMessageConversations(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { res, url } = ctx;
+        const scene = url.searchParams.get('scene')?.trim() || '';
+        const conversations = await this.bot.db.listMessageConversations({ scene });
+        json(res, 200, { ok: true, conversations, total: conversations.length });
         return;
 }

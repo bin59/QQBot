@@ -53,8 +53,32 @@ export interface RecordQuery {
 export interface MessageQuery extends RecordQuery {
   scene?: string;
   userOpenid?: string;
+  /** 指定群聊的群 OpenID（消息记录页按群分页用） */
+  groupOpenid?: string;
+  /** 只要某种事件类型（服务器转发卡用 SERVER_RELAY） */
+  eventType?: string;
+  /** 排除某种事件类型（群聊卡排除 SERVER_RELAY，避免和服务器卡重复） */
+  excludeEventType?: string;
   /** 增量拉取：只要这条时间（含）之后的新消息（右下角气泡轮询用，回包只有新消息） */
   since?: string;
+}
+
+/**
+ * 消息记录页的「会话卡片」：所有存在的群、私聊，以及服务器转发卡。
+ * 没有消息的群 / 私聊也要列出来（total=0、lastAt 为空），页面照样显示卡片。
+ */
+export interface MessageConversationRow {
+  /** 会话唯一键：`g:<群openid>` / `u:<用户openid>` / `__server__` */
+  key: string;
+  scene: 'group' | 'c2c' | 'server';
+  /** 群 OpenID / 私聊对象的 userOpenid；服务器卡为空串 */
+  openid: string;
+  /** 显示名：群名 / 私聊昵称；没名字用尾号兜底 */
+  title: string;
+  /** 这个会话的消息条数（群聊不含 SERVER_RELAY） */
+  total: number;
+  /** 最近一条消息时间 `YYYY-MM-DD HH:mm:ss`，没消息为空串 */
+  lastAt: string;
 }
 
 export interface EventQuery extends RecordQuery {

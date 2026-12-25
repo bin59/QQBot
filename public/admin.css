@@ -746,6 +746,15 @@
   }
   .msg-day:first-child { margin-top: 3px; }
   .msg-day::before, .msg-day::after { content: ''; flex: 1 1 auto; height: 1px; background: var(--border); }
+  /* 卡片里的「上一页 / 下一页」：每张卡片各自分页 */
+  .msg-card-pager {
+    display: flex; align-items: center; gap: 8px; justify-content: center;
+    flex: 0 0 auto; padding: 4px 8px; border-top: 1px solid var(--border);
+    background: var(--surface-2); font-size: 11px;
+  }
+  .msg-card-pager .hint { margin: 0; }
+  .msg-card-pager button { font-size: 11px; padding: 2px 8px; }
+  .msg-rows-empty { padding: 16px 10px; text-align: center; color: var(--muted); font-size: 12px; }
   /* 卡片底部输入框：直接发到对应的群 / 私聊 */
   .msg-send-form {
     display: flex; gap: 6px; flex: 0 0 auto; padding: 6px 8px;

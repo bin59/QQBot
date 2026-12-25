@@ -673,7 +673,7 @@
       .then(function () { showAlert('名额已保存'); loadMcBind(); })
       .catch(function (error) { showAlert(error.message, 'err'); });
   };
-  $('reloadMessagesBtn').onclick = function () { loadMessages(0); };
+  $('reloadMessagesBtn').onclick = function () { loadMessages(); };
   $('msgPruneBtn').onclick = async function () {
     var raw = await uiPrompt('清理超过多少天的消息附件 / 卡片 JSON？（正文永久保留；填 0 关闭策略）', '7');
     if (raw === null) return;
@@ -688,16 +688,14 @@
       showAlert(data.retentionDays === 0
         ? '已关闭旧附件清理策略'
         : '已按 ' + data.retentionDays + ' 天策略清理：扫描 ' + (data.scanned || 0) + ' 条，清掉附件 JSON ' + (data.cleared || 0) + ' 条');
-      loadMessages(0);
+      loadMessages();
     } catch (error) { showAlert(error.message, 'err'); }
   };
-  $('messageSearchBtn').onclick = function () { loadMessages(0); };
-  $('messageResetBtn').onclick = function () { resetRecord('message'); loadMessages(0); };
-  $('messagePrev').onclick = function () { loadMessages(recordPage.message - 1); };
-  $('messageNext').onclick = function () { loadMessages(recordPage.message + 1); };
-  $('messagePageSize').onchange = function () { loadMessages(0); };
-  $('messageScene').onchange = function () { loadMessages(0); };
-  $('messageKeyword').onkeydown = function (event) { if (event.key === 'Enter') loadMessages(0); };
+  $('messageSearchBtn').onclick = function () { loadMessages(); };
+  $('messageResetBtn').onclick = function () { resetRecord('message'); loadMessages(); };
+  $('messagePageSize').onchange = function () { loadMessages(); };
+  $('messageScene').onchange = function () { loadMessages(); };
+  $('messageKeyword').onkeydown = function (event) { if (event.key === 'Enter') loadMessages(); };
   $('eventSearchBtn').onclick = function () { loadEvents(0); };
   $('eventResetBtn').onclick = function () { resetRecord('event'); loadEvents(0); };
   $('eventPrev').onclick = function () { loadEvents(recordPage.event - 1); };

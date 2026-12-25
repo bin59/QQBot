@@ -53,6 +53,7 @@ const ROUTES: Route[] = [
   { method: 'DELETE', pattern: '/api/logs', auth: 'token', handler: routes_core.deleteApiLogs },
   { method: 'GET', pattern: '/api/data', auth: 'token', handler: routes_core.getApiData },
   { method: 'GET', pattern: '/api/messages', auth: 'token', handler: routes_core.getApiMessages },
+  { method: 'GET', pattern: '/api/messages/conversations', auth: 'token', handler: routes_core.getApiMessageConversations },
   { method: 'POST', pattern: '/api/messages/media/cache', auth: 'token', handler: routes_records.postApiMessagesMediaCache },
   { method: 'POST', pattern: '/api/messages/prune', auth: 'token', handler: routes_records.postApiMessagesPrune },
   { method: 'GET', pattern: '/api/messages/attachment', auth: 'signed', handler: routes_records.getApiMessagesAttachment },
