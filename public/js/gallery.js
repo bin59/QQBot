@@ -1,7 +1,7 @@
 'use strict';
 
   // ---------- 图库 ----------
-  var galState = { images: [], stats: null, mediaBase: '', filter: '', typeFilter: '', mediaCounts: {}, uploading: false, compressLimit: '500KB', ffmpeg: true, totalBytes: '', oversized: 0, offset: 0, total: 0, hasMore: false, mediaRetention: { maxRows: 5000, maxDays: 7 } };
+  var galState = { images: [], stats: null, mediaBase: '', filter: '', typeFilter: '', mediaCounts: {}, uploading: false, compressLimit: '500KB', ffmpeg: true, totalBytes: '', oversized: 0, offset: 0, total: 0, hasMore: false, mediaRetention: { maxRows: 5000, maxDays: 7 }, mediaAutoPrune: { enabled: true, intervalMin: 30, lastAt: '', lastDeleted: 0 } };
   // 勾选的图库条目 id（批量缓存到磁盘用）
   var galPicked = {};
 
@@ -47,6 +47,7 @@
       galState.totalBytes = data.totalBytesText || '';
       galState.oversized = data.oversizedCount || 0;
       if (data.mediaRetention) galState.mediaRetention = data.mediaRetention;
+      if (data.mediaAutoPrune) galState.mediaAutoPrune = data.mediaAutoPrune;
       renderGallery();
       updateGalMoreBar();
     } catch (error) {
@@ -58,8 +59,10 @@
     if (!bar) return;
     bar.style.display = (galState.hasMore || galState.offset > 200) ? '' : 'none';
     var ret = galState.mediaRetention || {};
+    var autoRet = galState.mediaAutoPrune || {};
     var policy = '自动登记的媒体链接：最多 ' + (ret.maxRows || 5000) + ' 条'
-      + ((ret.maxDays || 0) > 0 ? '，保留 ' + ret.maxDays + ' 天' : '，不限天数');
+      + ((ret.maxDays || 0) > 0 ? '，保留 ' + ret.maxDays + ' 天' : '，不限天数')
+      + ' · 自动清除' + (autoRet.enabled === false ? '：关' : '：每 ' + (autoRet.intervalMin || 30) + ' 分钟检查');
     $('galMoreHint').textContent = '已显示 ' + galState.images.length + ' / ' + galState.total + ' 条 · ' + policy;
     $('galMore').hidden = !galState.hasMore;
   }
@@ -95,7 +98,24 @@
       hint.innerHTML = '⚠ 还没配基址：本地上传的图<b>发不出去</b>（QQ 拉不到 127.0.0.1）。'
         + '如果后台是从公网域名打开的，点「用当前地址」即可；外链图不受影响。';
     }
+    renderGalRetention();
     renderGalGrid();
+  }
+
+  /** 过期链接自动清除：保留条数 / 天数 + 开关 + 检查间隔（读 galState，保存走 /api/greeting/retention）。 */
+  function renderGalRetention() {
+    if (!$('galRetMaxRows')) return;
+    var ret = galState.mediaRetention || {};
+    var autoRet = galState.mediaAutoPrune || {};
+    $('galRetMaxRows').value = ret.maxRows || 5000;
+    $('galRetMaxDays').value = (ret.maxDays === undefined ? 7 : ret.maxDays);
+    $('galRetAuto').checked = autoRet.enabled !== false;
+    $('galRetInterval').value = autoRet.intervalMin || 30;
+    var last = autoRet.lastAt
+      ? ('上次自动清除：' + esc(String(autoRet.lastAt).slice(5, 16)) + '，清掉 ' + (autoRet.lastDeleted || 0) + ' 条。')
+      : '还没自动清除过。';
+    $('galRetHint').textContent = '只清还没缓存到磁盘的外链登记（消息里的 QQ 附件链接等），缓存到磁盘的图、本地上传的文件一律不动。'
+      + last + ' 想立刻清一次就点「🧹 清理过期链接」。';
   }
 
   function galExpiryText(row) {
@@ -358,6 +378,31 @@
   };
 
   $('galMore').onclick = function () { loadGallery(true); };
+  if ($('galRetSave')) $('galRetSave').onclick = async function () {
+    var maxRows = Math.trunc(Number($('galRetMaxRows').value));
+    var maxDays = Math.trunc(Number($('galRetMaxDays').value));
+    var intervalMin = Math.trunc(Number($('galRetInterval').value));
+    var enabled = !!$('galRetAuto').checked;
+    if (!isFinite(maxRows) || maxRows < 100 || maxRows > 50000) { showAlert('保留条数要在 100 ~ 50000 之间', 'err'); return; }
+    if (!isFinite(maxDays) || maxDays < 0 || maxDays > 365) { showAlert('保留天数要在 0 ~ 365 之间（0 = 不限天数）', 'err'); return; }
+    if (!isFinite(intervalMin) || intervalMin < 5 || intervalMin > 1440) { showAlert('检查间隔要在 5 ~ 1440 分钟之间', 'err'); return; }
+    if (enabled && !await uiConfirm('保存后自动清除会按新策略（最多 ' + maxRows + ' 条 / 保留 ' + maxDays + ' 天，每 ' + intervalMin + ' 分钟检查）删除还没缓存到磁盘的外链登记，删掉的内容无法恢复。\n已缓存到磁盘的图和本地文件不受影响，确定保存吗？')) return;
+    var btn = $('galRetSave');
+    btn.disabled = true;
+    try {
+      var data = await api('/api/greeting/retention', {
+        method: 'POST',
+        body: JSON.stringify({ maxRows: maxRows, maxDays: maxDays, enabled: enabled, intervalMin: intervalMin }),
+      });
+      if (data.mediaRetention) galState.mediaRetention = data.mediaRetention;
+      if (data.mediaAutoPrune) galState.mediaAutoPrune = data.mediaAutoPrune;
+      showAlert('保留策略已保存：最多 ' + (data.mediaRetention ? data.mediaRetention.maxRows : maxRows) + ' 条 / 保留 '
+        + (data.mediaRetention ? data.mediaRetention.maxDays : maxDays) + ' 天，'
+        + (enabled ? '每 ' + (data.mediaAutoPrune ? data.mediaAutoPrune.intervalMin : intervalMin) + ' 分钟自动清除' : '自动清除已关闭'));
+      loadGallery();
+    } catch (error) { showAlert(error.message, 'err'); }
+    btn.disabled = false;
+  };
   $('galPrune').onclick = async function () {
     if (!await uiConfirm('按当前保留策略清理自动登记的过期媒体链接？只删外链记录，不动已缓存到磁盘的文件。')) return;
     var btn = $('galPrune');

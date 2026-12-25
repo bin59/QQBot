@@ -204,6 +204,12 @@ function publicView(row: GreetingImageRow, base: string): Record<string, unknown
   };
 }
 
+/** 自动清除设置（老库 / 测试桩没有 getGalleryAutoPrune 时给默认值）。 */
+async function readAutoPrune(db: BotDatabase): Promise<{ enabled: boolean; intervalMin: number; lastAt: string; lastDeleted: number }> {
+  if (typeof db.getGalleryAutoPrune === 'function') return db.getGalleryAutoPrune();
+  return { enabled: true, intervalMin: 30, lastAt: '', lastDeleted: 0 };
+}
+
 export async function handleGreetingApi(input: GreetingApiInput): Promise<GreetingApiResult | null> {
   const { method, pathname, body, db } = input;
   const base = await getMediaBase(db);
@@ -235,6 +241,7 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
     const oversizedCount = summary ? summary.oversizedCount : images.filter((row) => row.bytes > COMPRESS_LIMIT_BYTES).length;
     const mediaRetention = typeof db.getMediaRetention === 'function'
       ? await db.getMediaRetention() : { maxRows: 5000, maxDays: 7 };
+    const mediaAutoPrune = await readAutoPrune(db);
     return ok({
       mediaCounts,
       mediaTypes: MEDIA_LABELS,
@@ -245,6 +252,7 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
       total,
       hasMore: offset + all.length < total,
       mediaRetention,
+      mediaAutoPrune,
       mediaBase: base,
       configKey: MEDIA_BASE_SETTING,
       maxUploadBytes: MAX_UPLOAD_BYTES,
@@ -270,15 +278,18 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
       input.log.warn('历史图片读取失败', { error: String(error) });
     }
     const gallery = await db.listGreetingImages('', 2000);
-    const known = new Set(gallery.map((row) => row.path));
+    const knownPaths = new Set(gallery.map((row) => row.path));
+    // 链接缓存到磁盘后 path 变成 /greetings/…，但 name（QQ 原文件名）还在 —— 同名也算已在图库
+    const knownNames = new Set(gallery.map((row) => String(row.name ?? '')).filter((name) => name.length > 0));
     return ok({
       items: items.map((item) => ({
         ...item,
         expiresAt: attachmentExpiresAt(item.receivedAt),
         mediaTypeLabel: MEDIA_LABELS[String(item.mediaType || 'image')] || '图片',
         sizeText: formatBytes(item.size),
-        /** 外链型图库图如果就是这个 url，算已在图库 */
-        inGallery: known.has(item.url),
+        /** 图库里有同一个 url，或同名媒体（已经缓存到磁盘的那张），算已在图库 */
+        inGallery: knownPaths.has(item.url)
+          || (String(item.filename ?? '').length > 0 && knownNames.has(String(item.filename))),
       })),
       total: items.length,
       limit,
@@ -344,6 +355,21 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
       ? declaredAdd
       : historyMediaType('', addName);
     if (fromHistory) {
+      // 已经在图库的（同链接，或同名媒体 —— 缓存到磁盘后 path 变了但 name 还在）不再重复记录
+      const historyName = String(body.name ?? '').trim() || addName;
+      const dup = historyName.length > 0 && typeof db.getGreetingImageByName === 'function'
+        ? await db.getGreetingImageByName(historyName)
+        : null;
+      if (dup) {
+        return ok({
+          image: publicView(dup, base),
+          extracted: false,
+          stored: 'link',
+          compressed: false,
+          duplicate: true,
+          note: '这张已经在图库了，没有重复记录',
+        });
+      }
       // 历史资源：只记链接（不下载）—— kind='media'（不进早安 / 晚安轮转），带预计过期时间
       const row = await db.addGreetingImage({
         kind: 'media' as GreetingKind,
@@ -590,6 +616,30 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
   if (method === 'POST' && pathname === '/api/greeting/reset') {
     const affected = await db.resetGreetingUsage();
     return ok({ affected });
+  }
+
+  // 图库保留策略 + 过期链接自动清除设置：maxRows / maxDays（保留条数、天数）+ enabled / intervalMin（开关、每几分钟检查）
+  if (method === 'POST' && pathname === '/api/greeting/retention') {
+    if (typeof db.saveMediaRetention !== 'function' || typeof db.saveGalleryAutoPrune !== 'function') {
+      return fail(400, '当前数据库不支持保存图库保留策略');
+    }
+    if (body.maxRows !== undefined || body.maxDays !== undefined) {
+      await db.saveMediaRetention({
+        maxRows: body.maxRows === undefined ? undefined : Number(body.maxRows),
+        maxDays: body.maxDays === undefined ? undefined : Number(body.maxDays),
+      });
+    }
+    if (body.enabled !== undefined || body.intervalMin !== undefined) {
+      await db.saveGalleryAutoPrune({
+        enabled: body.enabled === undefined ? undefined : body.enabled === true || body.enabled === 1,
+        intervalMin: body.intervalMin === undefined ? undefined : Number(body.intervalMin),
+      });
+    }
+    const mediaRetention = typeof db.getMediaRetention === 'function'
+      ? await db.getMediaRetention() : { maxRows: 5000, maxDays: 7 };
+    const mediaAutoPrune = await readAutoPrune(db);
+    input.log.info('图库保留策略已保存', { ...mediaRetention, ...mediaAutoPrune });
+    return ok({ mediaRetention, mediaAutoPrune });
   }
 
   // 媒体库外链保留策略：可顺手改上限（maxRows 条 / maxDays 天），只删 kind='media' 的外链记录，不动本地文件

@@ -8,6 +8,7 @@ import { MORNING_PREFIX, sendMorning } from './morning';
 import { NIGHT_PREFIX, sendNight } from './night';
 import { isActivitySchedule, sendActivityReminder } from './activity';
 import { runFunDigestTick } from './funpush';
+import { runGalleryPruneTick } from './galleryprune';
 
 export { toMysqlDate };
 
@@ -150,6 +151,13 @@ export class Scheduler {
         await runFunDigestTick(this.bot, this.db, this.log);
       } catch (error) {
         this.log.warn('每日玩法播报扫描失败', { error: String(error) });
+      }
+
+      // 图库过期链接自动清除：按保留策略定时清掉还没缓存到磁盘的外链登记（开关 / 间隔看 gallery.auto_prune）。
+      try {
+        await runGalleryPruneTick(this.db, this.log);
+      } catch (error) {
+        this.log.warn('图库过期链接自动清除失败', { error: String(error) });
       }
     } catch (error) {
       this.log.warn('定时任务扫描失败', { error: String(error) });

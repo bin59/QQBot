@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2.81.0 (2026-12-26)
+
+- **图库过期链接自动清除 + 已经在图库的不再记录**（用户：图库过期链接自动清除；已经在图库的也不要记录）：
+  - **自动清除（不用手点按钮）**：新增 `src/features/galleryprune.ts` 的 `runGalleryPruneTick`，挂在 `Scheduler` 的 30 秒 tick 上；按保留策略（`gallery.media_retention`：最多 maxRows 条 / 保留 maxDays 天）清掉还没缓存到磁盘的 `kind=media` 外链登记，只删数据库记录、不动 `/greetings/` 文件。开关与检查间隔存 `gallery.auto_prune`（`enabled` 默认开、`intervalMin` 默认 30 分钟，夹在 5~1440），上次运行时间 / 清掉条数也记在这里（重启不丢、间隔没到不重复跑）；启动时跑一次改为走同一函数（关着就跳过）。原来「登记附件时顺手清一次」的节流逻辑删掉，统一由 tick 驱动。新增 db 方法 `getGalleryAutoPrune` / `saveGalleryAutoPrune`（`src/db/greeting.ts`，`db.ts` 声明 + `NullDatabase` 桩）。
+  - **已经在图库的不再记录**：`db.addGreetingImages`（消息附件自动登记）除同一 `path` 外，`name` 相同（`name` 非空）也算已在图库 —— 链接被「缓存到磁盘」后 path 变成 `/greetings/…`，同一张图再发一次（链接带新 rkey 签名）不会再记一条链接；查重 SQL 一次带上 `path IN (...) OR (name <> '' AND name IN (...))`，仍是一次 SELECT + 一条多行 INSERT。新增 `idx_greeting_name (name(191))`（`deploy/migrations/024-greeting-name-index.sql` + 建表 + 启动 `ensureIndex`）。历史资源 `GET /api/greeting/history` 的 `inGallery` 也认同名媒体；`POST /api/greeting/add` 带 `from:"history"` 时同链接 / 同名直接回 `duplicate:true`（`getGreetingImageByName`）不再新增。
+  - **网页后台**：图库页新增「过期链接自动清除」卡 —— 保留条数 / 天数 + 自动清除开关 + 检查间隔 + 「保存策略」（`POST /api/greeting/retention`，保存前弹确认框，说明会按新策略删除未缓存的外链登记），卡上显示上次自动清除时间与条数；`GET /api/greeting/list` 返回新增 `mediaAutoPrune`；图库底部提示行带上自动清除状态与间隔。
+  - **测试**：新增 `tests/galleryAutoPrune.test.ts` 5 条（同名已在图库不再登记、设置默认值 / 上下限 / 只改传了的字段、tick 开关关着不跑 / 到间隔跑并记时间 / 间隔没到不跑、`/api/greeting/retention` 保存与列表带出、历史资源同名 `inGallery` 与导入 `duplicate`）；`tests/messageHotPath.test.ts` 跟进批量登记带 name 查重。全量 545 通过；`npm run check`、`npm run build` 通过；真库自检索引建成、设置的读写与同名去重生效（测试数据已清）。
+
 ## 2.80.1 (2026-12-26)
 
 - **网页后台所有删除 / 移除 / 清理操作统一先弹确认框**（用户：每个删除都要有是否确认删除）：

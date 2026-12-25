@@ -805,6 +805,18 @@
         <div class="card"><h3>占用空间</h3><div class="stat" id="galStatBytes">—</div><div class="hint" id="galStatOver">—</div></div>
       </div>
 
+      <div class="card" style="margin-bottom:14px" id="galRetCard">
+        <h3>过期链接自动清除</h3>
+        <div class="gal-line">
+          <label class="hint" style="margin:0">最多 <input id="galRetMaxRows" type="number" min="100" max="50000" step="100" style="width:96px"> 条</label>
+          <label class="hint" style="margin:0">保留 <input id="galRetMaxDays" type="number" min="0" max="365" style="width:76px"> 天（0 = 不限天数）</label>
+          <label class="kick-check" style="margin:0" title="后台定时按上面的保留策略清理"><input type="checkbox" id="galRetAuto"> 自动清除</label>
+          <label class="hint" style="margin:0">每 <input id="galRetInterval" type="number" min="5" max="1440" style="width:76px"> 分钟检查</label>
+          <button class="btn sm primary" id="galRetSave">保存策略</button>
+        </div>
+        <p class="hint" id="galRetHint">…</p>
+      </div>
+
       <div class="card" style="margin-bottom:14px">
         <h3>媒体基址</h3>
         <div class="gal-line">

@@ -200,9 +200,11 @@ export async function addGreetingImage(this: Database, input: GreetingImageInput
   }
 
 /**
- * 批量登记（消息附件自动入图库走这里）：同一个 path 不重复入库。
+ * 批量登记（消息附件自动入图库走这里）：同一个 path 不重复入库；
+ * 同名媒体（`name` 非空且相同）也算已经在图库 —— 链接被「缓存到磁盘」后 path 变成 `/greetings/…`，
+ * 再收到同一张图（链接带了新签名）不该又记一条链接。
  * 原来每条附件 3 次 SQL（SELECT 存在 / INSERT / SELECT 回读），带 3 个附件的消息就是 9 次；
- * 这里合成 2 次：一次 SELECT 查这批 path 里已在库的，再一条多行 INSERT 写入新增的。
+ * 这里合成 2 次：一次 SELECT 查这批 path / name 里已在库的，再一条多行 INSERT 写入新增的。
  * 返回真正新插入的行数。
  */
 export async function addGreetingImages(this: Database, items: GreetingImageInput[]): Promise<number> {
@@ -217,13 +219,21 @@ export async function addGreetingImages(this: Database, items: GreetingImageInpu
       seen.add(row.path);
       return true;
     });
+    const paths = unique.map((row) => row.path);
+    const names = [...new Set(unique.map((row) => row.name).filter((name) => name.length > 0))];
+    const nameCond = names.length > 0
+      ? ` OR (\`name\` <> '' AND \`name\` IN (${names.map(() => '?').join(', ')}))`
+      : '';
     const found = await this.q<RowDataPacket[]>(
-      `SELECT \`path\` FROM ${this.t('greeting_images')}
-       WHERE \`path\` IN (${unique.map(() => '?').join(', ')})`,
-      unique.map((row) => row.path),
+      `SELECT \`path\`, \`name\` FROM ${this.t('greeting_images')}
+       WHERE \`path\` IN (${paths.map(() => '?').join(', ')})${nameCond}`,
+      [...paths, ...names],
     );
-    const existing = new Set(found.map((row) => String(row.path ?? '')));
-    const fresh = unique.filter((row) => !existing.has(row.path));
+    const existingPaths = new Set(found.map((row) => String(row.path ?? '')));
+    const existingNames = new Set(found.map((row) => String(row.name ?? '')).filter((name) => name.length > 0));
+    // 已经在图库的都不再登记：同链接，或同名媒体（已缓存到磁盘的那条 name 还在）
+    const fresh = unique.filter((row) => !existingPaths.has(row.path)
+      && !(row.name.length > 0 && existingNames.has(row.name)));
     if (fresh.length === 0) return 0;
     const placeholders = fresh.map(() => '(?, ?, ?, ?, ?, 1, ?, ?, ?, ?)').join(', ');
     const params: Array<string | number | null> = [];
@@ -495,6 +505,75 @@ export async function pruneMediaLinks(this: Database, opts: {
       `SELECT COUNT(*) AS \`n\` FROM ${this.t('greeting_images')} WHERE ${where}`,
     );
     return { deleted, remaining: Number(totals[0]?.n ?? 0), maxRows, maxDays };
+  }
+
+/**
+ * 图库过期链接自动清除设置：开关 / 检查间隔（分钟）/ 上次运行时间与清掉条数。
+ * 存 bot_settings（gallery.auto_prune），重启不丢；保留条数 / 天数仍走 gallery.media_retention。
+ */
+export const GALLERY_AUTO_PRUNE_SETTING = 'gallery.auto_prune';
+export const DEFAULT_GALLERY_AUTO_PRUNE = { enabled: true, intervalMin: 30, lastAt: '', lastDeleted: 0 };
+
+export interface GalleryAutoPrune {
+  enabled: boolean;
+  intervalMin: number;
+  /** 上次自动清除的时间（本地时间 'YYYY-MM-DD HH:mm:ss'），没跑过为空串 */
+  lastAt: string;
+  /** 上次自动清除删掉的链接条数 */
+  lastDeleted: number;
+}
+
+export async function getGalleryAutoPrune(this: Database): Promise<GalleryAutoPrune> {
+    const row = await this.getSetting(GALLERY_AUTO_PRUNE_SETTING);
+    let parsed: Record<string, unknown> = {};
+    if (row?.value) {
+      try {
+        const value: unknown = JSON.parse(row.value);
+        if (value && typeof value === 'object') parsed = value as Record<string, unknown>;
+      } catch { /* 坏 JSON 用默认值 */ }
+    }
+    const interval = Number(parsed.intervalMin);
+    return {
+      enabled: parsed.enabled !== false,
+      intervalMin: Number.isFinite(interval)
+        ? Math.min(1440, Math.max(5, Math.trunc(interval)))
+        : DEFAULT_GALLERY_AUTO_PRUNE.intervalMin,
+      lastAt: String(parsed.lastAt ?? '').slice(0, 19),
+      lastDeleted: Math.max(0, Math.trunc(Number(parsed.lastDeleted) || 0)),
+    };
+  }
+
+export async function saveGalleryAutoPrune(this: Database, input: {
+    enabled?: boolean;
+    intervalMin?: number;
+    lastAt?: string;
+    lastDeleted?: number;
+  }): Promise<GalleryAutoPrune> {
+    const current = await this.getGalleryAutoPrune();
+    const rawInterval = Number(input.intervalMin);
+    const next: GalleryAutoPrune = {
+      enabled: input.enabled === undefined ? current.enabled : input.enabled === true,
+      intervalMin: input.intervalMin === undefined || !Number.isFinite(rawInterval)
+        ? current.intervalMin
+        : Math.min(1440, Math.max(5, Math.trunc(rawInterval))),
+      lastAt: input.lastAt === undefined ? current.lastAt : String(input.lastAt).slice(0, 19),
+      lastDeleted: input.lastDeleted === undefined
+        ? current.lastDeleted
+        : Math.max(0, Math.trunc(Number(input.lastDeleted) || 0)),
+    };
+    await this.saveSetting(GALLERY_AUTO_PRUNE_SETTING, JSON.stringify(next));
+    return next;
+  }
+
+/** 按文件名找图库条目：链接缓存到磁盘后 path 变了但 name 还保留，用来判断「这张已经在图库了」。 */
+export async function getGreetingImageByName(this: Database, name: string): Promise<GreetingImageRow | null> {
+    const key = String(name ?? '').trim().slice(0, 255);
+    if (!key) return null;
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.greetingColumns()} FROM ${this.t('greeting_images')} WHERE \`name\` = ? LIMIT 1`,
+      [key],
+    );
+    return (rows[0] as unknown as GreetingImageRow) ?? null;
   }
 
 export async function deleteGreetingImage(this: Database, id: number): Promise<GreetingImageRow | null> {

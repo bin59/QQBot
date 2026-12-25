@@ -41,7 +41,12 @@ test('图库批量登记：一次 SELECT 查已存在 + 一条多行 INSERT 写�
 
     const selects = harness.calls.filter((c) => c.sql.trimStart().startsWith('SELECT'));
     assert.equal(selects.length, 1, '已存在的 path 合并成一条 SELECT 查');
-    assert.deepEqual(selects[0]!.params, ['https://x/a.jpg', 'https://x/b.jpg', 'https://x/c.jpg'], '批内重复先去重');
+    assert.deepEqual(
+      selects[0]!.params,
+      ['https://x/a.jpg', 'https://x/b.jpg', 'https://x/c.jpg', 'a.jpg', 'c.pdf'],
+      '批内重复先去重；带上非空 name 查同名（已经在图库的不再记录）',
+    );
+    assert.match(selects[0]!.sql, /OR \(\`name\` <> '' AND \`name\` IN \(\?, \?\)\)/, '同名也算已在图库');
 
     const inserts = harness.calls.filter((c) => c.sql.includes('INSERT INTO'));
     assert.equal(inserts.length, 1, '新增行只有一条多行 INSERT');

@@ -440,7 +440,9 @@ export class Database {
           PRIMARY KEY (\`id\`),
           KEY \`idx_greeting_pick\` (\`enabled\`, \`kind\`, \`last_used_at\`),
           KEY \`idx_greeting_path\` (\`path\`(191)),
-          KEY \`idx_greeting_kind_id\` (\`kind\`, \`id\`)
+          KEY \`idx_greeting_kind_id\` (\`kind\`, \`id\`),
+          -- 消息附件登记查「同名媒体是否已在图库」（缓存到磁盘后 path 变了、name 还在）
+          KEY \`idx_greeting_name\` (\`name\`(191))
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
         // 报名表：一个活动一个人只留一条，取消是改状态而不是删行，方便统计。
@@ -878,6 +880,8 @@ export class Database {
       await this.ensureIndex(conn, 'messages', 'idx_messages_group', 'KEY `idx_messages_group` (`group_openid`, `received_at`)');
       await this.ensureIndex(conn, 'messages', 'idx_messages_scene', 'KEY `idx_messages_scene` (`scene`, `received_at`)');
       await this.ensureIndex(conn, 'greeting_images', 'idx_greeting_kind_id', 'KEY `idx_greeting_kind_id` (`kind`, `id`)');
+      // 20261226：附件自动登记同名去重（已经在图库的不再记录）+ 历史资源 inGallery 查 name
+      await this.ensureIndex(conn, 'greeting_images', 'idx_greeting_name', 'KEY `idx_greeting_name` (`name`(191))');
       await this.migrateMemberGroupCards(conn);
       await this.migrateLogTimezone(conn);
     } finally {
@@ -1157,6 +1161,9 @@ export class Database {
   declare getMediaRetention: StripThis<typeof greeting.getMediaRetention>;
   declare saveMediaRetention: StripThis<typeof greeting.saveMediaRetention>;
   declare pruneMediaLinks: StripThis<typeof greeting.pruneMediaLinks>;
+  declare getGreetingImageByName: StripThis<typeof greeting.getGreetingImageByName>;
+  declare getGalleryAutoPrune: StripThis<typeof greeting.getGalleryAutoPrune>;
+  declare saveGalleryAutoPrune: StripThis<typeof greeting.saveGalleryAutoPrune>;
   declare deleteGreetingImage: StripThis<typeof greeting.deleteGreetingImage>;
   declare setGreetingImageEnabled: StripThis<typeof greeting.setGreetingImageEnabled>;
   declare setGreetingImageKind: StripThis<typeof greeting.setGreetingImageKind>;
