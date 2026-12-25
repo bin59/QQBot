@@ -4,6 +4,8 @@ import { loadConfig } from '../src/config';
 import { Logger } from '../src/logger';
 import { Database } from '../src/db';
 import { toMessageContext } from '../src/context';
+import { createMcBridgePlugin } from '../src/features/mcbridge';
+import { SettingsStore } from '../src/settings';
 import type { GatewayPayload } from '../src/types';
 
 /** 用假 q() 捕获 SQL / 参数，不连真实库。 */
@@ -84,4 +86,53 @@ test('消息查询：把附件与卡片字段取出来（老消息为空串也�
   } finally {
     await harness.close();
   }
+});
+
+test('服务器转发的消息入库：event_type=SERVER_RELAY，作者记服务器名', async () => {
+  const harness = fakeDatabase();
+  try {
+    await harness.db.insertServerMessage({ serverId: 'survival', serverName: '生存服', groupOpenid: 'G1', content: '南瓜 来到了服务器' });
+    const call = harness.calls[0]!;
+    assert.ok(call.sql.includes('SERVER_RELAY'), '要用 SERVER_RELAY 事件类型（前端靠它分「服务器」卡片）');
+    assert.equal(call.params[1], 'G1');
+    assert.equal(call.params[2], '生存服');
+    assert.equal(call.params[3], '南瓜 来到了服务器');
+  } finally {
+    await harness.close();
+  }
+});
+
+test('群服互通：机器人转发到群的服务器消息也会记进消息记录', async () => {
+  const config = loadConfig({ dryRun: true }, { ...process.env, QQBOT_HTTP_PORT: '0', QQBOT_DB_ENABLED: 'false' });
+  const settings = new SettingsStore(config);
+  await settings.update({
+    mcBridge: {
+      servers: [{
+        id: 'survival', name: '生存服', token: 'tok-survival-123', groupOpenid: 'G1',
+        relayGameToQQ: true, relayQQToGame: true, relayJoinLeave: true, relayDeath: true, allowBind: true,
+        platform: 'java',
+      }],
+    },
+  });
+  const recorded: Array<Record<string, unknown>> = [];
+  const db: any = {
+    insertServerMessage: async (input: Record<string, unknown>) => { recorded.push(input); },
+  };
+  let handler: ((event: any) => void) | null = null;
+  const hub: any = { setEventHandler(fn: any) { handler = fn; } };
+  const sent: string[] = [];
+  const bot: any = {
+    settings,
+    sendTo: async (_scene: string, openid: string, message: any) => { sent.push(`${openid}|${message.content}`); return {}; },
+  };
+  const plugin = createMcBridgePlugin(hub, db, new Logger('error'));
+  plugin.setup?.(bot);
+  handler?.({ kind: 'death', serverId: 'survival', player: '南瓜', message: '南瓜 被 苦力怕 炸死了' });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(sent.length, 1, '消息照常发到群');
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(recorded.length, 1, '同一条也要写进消息记录');
+  assert.equal(recorded[0]!.serverName, '生存服');
+  assert.equal(recorded[0]!.groupOpenid, 'G1');
+  assert.ok(String(recorded[0]!.content).includes('苦力怕'));
 });

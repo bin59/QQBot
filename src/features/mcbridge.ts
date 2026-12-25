@@ -114,6 +114,20 @@ export function createMcBridgePlugin(hub: McBridgeHub, db: BotDatabase, logger: 
     const text = formatBridgeEvent(cfg, event);
     if (!text) return;
     void bot.sendTo('group', cfg.groupOpenid, { msg_type: 0, content: text.slice(0, 2000) })
+      .then(() => {
+        // 自己转发的服务器消息也记进消息记录（服务器分类卡片）；写库失败不影响发送
+        try {
+          if (typeof db.insertServerMessage === 'function') {
+            void db.insertServerMessage({
+              serverId: cfg.id, serverName: cfg.name, groupOpenid: cfg.groupOpenid, content: text.slice(0, 2000),
+            }).catch((error: unknown) => {
+              logger.warn('群服互通：服务器消息入库失败', { server: cfg.id, error: String(error) });
+            });
+          }
+        } catch (error) {
+          logger.warn('群服互通：服务器消息入库失败', { server: cfg.id, error: String(error) });
+        }
+      })
       .catch((error: unknown) => {
         logger.warn('群服互通：群消息发送失败', { server: cfg.id, error: String(error) });
       });

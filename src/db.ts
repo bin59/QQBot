@@ -3569,6 +3569,31 @@ export class Database {
     );
   }
 
+  /**
+   * 服务器转发消息入库（群服互通：机器人把服务器事件/聊天转发到群里的那条）：
+   * `event_type = 'SERVER_RELAY'`，消息记录里单独归成「服务器」卡片；
+   * `author_name` 记服务器名，`group_openid` 记它被转发去的群。
+   */
+  async insertServerMessage(input: {
+    serverId: string;
+    serverName: string;
+    groupOpenid: string;
+    content: string;
+  }): Promise<void> {
+    const id = `SERVER_RELAY:${String(input.serverId ?? 'srv').slice(0, 40)}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`.slice(0, 255);
+    await this.q(
+      `INSERT INTO ${this.t('messages')}
+       (\`id\`, \`scene\`, \`event_type\`, \`group_openid\`, \`user_openid\`, \`author_name\`, \`content\`)
+       VALUES (?, 'group', 'SERVER_RELAY', ?, '', ?, ?)`,
+      [
+        id,
+        String(input.groupOpenid ?? '').slice(0, 255),
+        String(input.serverName || '服务器').slice(0, 255),
+        String(input.content ?? '').slice(0, 4000),
+      ],
+    );
+  }
+
   async upsertMember(ctx: MessageContext): Promise<void> {
     const text = (value: unknown, max: number): string => String(value ?? '').slice(0, max);
     const openid = text(ctx.userOpenid, 255);
@@ -8639,6 +8664,7 @@ export class NullDatabase {
   async queryLogs(): Promise<Paged<LogEntry>> { return { rows: [], total: 0 }; }
   async clearLogs(): Promise<void> {}
   async insertMessage(): Promise<void> {}
+  async insertServerMessage(): Promise<void> {}
   async upsertMember(): Promise<void> {}
   async recordCommand(): Promise<void> {}
   async getMessages(): Promise<MessageRow[]> { return []; }

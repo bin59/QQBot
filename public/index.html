@@ -733,6 +733,22 @@
   }
   .msg-row .msg-text { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; word-break: break-word; }
   .msg-row .tag { flex: 0 0 auto; }
+  /* 日期分隔条：“—— 12月25日 周四 ——”，同一天只出现一次 */
+  .msg-day {
+    display: flex; align-items: center; gap: 6px; margin: 6px 4px 4px;
+    color: var(--muted); font-size: 10px; letter-spacing: .3px; white-space: nowrap;
+  }
+  .msg-day:first-child { margin-top: 3px; }
+  .msg-day::before, .msg-day::after { content: ''; flex: 1 1 auto; height: 1px; background: var(--border); }
+  /* 卡片底部输入框：直接发到对应的群 / 私聊 */
+  .msg-send-form {
+    display: flex; gap: 6px; flex: 0 0 auto; padding: 6px 8px;
+    border-top: 1px solid var(--border); background: var(--surface-2);
+  }
+  .msg-send-form input {
+    flex: 1 1 auto; min-width: 0; padding: 4px 8px; font-size: 12px; height: 28px;
+  }
+  .msg-send-form button { flex: 0 0 auto; font-size: 11px; padding: 3px 10px; }
   /* 消息附件：图片缩略图（点开原图）+ 视频 / 语音 / 文件链接 */
   .msg-att-row { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 2px 0 1px; white-space: normal; }
   .msg-att { font-size: 11px; color: var(--blue); text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -4195,18 +4211,52 @@
     $(name + 'Count').textContent = pagerText(name, page, limit, total);
   }
 
+  function msgIsServer(m) { return String(m.eventType || '') === 'SERVER_RELAY'; }
   function msgConvKey(m) {
-    return m.scene === 'c2c' ? '__c2c__' : ('g:' + String(m.groupOpenid || ''));
+    // 服务器转发的消息单独一张「服务器」卡片；私聊按人分卡（才能直接回复到对应人），群聊按群分卡
+    if (msgIsServer(m)) return '__server__';
+    if (m.scene === 'c2c') return 'u:' + String(m.userOpenid || '');
+    return 'g:' + String(m.groupOpenid || '');
   }
   function msgSceneTag(m) {
-    if (m.scene === 'c2c') return '';
+    if (msgIsServer(m)) return '<span class="tag orange" title="机器人自己转发的服务器消息（群服互通）">服务器</span>';
+    if (m.scene === 'c2c') return '<span class="tag orange">私聊</span>';
     var gid = String(m.groupOpenid || '');
     return '<span class="tag green" title="' + esc(gid ? ('群 OpenID ' + gid) : '群聊') + '">群聊</span>';
   }
   function msgConvTitle(m) {
-    if (m.scene === 'c2c') return '私聊';
+    if (msgIsServer(m)) return '服务器消息';
+    if (m.scene === 'c2c') {
+      var uid = String(m.userOpenid || '');
+      return m.authorName || (uid ? ('用户 ' + uid.slice(-6)) : '私聊');
+    }
     var gid = String(m.groupOpenid || '');
     return gid ? (groupLabelOf(gid) || ('群 ' + gid.slice(-6))) : '群聊';
+  }
+  /** 卡片要回复的目标：群聊→群 openid，私聊→那个人 userOpenid（服务器卡片→它被转发去的群）。 */
+  function msgConvTarget(m) {
+    if (m.scene === 'c2c') return { scene: 'c2c', openid: String(m.userOpenid || '') };
+    return { scene: 'group', openid: String(m.groupOpenid || '') };
+  }
+  // ---- 卡片里的日期分隔：同一天只显示一次日期（参考 QQ），消息行只留时分秒 ----
+  var MSG_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  function msgDayOf(m) { return String(m.receivedAt || '').slice(0, 10); }
+  function msgTimeOf(m) { return String(m.receivedAt || '').slice(11, 19); }
+  function msgDayLabel(day) {
+    var parts = String(day || '').split('-');
+    if (parts.length !== 3) return day || '';
+    var d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    if (isNaN(d.getTime())) return day || '';
+    var now = new Date();
+    var label = d.getFullYear() === now.getFullYear()
+      ? (Number(parts[1]) + '月' + Number(parts[2]) + '日')
+      : (parts[0] + '年' + Number(parts[1]) + '月' + Number(parts[2]) + '日');
+    var wd = MSG_WEEKDAYS[d.getDay()] || '';
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var diff = Math.round((today.getTime() - d.getTime()) / 86400000);
+    if (diff === 0) return '今天 · ' + label + (wd ? ' ' + wd : '');
+    if (diff === 1) return '昨天 · ' + label + (wd ? ' ' + wd : '');
+    return label + (wd ? ' ' + wd : '');
   }
 
   // QQ 消息里内嵌的表情标签（如 <faceType=6,faceId="0",ext="eyJ0ZXh0IjoiIn0=">）：不是文字，显示成 [表情]
@@ -4334,26 +4384,69 @@
       $('messageCards').innerHTML = order.map(function (key) {
         var bucket = grouped[key];
         var sample = bucket.sample;
-        var rowsHtml = bucket.rows.map(function (m) {
-          var evt = m.eventType && !/MESSAGE_CREATE$/i.test(String(m.eventType))
+        // 同一个卡片里：同一天只显示一次日期分隔（参考 QQ 聊天），消息行只留 时:分:秒
+        var rowsHtml = '';
+        var prevDay = '';
+        bucket.rows.forEach(function (m) {
+          var day = msgDayOf(m);
+          if (day && day !== prevDay) {
+            rowsHtml += '<div class="msg-day">' + esc(msgDayLabel(day)) + '</div>';
+            prevDay = day;
+          }
+          var evt = m.eventType && !/MESSAGE_CREATE$/i.test(String(m.eventType)) && !msgIsServer(m)
             ? '<span class="tag" title="事件类型：' + esc(m.eventType) + '">' + esc(String(m.eventType).slice(0, 18)) + '</span>'
             : '';
-          return '<div class="msg-row" title="' + esc(String(m.content || '')) + '">' +
-            '<span class="msg-time">' + esc(String(m.receivedAt || '').slice(5, 16)) + '</span>' +
-            '<span class="msg-author">' + esc(m.authorName || '未知群友') + '</span>' + evt +
+          var author = msgIsServer(m) ? ('📡 ' + (m.authorName || '服务器')) : (m.authorName || '未知群友');
+          rowsHtml += '<div class="msg-row" title="' + esc(String(m.content || '')) + '">' +
+            '<span class="msg-time">' + esc(msgTimeOf(m)) + '</span>' +
+            '<span class="msg-author">' + esc(author) + '</span>' + evt +
             '<div class="msg-text">' + esc(msgFaceClean(String(m.content || '')).slice(0, 300)) +
               msgAttHtml(msgAttachments(m)) + msgArkHtml(msgArk(m)) + '</div></div>';
-        }).join('');
+        });
+        var target = msgConvTarget(sample);
+        var titleText = msgConvTitle(sample);
+        var groupHint = (sample.scene !== 'c2c' && sample.groupOpenid)
+          ? '<span class="hint mono" title="群 OpenID ' + esc(sample.groupOpenid) + '">' + esc(String(sample.groupOpenid).slice(-8)) + '</span>'
+          : '';
+        var sendForm = '<form class="msg-send-form" data-scene="' + esc(target.scene) + '" data-openid="' + esc(target.openid) + '">' +
+          '<input class="msg-send-input" type="text" placeholder="发到 ' + esc(titleText) + '…" autocomplete="off"' + (target.openid ? '' : ' disabled') + '>' +
+          '<button class="btn sm primary" type="submit"' + (target.openid ? '' : ' disabled') + '>发送</button>' +
+          '</form>';
         return '<div class="card msg-card">' +
-          '<div class="msg-card-head">' + msgSceneTag(sample) + '<b>' + esc(msgConvTitle(sample)) + '</b>' +
-            (sample.scene !== 'c2c' && sample.groupOpenid
-              ? '<span class="hint mono" title="群 OpenID ' + esc(sample.groupOpenid) + '">' + esc(String(sample.groupOpenid).slice(-8)) + '</span>'
-              : '') +
+          '<div class="msg-card-head">' + msgSceneTag(sample) + '<b>' + esc(titleText) + '</b>' + groupHint +
             '<span class="hint">本页 ' + bucket.rows.length + ' 条</span></div>' +
-          '<div class="msg-rows">' + rowsHtml + '</div></div>';
+          '<div class="msg-rows">' + rowsHtml + '</div>' + sendForm + '</div>';
       }).join('') || '<div class="card msg-empty"><div class="hint" style="margin:0;padding:10px">没有符合条件的消息</div></div>';
       updatePager('message', page, query.limit, data.total || 0);
     } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  // 卡片底部输入框：直接发到对应的群 / 私聊（POST /send）
+  if ($('messageCards')) {
+    $('messageCards').addEventListener('submit', function (event) {
+      var form = event.target;
+      if (!form || !form.classList || !form.classList.contains('msg-send-form')) return;
+      event.preventDefault();
+      var input = form.querySelector('.msg-send-input');
+      var content = input ? input.value.trim() : '';
+      if (!content) return;
+      var scene = form.getAttribute('data-scene') || 'group';
+      var openid = form.getAttribute('data-openid') || '';
+      if (!openid) { showAlert('这条消息没有可用的发送目标（缺 OpenID）', 'err'); return; }
+      var btn = form.querySelector('button[type="submit"]');
+      if (btn) { btn.disabled = true; btn.textContent = '发送中…'; }
+      api('/send', {
+        method: 'POST',
+        body: JSON.stringify({ scene: scene, openid: openid, msg_type: 0, content: content }),
+      }).then(function () {
+        if (input) input.value = '';
+        showAlert('已发送到' + (scene === 'c2c' ? '私聊' : '群聊'));
+      }).catch(function (error) {
+        showAlert(error.message, 'err');
+      }).then(function () {
+        if (btn) { btn.disabled = false; btn.textContent = '发送'; }
+      });
+    });
   }
 
   // ---- AI 对话记录：每次调用大模型都留档，点行看完整问答 ----
