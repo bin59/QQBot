@@ -7,7 +7,7 @@ import { Router } from '../src/router';
 import type { BotDatabase, SoupGameRow } from '../src/db';
 import type { MessageContext } from '../src/types';
 import type { QQBot } from '../src/bot';
-import { SOUP_ROWS, SOUP_STATS } from '../src/data/soup';
+import { getSoupRows, SOUP_STATS } from '../src/data/soup';
 import {
   SOUP_BLOCK_MAX, SOUP_TOTAL, guessSystemPrompt, judgeSystemPrompt, parseGuessReply, parseJudgeReply,
   parseSoupBlockInput, parseSoupInput, pickSoupPuzzle, similarityScore, soupBlockedSet, soupPuzzle, soupTitle,
@@ -156,7 +156,7 @@ test('题库：约 1.8 万条、没有重复的汤面、字段完整、抽题可
   assert.ok(SOUP_TOTAL >= 17000, `题库太小：${SOUP_TOTAL}`);
   assert.equal(SOUP_STATS.total, SOUP_TOTAL);
   const seen = new Set<string>();
-  for (const row of SOUP_ROWS) {
+  for (const row of getSoupRows()) {
     assert.ok(row.r.length >= 8 && row.r.length <= 600);
     assert.ok(row.a.length >= 8 && row.a.length <= 1200);
     const key = row.r.replace(/\s+/g, '');
@@ -169,7 +169,7 @@ test('题库：约 1.8 万条、没有重复的汤面、字段完整、抽题可
   assert.ok(first && first.riddle.length > 0 && first.answer.length > 0);
   assert.equal(soupPuzzle(0), null);
   assert.equal(soupPuzzle(SOUP_TOTAL + 1), null);
-  assert.ok(soupTitle(SOUP_ROWS[0]!).length <= 15);
+  assert.ok(soupTitle(getSoupRows()[0]!).length <= 15);
 
   // 抽题：避开传入的题号
   assert.ok(![1, 2, 3].includes(pickSoupPuzzle([1, 2, 3], () => 0)));

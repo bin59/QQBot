@@ -1,5 +1,5 @@
 /**
- * 生成运势语料库 src/data/fortune.ts（一次性/可重复运行的离线构建脚本）。
+ * 生成运势语料库 src/data/fortune.json 与轻量入口 src/data/fortune.ts（一次性/可重复运行的离线构建脚本）。
  *
  * 语料全部来自 GitHub 开源项目，许可与出处见 README「运势语料来源」：
  *   - ruanyf/fortunes（BSD）                    : data/chinese、data/diet       → 今日一句 / 建议
@@ -238,67 +238,84 @@ console.log('pools', {
 // ---------- 输出 TS ----------
 
 const q = (value) => JSON.stringify(value);
-const lines = [];
-lines.push('/**');
-lines.push(' * 运势语料库（自动生成，勿手改；重新生成：node scripts/build-fortune-data.mjs）。');
-lines.push(' *');
-lines.push(' * 数据来源（全部开源，许可详见 README「运势语料来源」）：');
-lines.push(` *   - ruanyf/fortunes (BSD): 金句 ${sayings.length} 条 + 建议 ${dietAdvices.length} 条`);
-lines.push(` *   - mmlong818/daily-fortune (MIT): 每日三签 ${dailySigns.length} 组 / 分项运势 ${dailySigns.reduce((n, s) => n + s.cats.length, 0)} 条`);
-lines.push(` *   - hhym/guanyinlingqian (数据 CC BY 4.0): 观音灵签 ${guanyinSigns.length} 签`);
-lines.push(` *   - 10XuQ/astrbot_plugin_goodluck (MIT) + 16bh/dsh-pc-almanac (MIT): 宜/忌/建议/幸运池`);
-lines.push(` *   - 6tail/lunar-javascript 1.7.9 (MIT): 黄历宜 ${lunarYi.length} / 忌 ${lunarJi.length} 词`);
-lines.push(' */');
-lines.push('');
-lines.push('/** [正文, 出处] */');
-lines.push('export const FORTUNE_SAYINGS: ReadonlyArray<readonly [string, string]> = [');
-for (const [text, source] of sayings) lines.push(`  [${q(text)}, ${q(source)}],`);
-lines.push('];');
-lines.push('');
-lines.push('export interface GuanyinSign { no: number; grade: string; title: string; palace: string; poem: string; gist: string; tip: string }');
-lines.push('export const GUANYIN_SIGNS: readonly GuanyinSign[] = [');
-for (const sign of guanyinSigns) {
-  lines.push(`  { no: ${sign.no}, grade: ${q(sign.grade)}, title: ${q(sign.title)}, palace: ${q(sign.palace)}, poem: ${q(sign.poem)}, gist: ${q(sign.gist)}, tip: ${q(sign.tip)} },`);
-}
-lines.push('];');
-lines.push('');
-lines.push('export interface DailyFortuneCat { key: string; name: string; score: number; text: string }');
-lines.push('export interface DailyFortuneSign {');
-lines.push('  id: number; level: string; title: string; poem: string; point: string;');
-lines.push('  cats: DailyFortuneCat[];');
-lines.push('  lucky: { color: string; item: string; num: number; action: string; place: string };');
-lines.push('}');
-lines.push('export const DAILY_FORTUNE_SIGNS: readonly DailyFortuneSign[] = [');
-for (const sign of dailySigns) {
-  const cats = sign.cats.map((cat) => `{ key: ${q(cat.key)}, name: ${q(cat.name)}, score: ${cat.score}, text: ${q(cat.text)} }`).join(', ');
-  const lucky = `{ color: ${q(sign.lucky.color)}, item: ${q(sign.lucky.item)}, num: ${sign.lucky.num}, action: ${q(sign.lucky.action)}, place: ${q(sign.lucky.place)} }`;
-  lines.push(`  { id: ${sign.id}, level: ${q(sign.level)}, title: ${q(sign.title)}, poem: ${q(sign.poem)}, point: ${q(sign.point)}, cats: [${cats}], lucky: ${lucky} },`);
-}
-lines.push('];');
-lines.push('');
-const exportArray = (name, values) => {
-  lines.push(`export const ${name}: readonly string[] = [`);
-  for (const value of values) lines.push(`  ${q(value)},`);
-  lines.push('];');
-  lines.push('');
+const corpus = {
+  sayings,
+  guanyinSigns,
+  dailySigns,
+  almanacYi: lunarYi,
+  almanacJi: lunarJi,
+  fortuneYi: FORTUNE_YI,
+  fortuneJi: FORTUNE_JI,
+  fortuneAdvices: FORTUNE_ADVICES,
+  fortuneColors: FORTUNE_COLORS,
+  fortuneDirections: FORTUNE_DIRECTIONS,
+  fortuneItems: FORTUNE_ITEMS,
+  fortuneHours: FORTUNE_HOURS,
+  fortuneLevels: luckLevels,
 };
-exportArray('ALMANAC_YI', lunarYi);
-exportArray('ALMANAC_JI', lunarJi);
-exportArray('FORTUNE_YI', FORTUNE_YI);
-exportArray('FORTUNE_JI', FORTUNE_JI);
-exportArray('FORTUNE_ADVICES', FORTUNE_ADVICES);
-exportArray('FORTUNE_COLORS', FORTUNE_COLORS);
-exportArray('FORTUNE_DIRECTIONS', FORTUNE_DIRECTIONS);
-exportArray('FORTUNE_ITEMS', FORTUNE_ITEMS);
-exportArray('FORTUNE_HOURS', FORTUNE_HOURS);
-lines.push('export interface FortuneLevelRow { min: number; name: string; comment: string }');
-lines.push('export const FORTUNE_LEVELS: readonly FortuneLevelRow[] = [');
-for (const row of luckLevels) lines.push(`  { min: ${row.min}, name: ${q(row.name)}, comment: ${q(row.comment)} },`);
-lines.push('];');
-lines.push('');
 
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
-fs.writeFileSync(OUT, lines.join('\n'), 'utf8');
+const jsonOut = OUT.replace(/\.ts$/, '.json');
+fs.writeFileSync(jsonOut, JSON.stringify(corpus), 'utf8');
+
+const header = [
+  '/**',
+  ' * 运势语料库入口（自动生成，勿手改；重新生成：node scripts/build-fortune-data.mjs）。',
+  ' *',
+  ' * 大语料在 fortune.json，首次调用 get*() 才读盘解析并缓存；小常量表留在本文件以便启动即用。',
+  ' * 数据来源（全部开源，许可详见 README「运势语料来源」）：',
+  ` *   - ruanyf/fortunes (BSD): 金句 ${sayings.length} 条 + 建议 ${dietAdvices.length} 条`,
+  ` *   - mmlong818/daily-fortune (MIT): 每日三签 ${dailySigns.length} 组 / 分项运势 ${dailySigns.reduce((n, s) => n + s.cats.length, 0)} 条`,
+  ` *   - hhym/guanyinlingqian (数据 CC BY 4.0): 观音灵签 ${guanyinSigns.length} 签`,
+  ' *   - 10XuQ/astrbot_plugin_goodluck (MIT) + 16bh/dsh-pc-almanac (MIT): 宜/忌/建议/幸运池',
+  ` *   - 6tail/lunar-javascript 1.7.9 (MIT): 黄历宜 ${lunarYi.length} / 忌 ${lunarJi.length} 词`,
+  ' */',
+  'import { loadCorpus } from "./json";',
+  '',
+  '/** [正文, 出处] */',
+  'export type FortuneSayingRow = readonly [string, string];',
+  'export interface GuanyinSign { no: number; grade: string; title: string; palace: string; poem: string; gist: string; tip: string }',
+  'export interface DailyFortuneCat { key: string; name: string; score: number; text: string }',
+  'export interface DailyFortuneSign {',
+  '  id: number; level: string; title: string; poem: string; point: string;',
+  '  cats: DailyFortuneCat[];',
+  '  lucky: { color: string; item: string; num: number; action: string; place: string };',
+  '}',
+  'export interface FortuneLevelRow { min: number; name: string; comment: string }',
+  'interface FortuneCorpus {',
+  '  sayings: FortuneSayingRow[];',
+  '  guanyinSigns: GuanyinSign[];',
+  '  dailySigns: DailyFortuneSign[];',
+  '  almanacYi: string[];',
+  '  almanacJi: string[];',
+  '}',
+  'function corpus(): FortuneCorpus { return loadCorpus<FortuneCorpus>("fortune.json"); }',
+  '',
+  'export function getFortuneSayings(): readonly FortuneSayingRow[] { return corpus().sayings; }',
+  'export function getGuanyinSigns(): readonly GuanyinSign[] { return corpus().guanyinSigns; }',
+  'export function getDailyFortuneSigns(): readonly DailyFortuneSign[] { return corpus().dailySigns; }',
+  'export function getAlmanacYi(): readonly string[] { return corpus().almanacYi; }',
+  'export function getAlmanacJi(): readonly string[] { return corpus().almanacJi; }',
+  '',
+];
+const stringArray = (name, values) => {
+  header.push(`export const ${name}: readonly string[] = [`);
+  for (const value of values) header.push(`  ${q(value)},`);
+  header.push('];', '');
+};
+stringArray('FORTUNE_YI', FORTUNE_YI);
+stringArray('FORTUNE_JI', FORTUNE_JI);
+stringArray('FORTUNE_ADVICES', FORTUNE_ADVICES);
+stringArray('FORTUNE_COLORS', FORTUNE_COLORS);
+stringArray('FORTUNE_DIRECTIONS', FORTUNE_DIRECTIONS);
+stringArray('FORTUNE_ITEMS', FORTUNE_ITEMS);
+stringArray('FORTUNE_HOURS', FORTUNE_HOURS);
+header.push('export const FORTUNE_LEVELS: readonly FortuneLevelRow[] = [');
+for (const row of luckLevels) header.push(`  { min: ${row.min}, name: ${q(row.name)}, comment: ${q(row.comment)} },`);
+header.push('];', '');
+fs.writeFileSync(OUT, header.join('\n'), 'utf8');
+
+console.log('written', jsonOut, (fs.statSync(jsonOut).size / 1024).toFixed(0) + ' KB');
 console.log('written', OUT, (fs.statSync(OUT).size / 1024).toFixed(0) + ' KB');
 
 const total = sayings.length + guanyinSigns.length + dailySigns.length

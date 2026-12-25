@@ -184,13 +184,20 @@ const bySource = Object.entries(stats).sort((a, b) => b[1] - a[1]);
 const diffCount = [0, 0, 0];
 for (const row of rows) diffCount[row.d - 1] += 1;
 
+const jsonOut = outFile.replace(/\.ts$/, '.json');
+fs.mkdirSync(path.dirname(outFile), { recursive: true });
+fs.writeFileSync(jsonOut, JSON.stringify(rows), 'utf8');
+
 const header = `/**
- * 海龟汤 / 推理题库（自动生成，别手改；改上一步跑 scripts/build-soup-data.mjs）。
+ * 海龟汤 / 推理题库入口（自动生成，别手改；改上一步跑 scripts/build-soup-data.mjs）。
  *
+ * 题库正文在 soup.json，首次调用 getSoupRows() 才读盘解析并缓存，启动不占 13MB 内存。
  * 共 ${rows.length} 条，來源：${bySource.map(([k, v]) => `${k} ${v}`).join(' / ')}。
  * 字段：r 汤面（谜面）· a 汤底（答案）· h 提示（最多 3 条，可能没有）· s 来源代号 · d 难度 1简单 2中等 3烧脑。
  * 许可与出处在 README「海龟汤题库来源」；各条 RC / R18 内容未做人工复核，仅供娱乐。
  */
+import { loadCorpus } from './json';
+
 export interface SoupRow {
   r: string;
   a: string;
@@ -212,16 +219,19 @@ export const SOUP_SOURCES: Record<string, string> = {
 
 export const SOUP_DIFFICULTY_LABELS: Record<number, string> = { 1: '简单', 2: '中等', 3: '烧脑' };
 
-export const SOUP_STATS = { total: ${rows.length}, bySource: ${JSON.stringify(Object.fromEntries(bySource))}, byDifficulty: ${JSON.stringify({ '1': diffCount[0], '2': diffCount[1], '3': diffCount[2] })} } as const;
+export const SOUP_STATS = {
+  total: ${rows.length},
+  bySource: ${JSON.stringify(Object.fromEntries(bySource))},
+  byDifficulty: ${JSON.stringify({ '1': diffCount[0], '2': diffCount[1], '3': diffCount[2] })},
+} as const;
 
-export const SOUP_ROWS: SoupRow[] = [
+/** 首次调用才读取 soup.json，之后命中内存缓存。 */
+export function getSoupRows(): SoupRow[] {
+  return loadCorpus<SoupRow[]>('soup.json');
+}
 `;
 
-// 一行一条，紧凑 JSON（不 indent 省几 MB）
-const body = rows.map((row) => JSON.stringify(row)).join(',\n');
-const footer = ',\n];\n';
-
-fs.mkdirSync(path.dirname(outFile), { recursive: true });
-fs.writeFileSync(outFile, header + body + footer, 'utf8');
-const mb = (fs.statSync(outFile).size / 1024 / 1024).toFixed(1);
-console.log(`written ${outFile} ${mb} MB`);
+fs.writeFileSync(outFile, header, 'utf8');
+const mb = (fs.statSync(jsonOut).size / 1024 / 1024).toFixed(2);
+console.log(`written ${jsonOut} ${mb} MB`);
+console.log(`written ${outFile}`);

@@ -1,11 +1,11 @@
 /**
  * 海龟汤（情境推理）规则层：题库访问、抽题、子命令解析、裁判回复解析。
  *
- * 题库在 `src/data/soup.ts`（约 1.8 万条开源题：汤面 / 汤底 / 提示），本文件不碰数据库、不联网。
+ * 题库在 `src/data/soup.json`（约 2.1 万条开源题：汤面 / 汤底 / 提示，首次开局才读盘），本文件不碰数据库、不联网。
  * 交互流程：/海龟汤 开一局 → 给汤面 → 群友用「是 / 不是 / 无关」的提问逼近真相
  *（提问交给大模型当裁判，见 features/soup.ts）→ 猜中 / 揭底 → 换下一题，能一直玩下去。
  */
-import { SOUP_ROWS, SOUP_STATS, SOUP_SOURCES, SOUP_DIFFICULTY_LABELS, type SoupRow } from './data/soup';
+import { getSoupRows, SOUP_STATS, SOUP_SOURCES, SOUP_DIFFICULTY_LABELS, type SoupRow } from './data/soup';
 
 export { SOUP_STATS, SOUP_SOURCES, SOUP_DIFFICULTY_LABELS };
 
@@ -19,7 +19,7 @@ export interface SoupPuzzle {
   difficulty: number;
 }
 
-export const SOUP_TOTAL = SOUP_ROWS.length;
+export const SOUP_TOTAL = SOUP_STATS.total;
 
 /** 「屏蔽 / 下架题号」上限：太多会拖慢抽题与参数保存 */
 export const SOUP_BLOCK_MAX = 5000;
@@ -102,7 +102,7 @@ export function soupTitle(row: Pick<SoupRow, 'r'>): string {
 export function soupPuzzle(id: number): SoupPuzzle | null {
   const index = Math.trunc(Number(id));
   if (!Number.isFinite(index) || index < 1 || index > SOUP_TOTAL) return null;
-  const row = SOUP_ROWS[index - 1]!;
+  const row = getSoupRows()[index - 1]!;
   return {
     id: index,
     riddle: row.r,

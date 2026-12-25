@@ -5,7 +5,7 @@ import { Logger } from '../src/logger';
 import { QQBot } from '../src/bot';
 import { LocalHttpServer } from '../src/http';
 import { SOUP_TOTAL } from '../src/soup';
-import { SOUP_ROWS } from '../src/data/soup';
+import { getSoupRows } from '../src/data/soup';
 import { waitPort } from './support';
 
 const logger = new Logger('error');
@@ -109,7 +109,7 @@ test('接口：题库检索（搜汤面 / 汤底）、单题详情、题号越�
     assert.equal(all.rows[0].id, 1);
 
     // 用第一题的汤底里一个词去搜，应该能搜回来（可能多题命中）
-    const keyword = SOUP_ROWS[0]!.a.slice(0, 4);
+    const keyword = getSoupRows()[0]!.a.slice(0, 4);
     const hit = await (await fetch(`${base}/api/soup/search?q=${encodeURIComponent(keyword)}&limit=50`, { headers })).json();
     assert.ok(hit.total >= 1);
     assert.ok(hit.rows.some((row: any) => row.id === 1));
@@ -118,8 +118,8 @@ test('接口：题库检索（搜汤面 / 汤底）、单题详情、题号越�
 
     const one = await (await fetch(`${base}/api/soup/puzzle?id=1`, { headers })).json();
     assert.equal(one.id, 1);
-    assert.equal(one.riddle, SOUP_ROWS[0]!.r);
-    assert.equal(one.answer, SOUP_ROWS[0]!.a);
+    assert.equal(one.riddle, getSoupRows()[0]!.r);
+    assert.equal(one.answer, getSoupRows()[0]!.a);
 
     const bad = await fetch(`${base}/api/soup/puzzle?id=${SOUP_TOTAL + 1}`, { headers });
     assert.equal(bad.status, 400);

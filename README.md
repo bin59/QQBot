@@ -663,7 +663,7 @@ npm run build && node scripts/gen-cards.cjs
 
 **等级经验**：发言 ×1 + 签到积分 ×2 + 命令 ×3，**钓鱼积分只按 20% 折算**（`fish_points` 单独记来源），所以钓鱼攒分快但不会把等级冲太高；等级按经验平方根增长。
 
-**每日运势与语料库（v2）**：`/运势`、`/抽签`、`/一言` 和 `/md模板 运势` 共用同一套开源语料，按「用户 + 东八区日期」确定性抽取，同一天同一人固定、运行时不联网。语料约 **2.55 万条**，生成在 `src/data/fortune.ts`（约 2.4MB，随代码走）；改了上游或想重新筛词条时运行 `node scripts/build-fortune-data.mjs`（源文件下载到 `.workbuddy/fortune-src/`，见脚本头注释）：
+**每日运势与语料库（v2）**：`/运势`、`/抽签`、`/一言` 和 `/md模板 运势` 共用同一套开源语料，按「用户 + 东八区日期」确定性抽取，同一天同一人固定、运行时不联网。语料约 **2.55 万条**，生成在 `src/data/fortune.json`（约 2.2MB，随代码走，首次算运势时懒加载；`src/data/fortune.ts` 是轻量类型与入口）；改了上游或想重新筛词条时运行 `node scripts/build-fortune-data.mjs`（源文件下载到 `.workbuddy/fortune-src/`，见脚本头注释）：
 
 | 来源 | 许可 | 用途 / 条数 |
 | --- | --- | --- |
@@ -725,7 +725,7 @@ npm run build && node scripts/gen-cards.cjs
 | [mazzzystar/TurtleBench](https://github.com/mazzzystar/TurtleBench) | — | 26 |
 | [Wangdajin11/turtle-soup](https://github.com/Wangdajin11/turtle-soup) | — | 25 |
 
-去重后共 17,955 条，生成在 `src/data/soup.ts`（约 10.9MB，随代码走）；重建脚本 `node scripts/build-soup-data.mjs`（源文件下载到 `.workbuddy/soup-src/`，见脚本头注释）。
+去重后共 21,425 条，生成在 `src/data/soup.json`（约 13.1MB，随代码走，首次开局才读盘；`src/data/soup.ts` 是轻量入口）；重建脚本 `node scripts/build-soup-data.mjs`（源文件下载到 `.workbuddy/soup-src/`，见脚本头注释）。
 
 **好感度**（和积分是两套数值，互不扣减）：
 

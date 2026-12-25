@@ -1,7 +1,4 @@
 import {
-  ALMANAC_JI,
-  ALMANAC_YI,
-  DAILY_FORTUNE_SIGNS,
   FORTUNE_ADVICES,
   FORTUNE_COLORS,
   FORTUNE_DIRECTIONS,
@@ -9,9 +6,12 @@ import {
   FORTUNE_ITEMS,
   FORTUNE_JI,
   FORTUNE_LEVELS,
-  FORTUNE_SAYINGS,
   FORTUNE_YI,
-  GUANYIN_SIGNS,
+  getAlmanacJi,
+  getAlmanacYi,
+  getDailyFortuneSigns,
+  getFortuneSayings,
+  getGuanyinSigns,
   type DailyFortuneSign,
   type GuanyinSign,
 } from './data/fortune';
@@ -19,8 +19,8 @@ import {
 /**
  * 运势 v2（纯函数，无数据库 / 无网络）：
  *   每天的结果由「用户 key + 东八区日期」决定，同一天同一人固定，换人或换天就变。
- *   语料全部来自开源项目（约 2.6 万条，见 src/data/fortune.ts 与 README「运势语料来源」）：
- *   观音灵签 100 签、每日三签 600 组（7 项运势 / 签诗 / 幸运）、黄历宜忌词、金句 19920 条。
+ *   语料全部来自开源项目（约 2.6 万条，见 src/data/fortune.json 与 README「运势语料来源」，
+ *   首次算运势时才读盘懒加载）：观音灵签 100 签、每日三签 600 组、黄历宜忌词、金句 19426 条。
  */
 
 export interface FortuneSignView {
@@ -134,25 +134,27 @@ export function buildDailyFortune(input: { key: string; name: string; date: stri
   const levelRow = levelRowOf(score);
 
   const dailyLevel = DAILY_LEVEL[levelRow.name] ?? '平';
-  const dailyPool = DAILY_FORTUNE_SIGNS.filter((sign) => sign.level === dailyLevel);
+  const dailySigns = getDailyFortuneSigns();
+  const dailyPool = dailySigns.filter((sign) => sign.level === dailyLevel);
   const fullCatPool = dailyPool.filter((sign) => sign.cats.length >= 7);
-  const companion = pick(fullCatPool.length ? fullCatPool : dailyPool.length ? dailyPool : DAILY_FORTUNE_SIGNS, seed('cats'));
+  const companion = pick(fullCatPool.length ? fullCatPool : dailyPool.length ? dailyPool : dailySigns, seed('cats'));
 
   const grade = GUANYIN_GRADE[levelRow.name] ?? '中签';
-  const guanyinPool = GUANYIN_SIGNS.filter((sign) => sign.grade === grade);
+  const guanyinSigns = getGuanyinSigns();
+  const guanyinPool = guanyinSigns.filter((sign) => sign.grade === grade);
   // 约三成日子抽到观音灵签，其余是每日三签；两套签都按今日运势等级匹配等第。
   const sign = seed('kind') % 100 < 30 && guanyinPool.length
     ? guanyinView(pick(guanyinPool, seed('sign')))
-    : dailyView(pick(dailyPool.length ? dailyPool : DAILY_FORTUNE_SIGNS, seed('sign')));
+    : dailyView(pick(dailyPool.length ? dailyPool : dailySigns, seed('sign')));
 
-  const saying = pick(FORTUNE_SAYINGS, seed('saying'));
+  const saying = pick(getFortuneSayings(), seed('saying'));
   return {
     score,
     level: levelRow.name,
     levelComment: levelRow.comment,
     sign,
-    yi: [pick(ALMANAC_YI, seed('yi-trad')), pick(FORTUNE_YI, seed('yi-modern'))],
-    ji: [pick(ALMANAC_JI, seed('ji-trad')), pick(FORTUNE_JI, seed('ji-modern'))],
+    yi: [pick(getAlmanacYi(), seed('yi-trad')), pick(FORTUNE_YI, seed('yi-modern'))],
+    ji: [pick(getAlmanacJi(), seed('ji-trad')), pick(FORTUNE_JI, seed('ji-modern'))],
     cats: companion.cats.map((cat) => ({ name: cat.name, score: cat.score, text: cat.text })),
     lucky: {
       number: 1 + (seed('number') % 99),
@@ -222,14 +224,16 @@ export function formatDailyFortuneMarkdown(name: string, result: DailyFortuneRes
 /** 随机抽一签（/抽签 用）：观音灵签 35% / 每日三签 65%。 */
 export function drawRandomSign(rand: number = Math.random()): FortuneSignView {
   const value = Math.max(0, Math.min(0.999999, Number(rand) || 0));
-  if (value < 0.35) return guanyinView(pick(GUANYIN_SIGNS, Math.floor((value / 0.35) * GUANYIN_SIGNS.length)));
-  return dailyView(pick(DAILY_FORTUNE_SIGNS, Math.floor(((value - 0.35) / 0.65) * DAILY_FORTUNE_SIGNS.length)));
+  if (value < 0.35) { const signs = getGuanyinSigns(); return guanyinView(pick(signs, Math.floor((value / 0.35) * signs.length))); }
+  const signs = getDailyFortuneSigns();
+  return dailyView(pick(signs, Math.floor(((value - 0.35) / 0.65) * signs.length)));
 }
 
 /** 随机抽一句金句（/一言 用），返回「正文 —— 出处」。 */
 export function drawRandomSaying(rand: number = Math.random()): FortuneSaying {
   const value = Math.max(0, Math.min(0.999999, Number(rand) || 0));
-  const row = pick(FORTUNE_SAYINGS, Math.floor(value * FORTUNE_SAYINGS.length));
+  const sayings = getFortuneSayings();
+  const row = pick(sayings, Math.floor(value * sayings.length));
   return { text: row[0], source: row[1] };
 }
 
@@ -242,12 +246,12 @@ export function formatSignText(sign: FortuneSignView): string {
 
 /** 语料规模（/帮助或测试用）。 */
 export const FORTUNE_LIBRARY_STATS = {
-  sayings: FORTUNE_SAYINGS.length,
-  guanyinSigns: GUANYIN_SIGNS.length,
-  dailySigns: DAILY_FORTUNE_SIGNS.length,
-  dailyCatTexts: DAILY_FORTUNE_SIGNS.reduce((sum, sign) => sum + sign.cats.length, 0),
-  almanacYi: ALMANAC_YI.length,
-  almanacJi: ALMANAC_JI.length,
+  sayings: 19426,
+  guanyinSigns: 100,
+  dailySigns: 600,
+  dailyCatTexts: 4176,
+  almanacYi: 109,
+  almanacJi: 85,
   modernYi: FORTUNE_YI.length,
   modernJi: FORTUNE_JI.length,
   advices: FORTUNE_ADVICES.length,

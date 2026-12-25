@@ -8,7 +8,7 @@
  *   POST /api/soup/block       屏蔽 / 下架题号：{ "ids": "12, 20-30" } 或 { "ids": [12, 20] }
  *   POST /api/soup/unblock     解禁题号：{ "ids": "12, 20-30" } 或 { "ids": [12] } 或 { "all": true }
  *
- * 题库在代码里（src/data/soup.ts），对局状态在 MySQL（bot_soup_games）。
+ * 题库在 src/data/soup.json（首次访问才读盘），对局状态在 MySQL（bot_soup_games）。
  * 屏蔽题号存在 `bot_settings.runtime` 的 `soup.blocked`（走 SettingsStore.update 校验后保存，立即生效）。
  */
 import type { BotDatabase, SoupGameRow } from '../db';
@@ -16,14 +16,14 @@ import type { QQBot } from '../bot';
 import type { Logger } from '../logger';
 import { shDay } from '../fun';
 import { SOUP_BLOCK_MAX, SOUP_TOTAL, parseSoupBlockInput, soupBlockedSet } from '../soup';
-import { SOUP_ROWS, SOUP_SOURCES, SOUP_STATS, SOUP_DIFFICULTY_LABELS } from '../data/soup';
+import { getSoupRows, SOUP_SOURCES, SOUP_STATS, SOUP_DIFFICULTY_LABELS } from '../data/soup';
 
 export interface SoupApiInput {
   method: string;
   pathname: string;
   query: URLSearchParams;
   /** POST 时的 JSON 请求体（block / unblock 用） */
-  body?: Record<string, any>;
+  body?: Record<string, unknown>;
   db: BotDatabase;
   bot?: QQBot;
   log: Logger;
@@ -54,7 +54,7 @@ function titleOf(riddle: string): string {
 
 /** 对局行加上题号对应的题目标题 / 难度（题库在代码里，直接查）。 */
 function decorateGame(row: SoupGameRow): Record<string, unknown> {
-  const found = row.puzzleId >= 1 && row.puzzleId <= SOUP_TOTAL ? SOUP_ROWS[row.puzzleId - 1] : undefined;
+  const found = row.puzzleId >= 1 && row.puzzleId <= SOUP_TOTAL ? getSoupRows()[row.puzzleId - 1] : undefined;
   return {
     ...row,
     title: found ? titleOf(found.r) : `第 ${row.puzzleId} 题`,
@@ -75,14 +75,14 @@ const POST_PATHS = new Set(['/api/soup/block', '/api/soup/unblock']);
 
 /** 当前保存的屏蔽题号（升序、已过滤非法值）。 */
 function blockedIdsOf(bot?: QQBot): number[] {
-  const raw = (bot as any)?.settings?.get?.()?.soup?.blocked ?? [];
+  const raw = bot?.settings?.get?.()?.soup?.blocked ?? [];
   return [...soupBlockedSet(raw)].sort((a, b) => a - b);
 }
 
 /** 题库行 + 题目标题 / 难度，给「已屏蔽题目」清单用。 */
 function puzzleRow(id: number): Record<string, unknown> | null {
   if (!Number.isFinite(id) || id < 1 || id > SOUP_TOTAL) return null;
-  const row = SOUP_ROWS[id - 1]!;
+  const row = getSoupRows()[id - 1]!;
   return {
     id, title: titleOf(row.r), riddle: row.r, answer: row.a, clues: row.h ?? [],
     difficulty: row.d, difficultyLabel: SOUP_DIFFICULTY_LABELS[row.d],
@@ -129,8 +129,9 @@ export async function handleSoupApi(input: SoupApiInput): Promise<SoupApiResult 
 
   if (pathname === '/api/soup/overview') {
     const day = shDay();
-    const settings = (bot as any)?.settings?.get?.()?.soup ?? DEFAULT_SOUP_SETTINGS;
-    const ai = (bot as any)?.settings?.get?.()?.ai ?? null;
+    const current = bot?.settings?.get?.();
+    const settings = current?.soup ?? DEFAULT_SOUP_SETTINGS;
+    const ai = current?.ai ?? null;
     const aiReady = Boolean(ai && ai.apiKey);
     const stats = typeof db.soupStats === 'function'
       ? await db.soupStats(day).catch(() => ({ total: 0, playing: 0, solved: 0, revealed: 0, todayTotal: 0, todaySolved: 0 }))
@@ -185,9 +186,10 @@ export async function handleSoupApi(input: SoupApiInput): Promise<SoupApiResult 
     const limit = clampInt(query.get('limit'), 20, 1, 100);
     const offset = clampInt(query.get('offset'), 0, 0, SOUP_TOTAL);
     const blocked = soupBlockedSet(blockedIdsOf(bot));
+    const rows = getSoupRows();
     const hits: number[] = [];
-    for (let i = 0; i < SOUP_ROWS.length; i += 1) {
-      const row = SOUP_ROWS[i]!;
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i]!;
       if (!q || row.r.toLowerCase().includes(q) || row.a.toLowerCase().includes(q)) hits.push(i);
     }
     const slice = hits.slice(offset, offset + limit);
@@ -195,7 +197,7 @@ export async function handleSoupApi(input: SoupApiInput): Promise<SoupApiResult 
       total: hits.length,
       blockedTotal: blocked.size,
       rows: slice.map((index) => {
-        const row = SOUP_ROWS[index]!;
+        const row = rows[index]!;
         return {
           id: index + 1, title: titleOf(row.r), riddle: row.r, answer: row.a,
           clues: row.h ?? [], difficulty: row.d, difficultyLabel: SOUP_DIFFICULTY_LABELS[row.d],
@@ -210,7 +212,7 @@ export async function handleSoupApi(input: SoupApiInput): Promise<SoupApiResult 
   if (pathname === '/api/soup/puzzle') {
     const id = Number(query.get('id'));
     if (!Number.isFinite(id) || id < 1 || id > SOUP_TOTAL) return fail(400, '题号超出范围（1 ~ ' + SOUP_TOTAL + '）');
-    const row = SOUP_ROWS[Math.trunc(id) - 1]!;
+    const row = getSoupRows()[Math.trunc(id) - 1]!;
     return ok({
       id: Math.trunc(id), title: titleOf(row.r), riddle: row.r, answer: row.a, clues: row.h ?? [],
       difficulty: row.d, difficultyLabel: SOUP_DIFFICULTY_LABELS[row.d],
