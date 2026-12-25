@@ -165,6 +165,9 @@ export async function prefetchMessageAttachments(db: BotDatabase, messageId: str
 
 /** QQ 官方附件链接（rkey 签名）常见有效期约 2 小时（NapCat / QQ 社区实测），过期就会 400 invalid url。 */
 export const ATTACHMENT_TTL_MINUTES = 120;
+/** 自动清理媒体库外链的最小间隔：避免每条消息都做一次行数统计。 */
+const AUTO_PRUNE_INTERVAL_MS = 5 * 60 * 1000;
+let lastAutoPruneAt = 0;
 
 function pad2(value: number): string {
   return String(value).padStart(2, '0');
@@ -224,6 +227,12 @@ export async function registerAttachmentLinks(
     } catch {
       // 登记失败不影响收消息
     }
+  }
+  // 媒体库外链只增不删会无限膨胀：按节流触发一次保留策略清理（只删外链记录，不动本地文件）
+  if (count > 0 && Date.now() - lastAutoPruneAt >= AUTO_PRUNE_INTERVAL_MS
+      && typeof db.pruneMediaLinks === 'function') {
+    lastAutoPruneAt = Date.now();
+    await db.pruneMediaLinks().catch(() => undefined);
   }
   return count;
 }

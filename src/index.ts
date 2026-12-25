@@ -129,6 +129,24 @@ async function main(): Promise<void> {
   const scheduler = new Scheduler(bots[0]!, database, logger);
   scheduler.start();
 
+  // 启动时按保留策略跑一次清理：媒体库过期外链登记 + 超期消息的附件/卡片长 JSON（只清 JSON，不动正文与本地文件）
+  if (config.db.enabled) {
+    void (async () => {
+      try {
+        const media = await database.pruneMediaLinks();
+        const messages = await database.pruneMessageAttachments();
+        if (media.deleted > 0 || messages.cleared > 0) {
+          logger.info('保留策略清理完成', {
+            mediaLinksDeleted: media.deleted,
+            messageAttachmentsCleared: messages.cleared,
+          });
+        }
+      } catch (error) {
+        logger.warn('保留策略清理失败（不影响启动）', { error: String(error) });
+      }
+    })();
+  }
+
   const shutdown = (signal: string): void => {
     logger.info(`收到 ${signal}，正在停止`);
     scheduler.stop();

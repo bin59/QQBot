@@ -212,21 +212,39 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
     const kindParam = input.query.get('kind');
     // 选「早安」时顺带把「通用」也列出来，因为发送时两者都会用到
     const filter = kindParam ? asKind(kindParam, 'both') : '';
-    const all = await db.listGreetingImages(filter, 500);
+    const limitRaw = Number(input.query.get('limit') ?? 200);
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(2000, Math.trunc(limitRaw)) : 200;
+    const offsetRaw = Number(input.query.get('offset') ?? 0);
+    const offset = Number.isFinite(offsetRaw) && offsetRaw > 0 ? Math.trunc(offsetRaw) : 0;
+    const all = await db.listGreetingImages(filter, limit, offset);
     const typeParam = String(input.query.get('type') ?? '').trim().toLowerCase();
     const images = typeParam ? all.filter((row) => String(row.mediaType || 'image') === typeParam) : all;
     const stats = await db.greetingImageStats();
-    const totalBytes = images.reduce((sum, row) => sum + (row.bytes || 0), 0);
-    const mediaCounts: Record<string, number> = { image: 0, video: 0, audio: 0, file: 0 };
-    for (const row of all) {
-      const key = String(row.mediaType || 'image');
-      mediaCounts[key] = (mediaCounts[key] ?? 0) + 1;
+    const total = typeof db.countGreetingImages === 'function' ? await db.countGreetingImages(filter) : all.length;
+    const summary = typeof db.greetingMediaSummary === 'function'
+      ? await db.greetingMediaSummary(filter, COMPRESS_LIMIT_BYTES)
+      : null;
+    const mediaCounts: Record<string, number> = summary?.mediaCounts ?? { image: 0, video: 0, audio: 0, file: 0 };
+    if (!summary) {
+      for (const row of all) {
+        const key = String(row.mediaType || 'image');
+        mediaCounts[key] = (mediaCounts[key] ?? 0) + 1;
+      }
     }
+    const totalBytes = summary ? summary.totalBytes : images.reduce((sum, row) => sum + (row.bytes || 0), 0);
+    const oversizedCount = summary ? summary.oversizedCount : images.filter((row) => row.bytes > COMPRESS_LIMIT_BYTES).length;
+    const mediaRetention = typeof db.getMediaRetention === 'function'
+      ? await db.getMediaRetention() : { maxRows: 5000, maxDays: 7 };
     return ok({
       mediaCounts,
       mediaTypes: MEDIA_LABELS,
       images: images.map((row) => publicView(row, base)),
       stats,
+      offset,
+      limit,
+      total,
+      hasMore: offset + all.length < total,
+      mediaRetention,
       mediaBase: base,
       configKey: MEDIA_BASE_SETTING,
       maxUploadBytes: MAX_UPLOAD_BYTES,
@@ -235,7 +253,7 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
       ffmpeg: ffmpegAvailable(),
       totalBytes,
       totalBytesText: formatBytes(totalBytes),
-      oversizedCount: images.filter((row) => row.bytes > COMPRESS_LIMIT_BYTES).length,
+      oversizedCount,
     });
   }
 
@@ -572,6 +590,21 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
   if (method === 'POST' && pathname === '/api/greeting/reset') {
     const affected = await db.resetGreetingUsage();
     return ok({ affected });
+  }
+
+  // 媒体库外链保留策略：可顺手改上限（maxRows 条 / maxDays 天），只删 kind='media' 的外链记录，不动本地文件
+  if (method === 'POST' && pathname === '/api/greeting/cleanup') {
+    if (typeof db.pruneMediaLinks !== 'function') return fail(400, '当前数据库不支持媒体链接清理');
+    const hasConfig = body.maxRows !== undefined || body.maxDays !== undefined;
+    if (hasConfig && typeof db.saveMediaRetention === 'function') {
+      await db.saveMediaRetention({
+        maxRows: body.maxRows === undefined ? undefined : Number(body.maxRows),
+        maxDays: body.maxDays === undefined ? undefined : Number(body.maxDays),
+      });
+    }
+    const result = await db.pruneMediaLinks({ batch: 1000 });
+    input.log.info('图库媒体链接清理', result);
+    return ok({ ...result, saved: hasConfig });
   }
 
   if (method === 'POST' && pathname === '/api/greeting/base') {

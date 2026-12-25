@@ -383,6 +383,30 @@ export async function ensureColumn(this: Database,
   }
 
 /**
+   * 幂等补索引：MySQL 8 没有 ADD INDEX IF NOT EXISTS，先查 information_schema.STATISTICS。
+   * 失败只 warn 不阻断启动（老库没权限改表时，机器人仍能跑起来）。
+   */
+export async function ensureIndex(this: Database,
+    conn: PoolConnection,
+    table: 'messages' | 'greeting_images',
+    indexName: string,
+    ddl: string,
+  ): Promise<void> {
+    try {
+      const [rows] = await conn.query<RowDataPacket[]>(
+        `SELECT \`INDEX_NAME\` AS \`name\` FROM information_schema.\`STATISTICS\`
+         WHERE \`TABLE_SCHEMA\` = ? AND \`TABLE_NAME\` = ? AND \`INDEX_NAME\` = ? LIMIT 1`,
+        [this.dbName, `${this.prefix}${table}`, indexName],
+      );
+      if (rows.length > 0) return;
+      await conn.query(`ALTER TABLE ${this.t(table)} ADD ${ddl}`);
+      this.log.info('表已补充索引', { table: `${this.prefix}${table}`, index: indexName });
+    } catch (error) {
+      this.log.warn('补索引失败，跳过', { table, index: indexName, error: String(error) });
+    }
+  }
+
+/**
    * 旧版本把日志时间按 UTC 写库（其余表都是本地时间），这里一次性对齐到本地时间。
    * 用 bot_meta 做幂等标记，重复启动不会重复偏移。
    */

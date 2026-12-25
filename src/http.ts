@@ -11,6 +11,7 @@ import * as routes_members from './http/members';
 import * as routes_guild from './http/guild';
 import * as routes_misc from './http/misc';
 import { json } from './http/common';
+import { verifyMediaSignature } from './http/sign';
 import { type Route, matchRoute } from './http/context';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -53,9 +54,10 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: '/api/data', auth: 'token', handler: routes_core.getApiData },
   { method: 'GET', pattern: '/api/messages', auth: 'token', handler: routes_core.getApiMessages },
   { method: 'POST', pattern: '/api/messages/media/cache', auth: 'token', handler: routes_records.postApiMessagesMediaCache },
-  { method: 'GET', pattern: '/api/messages/attachment', auth: 'token', queryToken: true, handler: routes_records.getApiMessagesAttachment },
-  { method: 'GET', pattern: '/api/greeting/view', auth: 'token', queryToken: true, handler: routes_records.getApiGreetingView },
-  { method: 'GET', pattern: '/api/greeting/download', auth: 'token', queryToken: true, handler: routes_records.getApiGreetingView },
+  { method: 'POST', pattern: '/api/messages/prune', auth: 'token', handler: routes_records.postApiMessagesPrune },
+  { method: 'GET', pattern: '/api/messages/attachment', auth: 'signed', handler: routes_records.getApiMessagesAttachment },
+  { method: 'GET', pattern: '/api/greeting/view', auth: 'signed', handler: routes_records.getApiGreetingView },
+  { method: 'GET', pattern: '/api/greeting/download', auth: 'signed', handler: routes_records.getApiGreetingView },
   { method: 'GET', pattern: '/api/events', auth: 'token', handler: routes_records.getApiEvents },
   { method: 'GET', pattern: '/api/gacha/logs', auth: 'token', handler: routes_records.getApiGachaLogs },
   { method: 'GET', pattern: '/api/ai/logs', auth: 'token', handler: routes_records.getApiAiLogs },
@@ -195,18 +197,18 @@ export class LocalHttpServer {
       for (const route of ROUTES) {
         const params = matchRoute(route, method, url.pathname);
         if (!params) continue;
-        if (route.auth === 'token') {
+        if (route.auth === 'token' || route.auth === 'signed') {
           const token = this.bot.config.http.token;
-          let providedToken = req.headers['x-local-token'];
-          if (typeof providedToken !== 'string' || !providedToken) {
-            // 新窗口打开的媒体查看 / 下载链接带不了请求头，这几条路由允许把 token 放 query
-            if (route.queryToken && /^\/api\/(messages\/attachment|greeting\/(view|download))$/.test(url.pathname)) {
-              providedToken = url.searchParams.get('token') ?? '';
+          if (token) {
+            const provided = req.headers['x-local-token'];
+            const headerOk = typeof provided === 'string' && provided === token;
+            // 新窗口的媒体查看 / 下载链接带不了请求头：改用短时签名，不再把长期 token 放 URL
+            const signedOk = route.auth === 'signed'
+              && verifyMediaSignature(url.pathname, url.searchParams, token);
+            if (!headerOk && !signedOk) {
+              json(res, 401, { ok: false, error: 'X-Local-Token 无效或媒体链接签名已过期' });
+              return;
             }
-          }
-          if (token && providedToken !== token) {
-            json(res, 401, { ok: false, error: 'X-Local-Token 无效' });
-            return;
           }
         }
         await route.handler.call(this, { req, res, url, method, query: url.searchParams, params, server: this });

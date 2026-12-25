@@ -192,8 +192,7 @@
       + (exp.expired ? '链接已过期' : '有效期至 ' + esc(exp.text)) + '</span>';
   }
   function msgAttProxyUrl(mid, idx, mode) {
-    return '/api/messages/attachment?id=' + encodeURIComponent(mid) + '&index=' + idx
-      + '&mode=' + mode + '&token=' + encodeURIComponent(token || '');
+    return mediaSignUrl('/api/messages/attachment', { id: mid, index: idx, mode: mode });
   }
 
   /** 附件展示：图片出缩略图（加 no-referrer，QQ 的 CDN 见到 Referer 会 400 导致裂图），

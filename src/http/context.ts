@@ -17,8 +17,8 @@ export type RouteHandler = (this: LocalHttpServer, ctx: RouteContext) => Promise
 export interface Route {
   method: string;            // 'GET' | 'POST' | 'DELETE' | '*'
   pattern: string;           // 精确路径 / ':id' 参数 / '/prefix*' 前缀
-  auth: 'public' | 'token';  // 免鉴权静态资源 vs 需要 X-Local-Token 的接口
-  queryToken?: boolean;      // 允许 ?token=（仅媒体查看/下载链接）
+  /** public=免鉴权静态资源；token=只认 X-Local-Token；signed=header 或短时签名链接二选一 */
+  auth: 'public' | 'token' | 'signed';
   handler: RouteHandler;
   regex?: RegExp;
 }

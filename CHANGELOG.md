@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2.79.0 (2026-12-25)
+
+- **优化 3/4/5：图库与消息保留策略、索引补齐、媒体短时签名链接**（`待优化问题.md` P0/P1 三项）：
+  - **图库自动登记上限 + 分页**：`bot_greeting_images` 加 `idx_greeting_kind_id (kind, id)`；`listGreetingImages` 支持 `offset` 分页，新增 `countGreetingImages` / `greetingMediaSummary`（统计卡与分页无关），`/api/greeting/list` 返回 `total` / `hasMore` / `offset` / `limit` / `mediaRetention`，前端图库加「加载更多」；媒体库外链默认最多 5000 条 / 7 天，收消息登记按 5 分钟节流自动触发清理，也可在图库点「🧹 清理过期链接」调上限或手动清理（`/api/greeting/cleanup`）。清理只删 `kind=media` 且尚未缓存到本地的外链记录，绝不删 `/greetings/` 文件。
+  - **消息索引 + 可选保留策略**：`bot_messages` 加 `idx_messages_group (group_openid, received_at)`、`idx_messages_scene (scene, received_at)`（按群 / 场景搜不再全表扫）；新增 `pruneMessageAttachments`，默认超过 7 天只清空 `attachments` / `ark_data` 长 JSON，正文与消息行永久保留；启动跑一次，消息记录页「🧹 清理旧附件」可改天数或填 0 关闭（`/api/messages/prune`），设置存 `bot_settings`（`message.attachment_retention_days`）。
+  - **短时签名替代 `?token=`**：三条新窗口媒体路由（`/api/messages/attachment`、`/api/greeting/view`、`/api/greeting/download`）不再接受把长期 Token 放 URL，改为 10 分钟有效、绑定路径与查询参数的 `?exp=&sig=` HMAC-SHA256 签名（密钥仍为 `QQBOT_HTTP_TOKEN`），header `X-Local-Token` 仍可用；前端 `public/js/hmac.js` 同步生成签名。签名不能调用任何管理 API，过期 / 改参数 / 换路径即 401。**升级后需刷新管理页**以生成新链接，旧 `?token=` 媒体链接会失效。
+  - **迁移与验证**：`deploy/migrations/023-indexes-and-retention.sql`（幂等）+ 启动 `ensureIndex` 自动补三个索引；新增 `tests/mediaSign.test.ts`（含前后端 HMAC 一致性）、`tests/retention.test.ts`；全量 529 测试 528 通过 / 1 跳过 / 0 失败，`npm run check` 通过（14 个引用、13 个 JS 语法合法）。
+
 ## 2.78.1 (2026-12-25)
 
 - **README 查缺补漏（与代码 / CHANGELOG 对齐）**：

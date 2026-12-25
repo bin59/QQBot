@@ -294,14 +294,158 @@ export async function updateGreetingImageFile(this: Database, id: number, patch:
     return result.affectedRows;
   }
 
-export async function listGreetingImages(this: Database, kind: GreetingKind | '' = '', limit = 500): Promise<GreetingImageRow[]> {
+/** 图库列表：支持 offset 分页（按 kind, id DESC 稳定排序）。 */
+export async function listGreetingImages(this: Database, kind: GreetingKind | '' = '', limit = 500, offset = 0): Promise<GreetingImageRow[]> {
+    const lim = Math.max(1, Math.min(2000, Math.trunc(limit)));
+    const off = Math.max(0, Math.trunc(offset));
+    const where = kind === 'media' ? "`kind` = 'media'" : (kind ? '`kind` IN (?, \'both\')' : '');
+    const params: Array<string | number> = kind && kind !== 'media' ? [kind] : [];
     const rows = await this.q<RowDataPacket[]>(
       `SELECT ${this.greetingColumns()} FROM ${this.t('greeting_images')}
-       ${kind === 'media' ? "WHERE `kind` = 'media'" : (kind ? 'WHERE `kind` IN (?, \'both\')' : '')}
-       ORDER BY \`kind\`, \`id\` DESC LIMIT ?`,
-      kind && kind !== 'media' ? [kind, Math.max(1, Math.min(2000, Math.trunc(limit)))] : [Math.max(1, Math.min(2000, Math.trunc(limit)))],
+       ${where ? `WHERE ${where}` : ''}
+       ORDER BY \`kind\`, \`id\` DESC LIMIT ? OFFSET ?`,
+      [...params, lim, off],
     );
     return rows as unknown as GreetingImageRow[];
+  }
+
+/** 与 listGreetingImages 同筛选条件的总数（给前端「加载更多」判断）。 */
+export async function countGreetingImages(this: Database, kind: GreetingKind | '' = ''): Promise<number> {
+    const where = kind === 'media' ? "`kind` = 'media'" : (kind ? '`kind` IN (?, \'both\')' : '');
+    const params: Array<string | number> = kind && kind !== 'media' ? [kind] : [];
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`n\` FROM ${this.t('greeting_images')} ${where ? `WHERE ${where}` : ''}`,
+      params,
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+/** 全量按媒体类型汇总（统计卡与分页无关）：类型分布、总字节、超限张数。 */
+export async function greetingMediaSummary(this: Database, kind: GreetingKind | '' = '', oversizedLimit = 512000): Promise<{
+    mediaCounts: Record<string, number>;
+    totalBytes: number;
+    oversizedCount: number;
+  }> {
+    const where = kind === 'media' ? "`kind` = 'media'" : (kind ? '`kind` IN (?, \'both\')' : '');
+    const whereParams: Array<string | number> = kind && kind !== 'media' ? [kind] : [];
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COALESCE(NULLIF(\`media_type\`, ''), 'image') AS \`mediaType\`,
+              COUNT(*) AS \`n\`, SUM(\`bytes\`) AS \`bytes\`, SUM(\`bytes\` > ?) AS \`oversized\`
+       FROM ${this.t('greeting_images')} ${where ? `WHERE ${where}` : ''}
+       GROUP BY \`mediaType\``,
+      [oversizedLimit, ...whereParams],
+    );
+    const mediaCounts: Record<string, number> = { image: 0, video: 0, audio: 0, file: 0 };
+    let totalBytes = 0;
+    let oversizedCount = 0;
+    for (const row of rows) {
+      const key = String(row.mediaType || 'image');
+      mediaCounts[key] = Number(row.n ?? 0);
+      totalBytes += Number(row.bytes ?? 0);
+      oversizedCount += Number(row.oversized ?? 0);
+    }
+    return { mediaCounts, totalBytes, oversizedCount };
+  }
+
+/** 媒体库链接保留策略设置键与默认值（只管 kind=media 的外链登记，不动本地文件）。 */
+export const MEDIA_RETENTION_SETTING = 'gallery.media_retention';
+export const DEFAULT_MEDIA_RETENTION = { maxRows: 5000, maxDays: 7 } as const;
+
+export async function getMediaRetention(this: Database): Promise<{ maxRows: number; maxDays: number }> {
+    const row = await this.getSetting(MEDIA_RETENTION_SETTING);
+    let parsed: Record<string, unknown> = {};
+    if (row?.value) {
+      try {
+        const value: unknown = JSON.parse(row.value);
+        if (value && typeof value === 'object') parsed = value as Record<string, unknown>;
+      } catch { /* 坏 JSON 用默认值 */ }
+    }
+    const clamp = (raw: unknown, fallback: number, min: number, max: number): number => {
+      const n = Number(raw);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.min(max, Math.max(min, Math.trunc(n)));
+    };
+    return {
+      maxRows: clamp(parsed.maxRows, DEFAULT_MEDIA_RETENTION.maxRows, 100, 50000),
+      maxDays: clamp(parsed.maxDays, DEFAULT_MEDIA_RETENTION.maxDays, 0, 365),
+    };
+  }
+
+export async function saveMediaRetention(this: Database, input: { maxRows?: number; maxDays?: number }): Promise<{ maxRows: number; maxDays: number }> {
+    const current = await this.getMediaRetention();
+    const next = {
+      maxRows: input.maxRows === undefined
+        ? current.maxRows
+        : Math.min(50000, Math.max(100, Math.trunc(Number(input.maxRows) || current.maxRows))),
+      maxDays: input.maxDays === undefined
+        ? current.maxDays
+        : Math.min(365, Math.max(0, Math.trunc(Number(input.maxDays) || 0))),
+    };
+    await this.saveSetting(MEDIA_RETENTION_SETTING, JSON.stringify(next));
+    return next;
+  }
+
+/**
+   * 清理自动登记的媒体链接（kind='media' 且尚未缓存到本地）：
+   * 先按天数删过期登记，再按条数上限删最旧的；只删外链记录，绝不删 /greetings/ 本地文件。
+   */
+export async function pruneMediaLinks(this: Database, opts: {
+    maxRows?: number;
+    maxDays?: number;
+    batch?: number;
+  } = {}): Promise<{ deleted: number; remaining: number; maxRows: number; maxDays: number }> {
+    const config = await this.getMediaRetention();
+    const maxRows = opts.maxRows === undefined
+      ? config.maxRows
+      : Math.min(50000, Math.max(100, Math.trunc(Number(opts.maxRows) || config.maxRows)));
+    const maxDays = opts.maxDays === undefined
+      ? config.maxDays
+      : Math.min(365, Math.max(0, Math.trunc(Number(opts.maxDays) || 0)));
+    const batch = Math.min(2000, Math.max(1, Math.trunc(Number(opts.batch) || 500)));
+    const where = "`kind` = 'media' AND `path` NOT LIKE '/greetings/%'";
+    let deleted = 0;
+
+    if (maxDays > 0) {
+      for (let round = 0; round < 20; round += 1) {
+        const old = await this.q<RowDataPacket[]>(
+          `SELECT \`id\` FROM ${this.t('greeting_images')}
+           WHERE ${where} AND \`created_at\` < DATE_SUB(NOW(), INTERVAL ? DAY)
+           ORDER BY \`id\` ASC LIMIT ?`,
+          [maxDays, batch],
+        );
+        if (old.length === 0) break;
+        const ids = old.map((row) => Number(row.id)).filter((id) => Number.isFinite(id));
+        if (ids.length === 0) break;
+        const result = await this.q<ResultSetHeader>(
+          `DELETE FROM ${this.t('greeting_images')} WHERE \`id\` IN (${ids.map(() => '?').join(',')})`,
+          ids,
+        );
+        deleted += result.affectedRows;
+        if (old.length < batch) break;
+      }
+    }
+
+    for (let round = 0; round < 20; round += 1) {
+      const over = await this.q<RowDataPacket[]>(
+        `SELECT \`id\` FROM ${this.t('greeting_images')} WHERE ${where}
+         ORDER BY \`id\` DESC LIMIT ? OFFSET ?`,
+        [batch, maxRows],
+      );
+      if (over.length === 0) break;
+      const ids = over.map((row) => Number(row.id)).filter((id) => Number.isFinite(id));
+      if (ids.length === 0) break;
+      const result = await this.q<ResultSetHeader>(
+        `DELETE FROM ${this.t('greeting_images')} WHERE \`id\` IN (${ids.map(() => '?').join(',')})`,
+        ids,
+      );
+      deleted += result.affectedRows;
+      if (over.length < batch) break;
+    }
+
+    const totals = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`n\` FROM ${this.t('greeting_images')} WHERE ${where}`,
+    );
+    return { deleted, remaining: Number(totals[0]?.n ?? 0), maxRows, maxDays };
   }
 
 export async function deleteGreetingImage(this: Database, id: number): Promise<GreetingImageRow | null> {

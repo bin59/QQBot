@@ -128,7 +128,9 @@ export class Database {
           \`received_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
           PRIMARY KEY (\`id\`),
           KEY \`idx_messages_received\` (\`received_at\`),
-          KEY \`idx_messages_user\` (\`user_openid\`)
+          KEY \`idx_messages_user\` (\`user_openid\`),
+          KEY \`idx_messages_group\` (\`group_openid\`, \`received_at\`),
+          KEY \`idx_messages_scene\` (\`scene\`, \`received_at\`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
         `CREATE TABLE IF NOT EXISTS ${this.t('members')} (
@@ -437,7 +439,8 @@ export class Database {
           \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
           PRIMARY KEY (\`id\`),
           KEY \`idx_greeting_pick\` (\`enabled\`, \`kind\`, \`last_used_at\`),
-          KEY \`idx_greeting_path\` (\`path\`(191))
+          KEY \`idx_greeting_path\` (\`path\`(191)),
+          KEY \`idx_greeting_kind_id\` (\`kind\`, \`id\`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
         // 报名表：一个活动一个人只留一条，取消是改状态而不是删行，方便统计。
@@ -871,6 +874,10 @@ export class Database {
       await this.ensureColumn(conn, 'guilds', 'description', "`description` VARCHAR(1000) NOT NULL DEFAULT ''");
       // 活动 @全体成员：老库补列，新库建表时已带
       await this.ensureColumn(conn, 'activities', 'mention_all', '`mention_all` TINYINT NOT NULL DEFAULT 0');
+      // 20261225：消息按群 / 场景检索 + 图库按用途分页与清理的索引（老库补索引）
+      await this.ensureIndex(conn, 'messages', 'idx_messages_group', 'KEY `idx_messages_group` (`group_openid`, `received_at`)');
+      await this.ensureIndex(conn, 'messages', 'idx_messages_scene', 'KEY `idx_messages_scene` (`scene`, `received_at`)');
+      await this.ensureIndex(conn, 'greeting_images', 'idx_greeting_kind_id', 'KEY `idx_greeting_kind_id` (`kind`, `id`)');
       await this.migrateMemberGroupCards(conn);
       await this.migrateLogTimezone(conn);
     } finally {
@@ -896,6 +903,7 @@ export class Database {
   declare migrateMemberGroups: StripThis<typeof schema.migrateMemberGroups>;
   declare migrateMemberGroupCards: StripThis<typeof schema.migrateMemberGroupCards>;
   declare ensureColumn: StripThis<typeof schema.ensureColumn>;
+  declare ensureIndex: StripThis<typeof schema.ensureIndex>;
   declare migrateLogTimezone: StripThis<typeof schema.migrateLogTimezone>;
   declare migrate: StripThis<typeof schema.migrate>;
   // ---- fun ----
@@ -1000,6 +1008,9 @@ export class Database {
   declare queryMessages: StripThis<typeof messages.queryMessages>;
   declare getMessages: StripThis<typeof messages.getMessages>;
   declare searchMessages: StripThis<typeof messages.searchMessages>;
+  declare getMessageRetentionDays: StripThis<typeof messages.getMessageRetentionDays>;
+  declare saveMessageRetentionDays: StripThis<typeof messages.saveMessageRetentionDays>;
+  declare pruneMessageAttachments: StripThis<typeof messages.pruneMessageAttachments>;
   // ---- members ----
   declare memberSelectSql: StripThis<typeof members.memberSelectSql>;
   declare normalizeMemberRow: StripThis<typeof members.normalizeMemberRow>;
@@ -1140,6 +1151,11 @@ export class Database {
   declare listHistoryImageAttachments: StripThis<typeof greeting.listHistoryImageAttachments>;
   declare updateGreetingImageFile: StripThis<typeof greeting.updateGreetingImageFile>;
   declare listGreetingImages: StripThis<typeof greeting.listGreetingImages>;
+  declare countGreetingImages: StripThis<typeof greeting.countGreetingImages>;
+  declare greetingMediaSummary: StripThis<typeof greeting.greetingMediaSummary>;
+  declare getMediaRetention: StripThis<typeof greeting.getMediaRetention>;
+  declare saveMediaRetention: StripThis<typeof greeting.saveMediaRetention>;
+  declare pruneMediaLinks: StripThis<typeof greeting.pruneMediaLinks>;
   declare deleteGreetingImage: StripThis<typeof greeting.deleteGreetingImage>;
   declare setGreetingImageEnabled: StripThis<typeof greeting.setGreetingImageEnabled>;
   declare setGreetingImageKind: StripThis<typeof greeting.setGreetingImageKind>;

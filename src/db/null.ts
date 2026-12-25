@@ -230,6 +230,11 @@ export class NullDatabase {
   async getMessages(): Promise<MessageRow[]> { return []; }
   async queryMessages(): Promise<Paged<MessageRow>> { return { rows: [], total: 0 }; }
   async searchMessages(): Promise<MessageRow[]> { return []; }
+  async getMessageRetentionDays(): Promise<number> { return 7; }
+  async saveMessageRetentionDays(): Promise<number> { return 7; }
+  async pruneMessageAttachments(): Promise<{ scanned: number; cleared: number; retentionDays: number }> {
+    return { scanned: 0, cleared: 0, retentionDays: 7 };
+  }
   async getMembers(): Promise<MemberRow[]> { return []; }
   async searchMemberPicks(): Promise<MemberPickRow[]> { return []; }
   async countMemberPicks(): Promise<number> { return 0; }
@@ -527,6 +532,15 @@ export class NullDatabase {
   async listHistoryImageAttachments(): Promise<HistoryImageAttachment[]> { return []; }
   async updateGreetingImageFile(): Promise<number> { return 0; }
   async listGreetingImages(): Promise<GreetingImageRow[]> { return []; }
+  async countGreetingImages(): Promise<number> { return 0; }
+  async greetingMediaSummary(): Promise<{ mediaCounts: Record<string, number>; totalBytes: number; oversizedCount: number }> {
+    return { mediaCounts: { image: 0, video: 0, audio: 0, file: 0 }, totalBytes: 0, oversizedCount: 0 };
+  }
+  async getMediaRetention(): Promise<{ maxRows: number; maxDays: number }> { return { maxRows: 5000, maxDays: 7 }; }
+  async saveMediaRetention(): Promise<{ maxRows: number; maxDays: number }> { return { maxRows: 5000, maxDays: 7 }; }
+  async pruneMediaLinks(): Promise<{ deleted: number; remaining: number; maxRows: number; maxDays: number }> {
+    return { deleted: 0, remaining: 0, maxRows: 5000, maxDays: 7 };
+  }
   async deleteGreetingImage(): Promise<GreetingImageRow | null> { return null; }
   async setGreetingImageEnabled(): Promise<number> { return 0; }
   async setGreetingImageKind(): Promise<number> { return 0; }

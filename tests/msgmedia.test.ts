@@ -263,12 +263,16 @@ test('接口 /api/messages/attachment：inline 查看 + 正确文件名（带后
   server.start();
   const base = `http://127.0.0.1:${await waitPort(server)}`;
   try {
-    const res = await fetch(`${base}/api/messages/attachment?id=M1&index=0&mode=view&token=tk`);
+    const { signMediaUrl } = await import('../src/http/sign');
+    const signed = signMediaUrl('/api/messages/attachment', { id: 'M1', index: 0, mode: 'view' }, 'tk');
+    const res = await fetch(`${base}${signed}`);
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('content-type'), 'video/mp4');
     assert.ok(String(res.headers.get('content-disposition') ?? '').includes('clip.mp4'));
     const noToken = await fetch(`${base}/api/messages/attachment?id=M1&index=0&mode=view`);
-    assert.equal(noToken.status, 401, '没有 token 不放行');
+    assert.equal(noToken.status, 401, '没有签名不放行');
+    const legacy = await fetch(`${base}/api/messages/attachment?id=M1&index=0&mode=view&token=tk`);
+    assert.equal(legacy.status, 401, '不再接受把长期 token 放 URL');
   } finally {
     server.stop();
   }

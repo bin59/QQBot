@@ -89,6 +89,19 @@
   }
   function hideLogin() { $('loginMask').classList.remove('show'); }
 
+  /** 新窗口媒体查看 / 下载链接：带 10 分钟短时签名，不把长期 Token 放进 URL。 */
+  function mediaSignUrl(path, params) {
+    var keys = Object.keys(params || {}).sort();
+    var pairs = keys.map(function (k) {
+      return encodeURIComponent(k) + '=' + encodeURIComponent(String(params[k]));
+    });
+    var canonical = pairs.join('&');
+    if (!token) return path + (canonical ? '?' + canonical : '');
+    var exp = Math.floor(Date.now() / 1000) + 600;
+    var sig = hmacSha256Hex(token, exp + '\n' + path + '\n' + canonical);
+    return path + (canonical ? '?' + canonical + '&' : '?') + 'exp=' + exp + '&sig=' + sig;
+  }
+
   async function api(urlPath, options) {
     options = options || {};
     var headers = { 'Content-Type': 'application/json' };

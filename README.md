@@ -138,7 +138,9 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | 运行日志 | MySQL + 按天文件双存档；按级别、关键词、起止时间检索并翻页；敏感字段已脱敏 |
 | 设置 | **直接改玩法参数**（闲聊开关/名字/接话概率/冷却/人设提示词、**大模型地址/Key/模型/上下文/超时/提示词**、抽卡消耗与每日次数、每日钓鱼次数），保存即生效、不用重启，还能一键「测试连接」；另可查看脱敏后的运行配置、设置/清除浏览器里的访问 Token |
 
-如果设置了 `QQBOT_HTTP_TOKEN`，首次打开会弹出 Token 输入框；输入一次后保存在当前浏览器，也可用 `http://127.0.0.1:8788/?token=你的Token` 直接带入。页面右上角可切换浅色/深色主题。
+如果设置了 `QQBOT_HTTP_TOKEN`，首次打开会弹出 Token 输入框，输入一次后保存在当前浏览器（也可用 `http://127.0.0.1:8788/?token=你的Token` 首次带入，但会进浏览器历史，建议用完清掉）。**媒体查看 / 下载链接不再带 Token**，改为 10 分钟有效的 `?exp=&sig=` 短时签名，且与具体路径和参数绑定。页面右上角可切换浅色/深色主题。
+
+> **保留策略**：自动登记进图库的 `kind=media` 外链默认最多保留 5000 条 / 7 天（只删外链记录，不动已缓存到磁盘的文件，图库页可点「🧹 清理过期链接」调整）；消息记录在「🧹 清理旧附件」中可设置超过 N 天只清空 `attachments` / `ark_data` 长 JSON（默认 7 天、0 表示关闭），正文与消息行永久保留。启动时也会按已保存策略各跑一次。
 
 > **可选可填**：后台凡是填群友 / 群 / 群号 / MC 玩家 / 公会的地方（发消息目标、命令控制台目标、自定义命令限定群、定时任务 OpenID、MC 绑定 QQ 与角色名、名额 QQ、活动补录、公会战约战、玩家查询、AI 对话与抽卡流水的群友筛选、qun 导入群号…），输入框**一聚焦就弹出候选**（输入即搜，↑↓ 选、回车确认，ESC 收起），也可以**照旧手填**任意 OpenID / 名字。群友候选来自「群友档案」，群候选来自「群目录」，玩家候选来自本地 MC 绑定 + Plan 玩家库，公会候选来自公会列表。
 
@@ -198,10 +200,11 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | GET | `/api/logs?level=&keyword=&from=&to=&limit=&offset=` | 运行日志检索，`from`/`to` 支持 `YYYY-MM-DD` 或 `YYYY-MM-DDTHH:mm` |
 | DELETE | `/api/logs` | 清空数据库中的日志（文件存档不受影响） |
 | POST | `/api/messages/media/cache` | 兼容旧版的单张图片补缓存接口（`{"id":"消息id","index":0}` → 下载到 `/msg-media/` 并返回 `local`）；当前页面默认直接用链接 + `no-referrer`，不再自动调用 |
-| GET | `/api/messages/attachment?id=&index=&mode=view\|download&token=` | 消息附件代理：`mode=view` 内联查看/播放（视频不再被 QQ 的 attachment 头逼成下载），`download` 下载且用原名带后缀；支持 Range；新窗口链接带不了 header，这条允许 `?token=` |
-| GET | `/api/greeting/view?id=&token=` / `/api/greeting/download?id=&token=` | 图库条目查看 / 下载（本地读盘，链接型代理 QQ 链接，带正确文件名和类型） |
+| POST | `/api/messages/prune` | 消息附件保留策略：可带 `{"olderThanDays":7}` 同时保存策略（0 表示关闭），把超过 N 天消息的 `attachments` / `ark_data` 清空，正文永久保留；返回 `scanned` / `cleared` / `retentionDays` |
+| GET | `/api/messages/attachment?id=&index=&mode=view\|download&exp=&sig=` | 消息附件代理：`mode=view` 内联查看/播放（视频不再被 QQ 的 attachment 头逼成下载），`download` 下载且用原名带后缀；支持 Range；新窗口链接带不了 header，改用 10 分钟有效的 `?exp=&sig=` 短时签名（不再接受 `?token=`，也可带 `X-Local-Token`） |
+| GET | `/api/greeting/view?id=&exp=&sig=` / `/api/greeting/download?id=&exp=&sig=` | 图库条目查看 / 下载（本地读盘，链接型代理 QQ 链接，带正确文件名和类型；同样使用短时签名链接） |
 | POST | `/api/greeting/cache` | 批量缓存到磁盘：`{"ids":[1,2]}`，把链接型条目下载存 `/greetings/` 并原地换成本地路径；返回 `cached` / `skipped` / `failed` |
-| GET | `/api/greeting/list?kind=&type=` | 图库列表：`kind` 为 `morning` / `night` / `both` / `media`（媒体库，消息附件自动登记的链接），`type` 按 `image` / `video` / `audio` / `file` 筛；每条带 `isLink` / `isLocal` / `expiresAt` / `linkExpired` / `url`，顶层另有 `mediaCounts` / `stats` / `mediaBase` / `totalBytesText` |
+| GET | `/api/greeting/list?kind=&type=&limit=&offset=` | 图库分页列表（默认 200、最多 2000，稳定按 `kind, id DESC`）：`kind` 为 `morning` / `night` / `both` / `media`（媒体库，消息附件自动登记的链接），`type` 按 `image` / `video` / `audio` / `file` 筛；每条带 `isLink` / `isLocal` / `expiresAt` / `linkExpired` / `url`，顶层另有 `total` / `hasMore` / `offset` / `limit` / `mediaRetention` / `mediaCounts` / `stats` / `mediaBase` / `totalBytesText` |
 | GET | `/api/greeting/history?limit=` | 历史资源：从 `bot_messages.attachments` 扫出所有附件（图片/视频/语音/文件，按 url 去重、新的在前），带 `mediaType` / `expiresAt` / `inGallery` |
 | POST | `/api/greeting/upload` | 本地上传：`{"kind":"both","data":"<base64>","fileName":"a.mp4","mediaType":"video"}`；图片 ≤8MB 自动压缩，视频/语音/文件 ≤32MB 原样落盘 |
 | POST | `/api/greeting/add` | 加外链：`{"url":"https://…","kind":"both","mediaType":""}`（图片会先下载转存+压缩，拉不动才只存链接）；带 `from:"history"` 时改为**仅链接**导入（`kind=media`，带 `name` / `expiresAt`，不下载） |
@@ -211,6 +214,7 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | POST | `/api/greeting/delete` | 删除：`{"id":1}`（本地文件一并删除，外链只删记录） |
 | POST | `/api/greeting/compress` | 压缩大图：`{"limit":512000}`（可省，默认 500KB），只压 `/greetings/` 本地图片，视频/语音/文件与外链跳过 |
 | POST | `/api/greeting/reset` | 所有条目用量清零，下次从第一张重新轮 |
+| POST | `/api/greeting/cleanup` | 按保留策略清理自动登记的媒体链接（只删 `kind=media` 且未缓存到本地的外链记录，不动 `/greetings/` 文件）：可带 `{"maxRows":5000,"maxDays":7}` 同时保存默认策略（100~50000 条 / 0~365 天）；进程启动时也会按策略自动跑一次 |
 | GET | `/api/messages?keyword=&scene=&user=&from=&to=&since=&limit=&offset=` | 消息检索，返回 `total` 与当前页；`since=YYYY-MM-DD HH:mm:ss(.SSS)` 只取该时间（含）之后的新消息，右下角消息气泡轮询用（没新消息回包几乎为空）；每条带 `attachments`（附件 JSON：图片 / 视频 / 语音 / 文件）与 `arkData`（结构化卡片 JSON） |
 | GET | `/api/events?type=&keyword=&from=&to=&limit=&offset=` | 事件检索，返回 `total` 与当前页 |
 | GET | `/api/data` | 积分榜与倒计时 |
@@ -1089,7 +1093,7 @@ bot.router.register({
 | `bot_bonds` | 结缘关系：双方 OpenID 与昵称、结缘时间 |
 | `bot_soup_games` | 海龟汤对局：会话、题号、状态（playing/solved/revealed/abandoned）、开局人、提问/提示次数 |
 
-表数量会随功能增加（当前 55 张），启动时自动建表、老库自动补列，不需要手工执行 SQL。老库若没自动建出新表或新列，可手动执行 `deploy/migrations/` 下的增量脚本：002（自定义命令表）、003（补 `aliases` 列）、004（公会三张表）、005（公告历史表）、006（公会默认审批）、007（公会介绍列）、008（群友归属与群目录）、009（群友进退群状态）、010（公会战六张表）、011（群友 QQ 号与群号列）、012（活动三张表）、013（图库表）、014（好感度三张表）、015（趣味玩法八张表）、016（海龟汤对局表）、017（群友资料变更历史 + 被踢字段）、018（按群记群名片 `group_card`）、019（消息附件 `attachments`）、020（结构化卡片 `ark_data`）、021（图库 `media_type` / `name`）、022（图库链接预计过期 `expires_at`）——都幂等，重复执行安全。
+表数量会随功能增加（当前 55 张），启动时自动建表、老库自动补列，不需要手工执行 SQL。老库若没自动建出新表或新列，可手动执行 `deploy/migrations/` 下的增量脚本：002（自定义命令表）、003（补 `aliases` 列）、004（公会三张表）、005（公告历史表）、006（公会默认审批）、007（公会介绍列）、008（群友归属与群目录）、009（群友进退群状态）、010（公会战六张表）、011（群友 QQ 号与群号列）、012（活动三张表）、013（图库表）、014（好感度三张表）、015（趣味玩法八张表）、016（海龟汤对局表）、017（群友资料变更历史 + 被踢字段）、018（按群记群名片 `group_card`）、019（消息附件 `attachments`）、020（结构化卡片 `ark_data`）、021（图库 `media_type` / `name`）、022（图库链接预计过期 `expires_at`）、023（消息与图库索引 `idx_messages_group` / `idx_messages_scene` / `idx_greeting_kind_id`）——都幂等，重复执行安全。
 
 配置见 `.env.example` 的 `QQBOT_DB_*` 段：
 

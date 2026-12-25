@@ -57,6 +57,23 @@ export async function postApiMessagesMediaCache(this: LocalHttpServer, ctx: Rout
         return;
 }
 
+export async function postApiMessagesPrune(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res } = ctx;
+        const body = await readJson(req);
+        const db = this.bot.db;
+        if (typeof db.pruneMessageAttachments !== 'function') {
+          json(res, 400, { ok: false, error: '当前数据库不支持消息保留策略' });
+          return;
+        }
+        const saving = body.olderThanDays !== undefined;
+        if (saving && typeof db.saveMessageRetentionDays === 'function') {
+          await db.saveMessageRetentionDays(Number(body.olderThanDays));
+        }
+        const result = await db.pruneMessageAttachments({ batch: 1000 });
+        json(res, 200, { ok: true, ...result, saved: saving });
+        return;
+}
+
 export async function getApiMessagesAttachment(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
   const { req, res, url, method } = ctx;
         const id = String(url.searchParams.get('id') ?? '').trim();

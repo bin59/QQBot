@@ -851,10 +851,15 @@
         <span class="hint" id="galPickedCount">已选 0</span>
         <button class="btn sm primary" id="galCachePicked" title="把勾选的链接型条目下载缓存到磁盘（图片会压缩；视频/语音/文件原样保存）">⬇ 缓存到磁盘（选中）</button>
         <button class="btn sm" id="galCompress" title="把超过 500KB 的图压到 500KB 以内（转 webp，动图缩宽度）">🗜 压缩大图</button>
+        <button class="btn sm" id="galPrune" title="按保留策略清理自动登记的过期媒体链接（只删外链记录，不动本地文件）">🧹 清理过期链接</button>
         <button class="btn sm" id="galReset" title="把所有图的用量归零，下次从第一张重新轮">用量清零</button>
       </div>
 
       <div id="galGrid" class="gal-grid"><div class="guild-empty">加载中…</div></div>
+      <div id="galMoreBar" class="act-toolbar" style="margin-top:8px;display:none">
+        <span class="hint grow" id="galMoreHint"></span>
+        <button class="btn sm" id="galMore">加载更多</button>
+      </div>
 
       <div class="card" style="margin-top:16px" id="galHistoryCard">
         <h3>历史资源（消息记录里的媒体）<span class="hint" id="galHistHint" style="margin-left:6px">点下面「扫描」把收过的图片 / 视频 / 语音 / 文件链接找出来；导入只记链接，之后可在图库勾选「缓存到磁盘」</span></h3>
@@ -877,7 +882,10 @@
       <div class="section">
         <div class="btn-row" style="justify-content:space-between">
           <h2 style="margin:0">消息记录</h2>
-          <button class="btn sm" id="reloadMessagesBtn">刷新</button>
+          <div class="btn-row">
+            <button class="btn sm" id="msgPruneBtn" title="清理超过 N 天消息里的附件/卡片长 JSON，正文永久保留；填 0 表示关闭策略">🧹 清理旧附件</button>
+            <button class="btn sm" id="reloadMessagesBtn">刷新</button>
+          </div>
         </div>
         <div class="member-toolbar">
           <input type="search" id="messageKeyword" placeholder="搜索内容 / 昵称">
@@ -1950,6 +1958,7 @@
   <button class="msg-bubble-btn" id="msgBubbleToggle" title="消息记录 · 最新消息">💬<span class="msg-bubble-badge" id="msgBubbleBadge" hidden>0</span></button>
 </div>
 
+<script src="/js/hmac.js"></script>
 <script src="/js/core.js"></script>
 <script src="/js/server.js"></script>
 <script src="/js/overview.js"></script>

@@ -1,7 +1,7 @@
 'use strict';
 
   // ---------- 图库 ----------
-  var galState = { images: [], stats: null, mediaBase: '', filter: '', typeFilter: '', mediaCounts: {}, uploading: false, compressLimit: '500KB', ffmpeg: true, totalBytes: '', oversized: 0 };
+  var galState = { images: [], stats: null, mediaBase: '', filter: '', typeFilter: '', mediaCounts: {}, uploading: false, compressLimit: '500KB', ffmpeg: true, totalBytes: '', oversized: 0, offset: 0, total: 0, hasMore: false, mediaRetention: { maxRows: 5000, maxDays: 7 } };
   // 勾选的图库条目 id（批量缓存到磁盘用）
   var galPicked = {};
 
@@ -28,11 +28,17 @@
     return '<span class="gal-media-ico">' + ico + '<em>' + esc(name || (mt === 'audio' ? '语音' : '文件')) + '</em></span>';
   }
 
-  async function loadGallery() {
+  async function loadGallery(append) {
     try {
-      var suffix = galState.filter ? '?kind=' + encodeURIComponent(galState.filter) : '';
+      var offset = append ? galState.offset : 0;
+      var suffix = (galState.filter ? '?kind=' + encodeURIComponent(galState.filter) + '&' : '?')
+        + 'limit=200&offset=' + offset;
       var data = await api('/api/greeting/list' + suffix);
-      galState.images = data.images || [];
+      var page = data.images || [];
+      galState.offset = offset + page.length;
+      galState.total = Number(data.total) || 0;
+      galState.hasMore = Boolean(data.hasMore);
+      galState.images = append ? galState.images.concat(page) : page;
       galState.mediaCounts = data.mediaCounts || {};
       galState.stats = data.stats || {};
       galState.mediaBase = data.mediaBase || '';
@@ -40,10 +46,22 @@
       galState.ffmpeg = data.ffmpeg !== false;
       galState.totalBytes = data.totalBytesText || '';
       galState.oversized = data.oversizedCount || 0;
+      if (data.mediaRetention) galState.mediaRetention = data.mediaRetention;
       renderGallery();
+      updateGalMoreBar();
     } catch (error) {
       $('galGrid').innerHTML = '<div class="guild-empty">图库加载失败：' + esc(error.message) + '</div>';
     }
+  }
+  function updateGalMoreBar() {
+    var bar = $('galMoreBar');
+    if (!bar) return;
+    bar.style.display = (galState.hasMore || galState.offset > 200) ? '' : 'none';
+    var ret = galState.mediaRetention || {};
+    var policy = '自动登记的媒体链接：最多 ' + (ret.maxRows || 5000) + ' 条'
+      + ((ret.maxDays || 0) > 0 ? '，保留 ' + ret.maxDays + ' 天' : '，不限天数');
+    $('galMoreHint').textContent = '已显示 ' + galState.images.length + ' / ' + galState.total + ' 条 · ' + policy;
+    $('galMore').hidden = !galState.hasMore;
   }
 
   function renderGallery() {
@@ -87,7 +105,8 @@
     return '<br><span class="gal-exp' + (row.linkExpired ? ' expired' : '') + '" title="按 QQ 附件链接常见 2 小时有效期估算">'
       + (row.linkExpired ? '链接已过期' : '有效期至 ' + esc(String(row.expiresAt).slice(5, 16))) + ' · 未缓存</span>';
   }
-  function galTokenQuery() { return '&token=' + encodeURIComponent(token || ''); }
+  function galViewUrl(id) { return mediaSignUrl('/api/greeting/view', { id: id }); }
+  function galDownloadUrl(id) { return mediaSignUrl('/api/greeting/download', { id: id }); }
 
   function galCardHtml(row) {
     var src = esc(row.url || row.path || '');
@@ -107,8 +126,8 @@
       + '<option value="night"' + (row.kind === 'night' ? ' selected' : '') + '>晚安</option>'
       + '<option value="media"' + (row.kind === 'media' ? ' selected' : '') + '>媒体库</option>'
       + '</select>';
-    var viewLink = '<a class="btn sm" href="/api/greeting/view?id=' + row.id + galTokenQuery() + '" target="_blank" rel="noopener noreferrer" title="新窗口打开查看（视频直接播放，不会下载）">查看</a>';
-    var downLink = '<a class="btn sm" href="/api/greeting/download?id=' + row.id + galTokenQuery() + '" target="_blank" rel="noopener noreferrer" title="下载到本地（文件名带正确后缀）">⬇ 下载</a>';
+    var viewLink = '<a class="btn sm" href="' + esc(galViewUrl(row.id)) + '" target="_blank" rel="noopener noreferrer" title="新窗口打开查看（10 分钟短时签名，视频直接播放）">查看</a>';
+    var downLink = '<a class="btn sm" href="' + esc(galDownloadUrl(row.id)) + '" target="_blank" rel="noopener noreferrer" title="下载到本地（文件名带正确后缀，10 分钟有效）">⬇ 下载</a>';
     var cacheBtn = row.isLink
       ? '<button class="btn sm" data-act="cache" data-id="' + row.id + '" title="下载到磁盘并压到 500KB 内（视频/语音/文件原样存）">缓存到磁盘</button>'
       : '';
@@ -336,6 +355,19 @@
     api('/api/greeting/reset', { method: 'POST', body: JSON.stringify({}) })
       .then(function (data) { showAlert('已清零 ' + (data.affected || 0) + ' 张'); loadGallery(); })
       .catch(function (error) { showAlert(error.message, 'err'); });
+  };
+
+  $('galMore').onclick = function () { loadGallery(true); };
+  $('galPrune').onclick = async function () {
+    if (!await uiConfirm('按当前保留策略清理自动登记的过期媒体链接？只删外链记录，不动已缓存到磁盘的文件。')) return;
+    var btn = $('galPrune');
+    btn.disabled = true;
+    try {
+      var data = await api('/api/greeting/cleanup', { method: 'POST', body: '{}' });
+      showAlert('已清理 ' + (data.deleted || 0) + ' 条过期媒体链接，剩余 ' + (data.remaining || 0) + ' 条');
+      loadGallery();
+    } catch (error) { showAlert(error.message, 'err'); }
+    btn.disabled = false;
   };
 
   $('galBaseFill').onclick = function () {
@@ -595,6 +627,21 @@
       .catch(function (error) { showAlert(error.message, 'err'); });
   };
   $('reloadMessagesBtn').onclick = function () { loadMessages(0); };
+  $('msgPruneBtn').onclick = async function () {
+    var raw = await uiPrompt('清理超过多少天的消息附件 / 卡片 JSON？（正文永久保留；填 0 关闭策略）', '7');
+    if (raw === null) return;
+    var days = Number(raw);
+    if (!isFinite(days) || days < 0 || days > 365) { showAlert('请输入 0 ~ 365 之间的天数', 'err'); return; }
+    try {
+      var data = await api('/api/messages/prune', {
+        method: 'POST', body: JSON.stringify({ olderThanDays: Math.trunc(days) }),
+      });
+      showAlert(data.retentionDays === 0
+        ? '已关闭旧附件清理策略'
+        : '已按 ' + data.retentionDays + ' 天策略清理：扫描 ' + (data.scanned || 0) + ' 条，清掉附件 JSON ' + (data.cleared || 0) + ' 条');
+      loadMessages(0);
+    } catch (error) { showAlert(error.message, 'err'); }
+  };
   $('messageSearchBtn').onclick = function () { loadMessages(0); };
   $('messageResetBtn').onclick = function () { resetRecord('message'); loadMessages(0); };
   $('messagePrev').onclick = function () { loadMessages(recordPage.message - 1); };
