@@ -16,7 +16,7 @@ import { LANES, LANE_TARGET, laneOf, missionByCode, tierOf } from './guildwar';
 import { PAGE_SIZE, fetchQunMembers, parseCookieInput, parseCurl, parseQunText } from './qun';
 import { handleActivityApi } from './features/activityapi';
 import { handleScheduleApi } from './features/scheduleapi';
-import { greetingFilePath, handleGreetingApi } from './features/greetingapi';
+import { greetingFilePath, greetingSendSource, handleGreetingApi } from './features/greetingapi';
 import { handleServerApi } from './features/serverapi';
 import { handleMcBridgeApi } from './features/mcbridgeapi';
 import { handleFavorApi } from './features/favorapi';
@@ -2289,11 +2289,20 @@ export class LocalHttpServer {
     }
 
     // 富媒体：直接给 file_info 最快；给 media_*/image_*/video_* 来源则自动上传再发。
-    const mediaSource =
+    let mediaSource =
       body.media_url ?? body.media_path ?? body.media_base64 ??
       body.image_url ?? body.image_path ?? body.image_base64 ??
       body.video_url ?? body.video_path ?? body.video_base64 ??
       body.base64;
+    // 发消息页「从图库选择」：传 media_gallery_id，后端自己找图库里的本地文件 / 外链
+    if (!mediaSource && body.media_gallery_id !== undefined && body.media_gallery_id !== null && body.media_gallery_id !== '') {
+      const picked = await greetingSendSource(this.bot.db, Number(body.media_gallery_id));
+      if (!picked) {
+        json(res, 400, { ok: false, error: '图库图片不存在或文件丢了（media_gallery_id）' });
+        return;
+      }
+      mediaSource = picked;
+    }
     if (body.msg_type === 7 || body.file_info || mediaSource) {
       if (suggest.items.length > 0 || isWakeup) {
         json(res, 400, { ok: false, error: '自动建议 / 互动召回只支持单聊文本或 Markdown 消息' });

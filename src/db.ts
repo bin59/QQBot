@@ -938,6 +938,23 @@ export interface GreetingImageRow {
 
 export type GreetingKind = 'morning' | 'night' | 'both';
 
+/** 消息记录里出现过的图片附件（图库「历史资源」候选）：一条 = 一个图片 url。 */
+export interface HistoryImageAttachment {
+  url: string;
+  filename: string;
+  contentType: string;
+  width: number;
+  height: number;
+  size: number;
+  /** 来源消息 id / 场景 / 群 / 发送者 / 时间 */
+  messageId: string;
+  scene: string;
+  groupOpenid: string;
+  groupName: string;
+  authorName: string;
+  receivedAt: string;
+}
+
 export interface ActivitySignupRow {
   id: number;
   activityId: number;
@@ -6747,6 +6764,67 @@ export class Database {
     return (rows[0] as unknown as GreetingImageRow) ?? null;
   }
 
+  /** 按 id 取一张图库图片：发消息时「从图库选择」用。 */
+  async getGreetingImageById(id: number): Promise<GreetingImageRow | null> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT ${this.greetingColumns()} FROM ${this.t('greeting_images')} WHERE \`id\` = ? LIMIT 1`,
+      [Math.trunc(id)],
+    );
+    return (rows[0] as unknown as GreetingImageRow) ?? null;
+  }
+
+  /**
+   * 消息记录里出现过的图片附件（图库「历史资源」用）：
+   * 从 `bot_messages.attachments` 里扒出 contentType=image/* 的项，按 url 去重，时间新的在前。
+   */
+  async listHistoryImageAttachments(limit = 200): Promise<HistoryImageAttachment[]> {
+    const max = Math.max(1, Math.min(1000, Math.trunc(limit)));
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT m.\`id\` AS \`messageId\`, m.\`scene\`, m.\`group_openid\` AS \`groupOpenid\`,
+              COALESCE(g.\`name\`, '') AS \`groupName\`, m.\`author_name\` AS \`authorName\`,
+              m.\`attachments\`,
+              SUBSTRING(DATE_FORMAT(m.\`received_at\`, '%Y-%m-%d %H:%i:%s'), 1, 19) AS \`receivedAt\`
+       FROM ${this.t('messages')} m
+       LEFT JOIN ${this.t('groups')} g ON g.\`group_openid\` = m.\`group_openid\`
+       WHERE m.\`attachments\` LIKE '%"contentType":"image/%'
+       ORDER BY m.\`received_at\` DESC LIMIT ?`,
+      [Math.min(1000, max * 3)],
+    );
+    const seen = new Set<string>();
+    const out: HistoryImageAttachment[] = [];
+    for (const row of rows) {
+      let list: unknown;
+      try { list = JSON.parse(String(row.attachments ?? '[]')); } catch { continue; }
+      if (!Array.isArray(list)) continue;
+      for (const raw of list) {
+        const item = raw as Record<string, unknown>;
+        const url = String(item.url ?? '');
+        const contentType = String(item.contentType ?? '').toLowerCase();
+        const filename = String(item.filename ?? '');
+        if (!url || seen.has(url)) continue;
+        const isImage = contentType.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(filename);
+        if (!isImage) continue;
+        seen.add(url);
+        out.push({
+          url,
+          filename,
+          contentType,
+          width: Number(item.width ?? 0) || 0,
+          height: Number(item.height ?? 0) || 0,
+          size: Number(item.size ?? 0) || 0,
+          messageId: String(row.messageId ?? ''),
+          scene: String(row.scene ?? ''),
+          groupOpenid: String(row.groupOpenid ?? ''),
+          groupName: String(row.groupName ?? ''),
+          authorName: String(row.authorName ?? ''),
+          receivedAt: String(row.receivedAt ?? ''),
+        });
+        if (out.length >= max) return out;
+      }
+    }
+    return out;
+  }
+
   /** 压完图换个文件：只动 path / 宽高 / 字节数，用途、用量、启用状态都保留。 */
   async updateGreetingImageFile(id: number, patch: {
     path?: string;
@@ -8859,6 +8937,8 @@ export class NullDatabase {
     };
   }
   async getGreetingImageByPath(): Promise<GreetingImageRow | null> { return null; }
+  async getGreetingImageById(): Promise<GreetingImageRow | null> { return null; }
+  async listHistoryImageAttachments(): Promise<HistoryImageAttachment[]> { return []; }
   async updateGreetingImageFile(): Promise<number> { return 0; }
   async listGreetingImages(): Promise<GreetingImageRow[]> { return []; }
   async deleteGreetingImage(): Promise<GreetingImageRow | null> { return null; }

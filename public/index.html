@@ -478,6 +478,19 @@
   .gal-meta { padding: 8px 10px 6px; font-size: 11px; color: var(--muted); line-height: 1.5; }
   .gal-meta b { color: var(--text); font-weight: 600; }
   .gal-acts { display: flex; gap: 5px; flex-wrap: wrap; padding: 0 10px 10px; margin-top: auto; }
+  /* 发消息·从图库选图：弹在按钮下面的小图网格 */
+  .send-gallery-picker {
+    margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--surface-2); max-height: 300px; overflow-y: auto;
+  }
+  .send-gallery-picker .send-gal-item {
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    padding: 4px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface);
+    color: var(--muted); font-size: 10px; cursor: pointer;
+  }
+  .send-gallery-picker .send-gal-item:hover { border-color: var(--accent); box-shadow: var(--glow); }
+  .send-gallery-picker .send-gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .send-gallery-picker .send-gal-item img { width: 100%; height: 72px; object-fit: cover; border-radius: 3px; display: block; }
   .act-tpl-title { font-size: 13px; font-weight: 600; }
   .act-tpl-note { font-size: 11px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
   .act-signup-name { font-weight: 600; }
@@ -961,11 +974,13 @@
                 <input id="sendImage" placeholder="https://example.com/a.gif 或 D:/video/clip.mp4">
                 <div class="btn-row" style="margin-top:8px">
                   <button class="btn sm" type="button" id="pickMediaBtn">📂 选择文件</button>
+                  <button class="btn sm" type="button" id="pickGalleryBtn">🖼 从图库选择</button>
                   <button class="btn sm" type="button" id="clearMediaBtn" style="display:none">清除</button>
                   <span id="mediaPickInfo" class="hint" style="margin:0"></span>
                 </div>
+                <div id="sendGalleryPicker" class="send-gallery-picker" hidden></div>
                 <input type="file" id="mediaFile" accept="image/*,video/*,.gif,.webp,.bmp,.mp4,.mov,.mkv,.webm" style="display:none">
-                <div class="hint">支持 png/jpg/gif/webp/bmp 图片与 mp4/mov/webm/mkv 视频；选了文件就优先用文件，不填来源也行。</div>
+                <div class="hint">支持 png/jpg/gif/webp/bmp 图片与 mp4/mov/webm/mkv 视频；选了文件就优先用文件，不填来源也行。点「从图库选择」可以直接挑图库里存好的图。 </div>
               </div>
               <div class="field" id="sendContentField">
                 <label for="sendContent">内容</label>
@@ -1636,6 +1651,21 @@
       </div>
 
       <div id="galGrid" class="gal-grid"><div class="guild-empty">加载中…</div></div>
+
+      <div class="card" style="margin-top:16px" id="galHistoryCard">
+        <h3>历史资源（消息记录里的图片）<span class="hint" id="galHistHint" style="margin-left:6px">点下面「扫描」把收过的图片找出来，导入后就进图库了</span></h3>
+        <div class="act-toolbar" style="margin-top:0">
+          <button class="btn sm" id="galHistScan">🔍 扫描消息里的图片</button>
+          <select id="galHistKind" title="导入后的用途">
+            <option value="both">通用（早晚都用）</option>
+            <option value="morning">只早安</option>
+            <option value="night">只晚安</option>
+          </select>
+          <button class="btn sm primary" id="galHistImportAll" disabled>全部导入图库</button>
+          <span class="hint" id="galHistStatus"></span>
+        </div>
+        <div id="galHistGrid" class="gal-grid" style="margin-top:10px"></div>
+      </div>
     </section>
 
     <!-- 消息记录 -->
@@ -7827,6 +7857,106 @@
     }).catch(function (error) { showAlert(error.message, 'err'); });
   };
 
+  // ---------- 图库 · 历史资源（消息记录里收到过的图片） ----------
+  var galHist = [];
+  var galHistBusy = false;
+
+  function galHistCardHtml(item, idx) {
+    var src = esc(item.url || '');
+    var from = item.scene === 'c2c' ? '私聊' : (item.groupName || ('群 ' + String(item.groupOpenid || '').slice(-6)));
+    var dims = item.width && item.height ? ' · ' + item.width + '×' + item.height : '';
+    var meta = esc(from) + ' · ' + esc(item.authorName || '未知群友') + dims + '<br>' + esc(String(item.receivedAt || '').slice(5, 16));
+    var done = item.imported || item.inGallery;
+    var badge = item.imported ? '<span class="tag green">已导入</span>' : (item.inGallery ? '<span class="tag">已在图库</span>' : '');
+    var btnText = item.importing ? '导入中…' : item.imported ? '已导入' : item.inGallery ? '已在图库' : '导入图库';
+    return '<div class="gal-card' + (done ? ' off' : '') + '">'
+      + '<div class="gal-shot"><img src="' + src + '" alt="" loading="lazy" referrerpolicy="no-referrer"></div>'
+      + '<div class="gal-meta">' + badge + ' ' + meta + '</div>'
+      + '<div class="gal-acts"><button class="btn sm primary" data-hidx="' + idx + '"' + (done || item.importing ? ' disabled' : '') + '>'
+      + btnText + '</button></div></div>';
+  }
+
+  function renderGalHistory() {
+    var box = $('galHistGrid');
+    if (!galHist.length) {
+      box.innerHTML = '<div class="guild-empty">没扫到图片：消息记录里暂时没有图片附件（或改完后还没收到带图的新消息）。</div>';
+      $('galHistImportAll').disabled = true;
+      return;
+    }
+    box.innerHTML = galHist.map(galHistCardHtml).join('');
+    var pending = galHist.filter(function (x) { return !x.imported && !x.inGallery; }).length;
+    $('galHistImportAll').disabled = pending === 0 || galHistBusy;
+    $('galHistStatus').textContent = '共 ' + galHist.length + ' 张，待导入 ' + pending + ' 张';
+  }
+
+  async function scanGalHistory() {
+    $('galHistGrid').innerHTML = '<div class="guild-empty">扫描消息记录里的图片…</div>';
+    $('galHistStatus').textContent = '';
+    try {
+      var data = await api('/api/greeting/history?limit=60');
+      galHist = data.items || [];
+      $('galHistHint').textContent = '消息里收到过的图片（按 url 去重，新的在前）';
+      renderGalHistory();
+    } catch (error) {
+      $('galHistGrid').innerHTML = '<div class="guild-empty">扫描失败：' + esc(error.message) + '</div>';
+    }
+  }
+
+  async function importGalHistoryItem(idx) {
+    var item = galHist[idx];
+    if (!item || item.importing || item.imported || item.inGallery) return;
+    item.importing = true;
+    renderGalHistory();
+    try {
+      var data = await api('/api/greeting/add', {
+        method: 'POST',
+        body: JSON.stringify({ url: item.url, kind: $('galHistKind').value || 'both', from: 'history' }),
+      });
+      item.imported = true;
+      showAlert((data.stored === 'local' ? '已下载并转存到图库' : '已加入图库（只存了外链）')
+        + (data.compressed ? '，已压缩' : '') + (data.note ? '（' + data.note + '）' : ''));
+      loadGallery();
+    } catch (error) { showAlert(error.message, 'err'); }
+    item.importing = false;
+    renderGalHistory();
+  }
+
+  if ($('galHistScan')) {
+    $('galHistScan').onclick = scanGalHistory;
+    $('galHistGrid').onclick = function (event) {
+      var btn = event.target.closest && event.target.closest('[data-hidx]');
+      if (!btn) return;
+      importGalHistoryItem(Number(btn.dataset.hidx));
+    };
+    $('galHistImportAll').onclick = async function () {
+      var targets = [];
+      galHist.forEach(function (x, i) { if (!x.imported && !x.inGallery) targets.push(i); });
+      if (!targets.length) return;
+      if (!confirm('把这 ' + targets.length + ' 张图片导入图库？\n会逐张下载转存（单张最大 8MB），稍等一下…')) return;
+      galHistBusy = true;
+      renderGalHistory();
+      var okN = 0;
+      var failN = 0;
+      for (var k = 0; k < targets.length; k += 1) {
+        $('galHistStatus').textContent = '导入中 ' + (k + 1) + ' / ' + targets.length + '…';
+        var item = galHist[targets[k]];
+        try {
+          await api('/api/greeting/add', {
+            method: 'POST',
+            body: JSON.stringify({ url: item.url, kind: $('galHistKind').value || 'both', from: 'history' }),
+          });
+          item.imported = true;
+          okN += 1;
+        } catch (error) { failN += 1; }
+        renderGalHistory();
+      }
+      galHistBusy = false;
+      renderGalHistory();
+      showAlert('导入完成：成功 ' + okN + ' 张' + (failN ? '，失败 ' + failN + ' 张' : ''));
+      loadGallery();
+    };
+  }
+
   // 事件绑定
   navGroupsInit();
   document.querySelectorAll('.nav-item').forEach(function (btn) {
@@ -9147,6 +9277,8 @@
   }
 
   var pickedMedia = null;
+  var pickedGallery = null;
+  var sendGalleryRows = [];
   var MAX_MEDIA_MB = 5;
 
   function fileToBase64(file) {
@@ -9164,17 +9296,60 @@
 
   function resetPickedMedia() {
     pickedMedia = null;
+    pickedGallery = null;
     $('mediaFile').value = '';
     $('mediaPickInfo').textContent = '';
     $('clearMediaBtn').style.display = 'none';
     updateSendFields();
   }
 
+  // 「从图库选择」：列出图库图片，点一张就选中它
+  async function toggleSendGalleryPicker() {
+    var box = $('sendGalleryPicker');
+    if (!box.hidden) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = '<div class="hint" style="padding:6px">图库加载中…</div>';
+    try {
+      var data = await api('/api/greeting/list');
+      sendGalleryRows = data.images || [];
+      if (!sendGalleryRows.length) {
+        box.innerHTML = '<div class="hint" style="padding:6px">图库还是空的，先去「图库」页传几张吧。</div>';
+        return;
+      }
+      box.innerHTML = '<div class="send-gal-grid">' + sendGalleryRows.map(function (row) {
+        var src = row.url || row.path || '';
+        var kindText = row.kind === 'morning' ? '早安' : row.kind === 'night' ? '晚安' : '通用';
+        return '<button type="button" class="send-gal-item" data-gid="' + row.id + '" title="#' + row.id + ' · ' + kindText +
+          ' · 已用 ' + (row.useCount || 0) + ' 次">' +
+          '<img src="' + esc(src) + '" loading="lazy" alt=""><span>' + kindText + '</span></button>';
+      }).join('') + '</div>';
+      box.onclick = function (event) {
+        var btn = event.target.closest && event.target.closest('.send-gal-item');
+        if (!btn) return;
+        var id = Number(btn.dataset.gid);
+        var row = sendGalleryRows.filter(function (r) { return Number(r.id) === id; })[0];
+        if (!row) return;
+        pickedGallery = row;
+        pickedMedia = null;
+        $('mediaFile').value = '';
+        var dims = row.width && row.height ? ' · ' + row.width + '×' + row.height : '';
+        $('mediaPickInfo').textContent = '已选图库 #' + row.id + dims + (row.sizeText ? ' · ' + row.sizeText : '');
+        $('clearMediaBtn').style.display = '';
+        box.hidden = true;
+        updateSendFields();
+      };
+    } catch (error) {
+      box.innerHTML = '<div class="hint" style="padding:6px">图库加载失败：' + esc(error.message) + '</div>';
+    }
+  }
+  if ($('pickGalleryBtn')) $('pickGalleryBtn').onclick = toggleSendGalleryPicker;
+
   $('pickMediaBtn').onclick = function () { $('mediaFile').click(); };
   $('clearMediaBtn').onclick = resetPickedMedia;
   $('mediaFile').onchange = function () {
     var file = this.files && this.files[0];
     pickedMedia = file || null;
+    if (file) pickedGallery = null;
     if (!file) { $('mediaPickInfo').textContent = ''; $('clearMediaBtn').style.display = 'none'; updateSendFields(); return; }
     var mb = file.size / 1024 / 1024;
     $('mediaPickInfo').textContent = file.name + ' · ' + mb.toFixed(2) + 'MB' + (mb > MAX_MEDIA_MB ? '（超过 5MB，发不出去）' : '');
@@ -9190,7 +9365,8 @@
     $('sendContentField').style.display = isImage ? 'none' : '';
     $('sendSuggestField').style.display = canSuggest ? '' : 'none';
     $('sendContent').required = !isImage;
-    $('sendImage').required = isImage && !pickedMedia;
+    $('sendImage').required = isImage && !pickedMedia && !pickedGallery;
+    if (!isImage && $('sendGalleryPicker')) $('sendGalleryPicker').hidden = true;
   }
   document.querySelectorAll('input[name="msgType"]').forEach(function (el) {
     el.addEventListener('change', updateSendFields);
@@ -9231,7 +9407,11 @@
     if (!openid) { showAlert('目标 OpenID 不能为空', 'err'); return; }
     var payload = { scene: scene, openid: openid, msg_type: Number(msgType) };
     if (msgType === '7') {
-      if (pickedMedia) {
+      if (pickedGallery) {
+        // 从图库里选的：后端按 id 自己找文件（本地图 / 外链都可以）
+        payload.media_gallery_id = pickedGallery.id;
+        payload.media_type = 'image';
+      } else if (pickedMedia) {
         if (pickedMedia.size > MAX_MEDIA_MB * 1024 * 1024) {
           showAlert('文件 ' + (pickedMedia.size / 1024 / 1024).toFixed(2) + 'MB 超过 5MB 直传上限，请压缩或改用公网 URL', 'err');
           return;

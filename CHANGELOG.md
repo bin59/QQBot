@@ -1,5 +1,12 @@
 # 变更记录
 
+## 2.74.0 (2026-12-25)
+
+- **图库增加「历史资源」 + 发消息可直接选图库的图**（用户：图库增加历史资源，发信息那就可以选择图库的资源）：
+  - 图库「历史资源」：新 `GET /api/greeting/history?limit=60` 从 `bot_messages.attachments` 扒出所有收过的图片附件（`db.listHistoryImageAttachments`：只看 `contentType` 是 `image/*`、按 url 去重、时间新的在前，带来源群名 / 发送者 / 时间 / 尺寸）；图库页底部新卡片「历史资源」→ 扫描后逐张 / 全部导入（走 `/api/greeting/add` 带 `from:"history"`，`created_by` 记 `web:history`；下载转存 + 压缩，拉不动才退外链）；外链型已在图库的标「已在图库」。
+  - 发消息选图库：`/send` 新增 `media_gallery_id`（`greetingSendSource` 把图库 id 变成可上传的源：`/greetings/xxx` 读本地文件，外链直接给 URL；找不到图 / 文件丢了回 400）；发消息页「图片 / GIF / 视频」下新增 **🖼 从图库选择** 按钮 + 图库图网格选图（选中后显示 `已选图库 #id · 宽×高`，清除按钮可取消）。
+  - 新增 `db.getGreetingImageById` / NullDatabase 桩；测试 `tests/greetingHistory.test.ts` 3 条，全量 502 通过 / 1 跳过；tsc 0。
+
 ## 2.73.0 (2026-12-25)
 
 - **消息记录存附件 / 结构化卡片，`<faceType=…>` 表情标签解析**（用户：消息记录里的 `<faceType=6,faceId="0",ext="…">` 是什么；能不能记录图片 / 表情 / 视频 / 小程序卡片链接）：

@@ -189,6 +189,32 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
     });
   }
 
+  if (method === 'GET' && pathname === '/api/greeting/history') {
+    // 图库「历史资源」：消息记录里收到过的图片附件（官方 url），可一键导入图库
+    const limitRaw = Number(input.query.get('limit') ?? 60);
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(500, Math.trunc(limitRaw)) : 60;
+    let items: Awaited<ReturnType<BotDatabase['listHistoryImageAttachments']>> = [];
+    try {
+      items = typeof db.listHistoryImageAttachments === 'function'
+        ? await db.listHistoryImageAttachments(limit)
+        : [];
+    } catch (error) {
+      input.log.warn('历史图片读取失败', { error: String(error) });
+    }
+    const gallery = await db.listGreetingImages('', 2000);
+    const known = new Set(gallery.map((row) => row.path));
+    return ok({
+      items: items.map((item) => ({
+        ...item,
+        sizeText: formatBytes(item.size),
+        /** 外链型图库图如果就是这个 url，算已在图库 */
+        inGallery: known.has(item.url),
+      })),
+      total: items.length,
+      limit,
+    });
+  }
+
   if (method === 'POST' && pathname === '/api/greeting/upload') {
     const kind = asKind(body.kind, 'both');
     const decoded = decodeBase64(body.data);
@@ -226,7 +252,8 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
     const downloaded = await downloadRemote(raw);
     if (downloaded && imageSize(downloaded)) {
       const packed = await compressImage(downloaded);
-      const row = await storeImage(db, packed.buffer, kind, 'web:url');
+      const createdBy = String(body.from ?? '') === 'history' ? 'web:history' : 'web:url';
+      const row = await storeImage(db, packed.buffer, kind, createdBy);
       if (row) {
         input.log.info('图库转存外链', {
           id: row.id, file: path.basename(row.path), bytes: packed.bytes, before: packed.originalBytes,
@@ -386,4 +413,20 @@ export function greetingFilePath(name: string): string | null {
   if (!/^[a-f0-9]{8,40}\.(png|jpg|jpeg|gif|webp)$/i.test(name)) return null;
   const file = path.join(greetingDir(), name);
   return fs.existsSync(file) ? file : null;
+}
+
+/**
+ * 发消息时「从图库选择」：把图库里的这张图变成 uploadMedia 能用的来源。
+ * 本地图（/greetings/xxx）给文件路径（本机直接读，不靠公网基址）；外链图给 URL。
+ * 找不到图 / 文件丢了返回 null。
+ */
+export async function greetingSendSource(db: BotDatabase, id: number): Promise<string | null> {
+  if (!Number.isFinite(id)) return null;
+  const row = await db.getGreetingImageById(Math.trunc(id));
+  if (!row) return null;
+  if (row.path.startsWith('/greetings/')) {
+    const file = path.join(greetingDir(), path.basename(row.path));
+    return fs.existsSync(file) ? file : null;
+  }
+  return row.path;
 }
