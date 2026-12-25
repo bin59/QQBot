@@ -1,0 +1,199 @@
+'use strict';
+
+  function fmtDuration(ms) {
+    if (!Number.isFinite(ms) || ms < 0) return '—';
+    var s = Math.floor(ms / 1000);
+    var d = Math.floor(s / 86400); s -= d * 86400;
+    var h = Math.floor(s / 3600); s -= h * 3600;
+    var m = Math.floor(s / 60); s -= m * 60;
+    if (d) return d + '天 ' + h + '小时';
+    if (h) return h + '小时 ' + m + '分';
+    if (m) return m + '分 ' + s + '秒';
+    return s + '秒';
+  }
+
+  async function loadOverview() {
+    try {
+      var data = await api('/api/overview');
+      $('statConn').textContent = data.connected ? '在线' : '离线';
+      $('statConn').style.color = data.connected ? 'var(--accent)' : 'var(--red)';
+      $('statUptime').textContent = fmtDuration(data.uptimeMs);
+      $('statEvents').textContent = String(data.eventCount);
+      $('statCommands').textContent = String(data.commandCount);
+      $('statCheckins').textContent = String(data.checkinCount);
+      $('statCountdowns').textContent = String(data.countdownCount);
+      $('statMessages').textContent = String(data.messageCount ?? 0);
+      $('statMembers').textContent = String(data.memberCount ?? 0);
+      $('statLogs').textContent = String(data.logCount ?? 0);
+      $('statMcBindings').textContent = String(data.mcBindingCount ?? 0);
+      $('statusDot').className = 'dot ' + (data.connected ? 'on' : 'off');
+      $('statusText').textContent = data.connected ? '网关在线' : '网关离线';
+      $('dataFileHint').textContent = data.config.dataFile;
+
+      var c = data.config;
+      var items = [
+        ['AppID', c.appId], ['接口域名', c.apiBase],
+        ['HTTP 监听', c.httpHost + ':' + c.httpPort], ['访问校验', c.authEnabled ? '已开启' : '未开启'],
+        ['事件订阅', c.intentNames.join(', ')], ['分片', String(c.shard || '默认')],
+        ['命令前缀', c.commandPrefix], ['日志级别', c.logLevel],
+        ['数据文件', c.dataFile],
+        ['数据库', c.db && c.db.enabled ? c.db.host + ':' + c.db.port + '/' + c.db.database : '未启用'],
+        ['表前缀', c.db ? c.db.tablePrefix : '—'],
+        ['MC 默认名额', c.mc ? ('Java ' + c.mc.defaultJava + ' / 基岩 ' + c.mc.defaultBedrock) : '—'],
+        ['群白名单', c.allowedGroups.length ? c.allowedGroups.join(', ') : '（空，不限制）'],
+        ['管理员', c.adminUsers.length ? c.adminUsers.length + ' 人（见 .env 配置）' : '（空）'],
+        ['入群欢迎', c.welcomeEnabled ? '开启' : '关闭'], ['运行模式', c.dryRun ? 'dry-run' : '正常']
+      ];
+      $('configList').innerHTML = items.map(function (item) {
+        return '<div class="config-item"><span>' + esc(item[0]) + '</span><span class="mono">' + esc(item[1]) + '</span></div>';
+      }).join('');
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  // ---- 可调参数（闲聊 / 大模型 / 小游戏）：改完即时生效，值存 bot_settings ----
+  var aiKeyClear = false;
+  var aiKeyHintText = '';
+  function fmtSettingTime(text) {
+    if (!text) return '';
+    return String(text).replace('T', ' ').replace(/\.\d+/, '').replace('Z', '').trim();
+  }
+
+  function fillSettings(data) {
+    var s = data.settings, state = $('settingsState');
+    $('setChatEnabled').value = s.chat.enabled ? '1' : '0';
+    $('setChatNickname').value = s.chat.nickname;
+    $('setChatRate').value = String(Math.round(s.chat.rate * 1000) / 10);
+    $('setChatCooldown').value = String(Math.round(s.chat.cooldownMs / 1000));
+    $('setChatUserCooldown').value = String(Math.round(s.chat.userCooldownMs / 1000));
+    $('setChatUseAi').value = s.chat.useAi ? '1' : '0';
+    $('setChatPrompt').value = s.chat.systemPrompt;
+    $('setAiEnabled').value = s.ai.enabled ? '1' : '0';
+    $('setAiAuto').value = s.ai.autoReply ? '1' : '0';
+    $('setAiBase').value = s.ai.baseUrl;
+    $('setAiModel').value = s.ai.model;
+    $('setAiHistory').value = String(s.ai.maxHistory);
+    $('setAiTimeout').value = String(Math.round(s.ai.timeoutMs / 1000));
+    $('setAiPrompt').value = s.ai.systemPrompt;
+    aiKeyClear = false;
+    $('setAiKey').value = '';
+    $('setAiKey').disabled = false;
+    $('setAiKeyClear').textContent = '清除已保存的 Key';
+    aiKeyHintText = s.ai.apiKeySet
+      ? '已保存：' + s.ai.apiKeyHint + '（留空不修改；密钥不会回显）'
+      : '未配置：填一个才能用 AI';
+    $('setAiKeyHint').textContent = aiKeyHintText;
+    $('setGachaCost').value = String(s.games.gachaCost);
+    $('setGachaDaily').value = String(s.games.gachaDailyLimit);
+    $('setFishDaily').value = String(s.games.fishDailyLimit);
+    $('setRepeatEnabled').value = s.repeat.enabled ? '1' : '0';
+    $('setRepeatCount').value = String(s.repeat.repeatCount);
+    $('setMuteKeywords').value = (s.repeat.keywords || []).join('\n');
+    $('setRepeatMute').value = String(s.repeat.muteSeconds);
+    $('setWordcloudBlocked').value = ((s.wordcloud && s.wordcloud.blocked) || []).join('\n');
+    if (data.customized) {
+      state.textContent = '已自定义' + (data.updatedAt ? ' · ' + fmtSettingTime(data.updatedAt) + ' 修改' : '');
+      state.style.color = 'var(--accent)';
+    } else {
+      state.textContent = '当前为 .env 默认值';
+      state.style.color = '';
+    }
+    $('settingsHint').textContent = data.persisted === false
+      ? '数据库未启用：改动只在本次运行生效，重启会回到 .env 默认值。'
+      : '保存后立即生效，不用重启机器人；改过的值写进 MySQL（bot_settings），重启也不会丢。';
+  }
+
+  async function loadSettings() {
+    try { fillSettings(await api('/api/settings')); } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  function settingsPayload() {
+    var payload = {
+      chat: {
+        enabled: $('setChatEnabled').value === '1',
+        nickname: $('setChatNickname').value.trim(),
+        rate: Math.round(Number($('setChatRate').value) * 10) / 1000,
+        cooldownMs: Math.round(Number($('setChatCooldown').value) * 1000),
+        userCooldownMs: Math.round(Number($('setChatUserCooldown').value) * 1000),
+        useAi: $('setChatUseAi').value === '1',
+        systemPrompt: $('setChatPrompt').value.trim()
+      },
+      ai: {
+        enabled: $('setAiEnabled').value === '1',
+        autoReply: $('setAiAuto').value === '1',
+        baseUrl: $('setAiBase').value.trim(),
+        model: $('setAiModel').value.trim(),
+        maxHistory: Number($('setAiHistory').value),
+        timeoutMs: Math.round(Number($('setAiTimeout').value) * 1000),
+        systemPrompt: $('setAiPrompt').value.trim(),
+        clearApiKey: aiKeyClear
+      },
+      games: {
+        gachaCost: Number($('setGachaCost').value),
+        gachaDailyLimit: Number($('setGachaDaily').value),
+        fishDailyLimit: Number($('setFishDaily').value)
+      },
+      repeat: {
+        enabled: $('setRepeatEnabled').value === '1',
+        repeatCount: Number($('setRepeatCount').value),
+        keywords: $('setMuteKeywords').value,
+        muteSeconds: Number($('setRepeatMute').value)
+      },
+      wordcloud: {
+        blocked: $('setWordcloudBlocked').value
+      }
+    };
+    var key = $('setAiKey').value.trim();
+    if (key) payload.ai.apiKey = key;
+    return payload;
+  }
+
+  async function saveSettings() {
+    var res = await api('/api/settings', { method: 'POST', body: JSON.stringify(settingsPayload()) });
+    fillSettings({ settings: res.settings, customized: true, updatedAt: res.updatedAt, persisted: res.persisted });
+    return res;
+  }
+
+  $('settingsForm').onsubmit = async function (event) {
+    event.preventDefault();
+    try {
+      await saveSettings();
+      showAlert('参数已保存并生效');
+    } catch (error) { showAlert(error.message, 'err'); }
+  };
+
+  $('setAiKeyClear').onclick = function () {
+    aiKeyClear = !aiKeyClear;
+    $('setAiKey').value = '';
+    $('setAiKey').disabled = aiKeyClear;
+    $('setAiKeyClear').textContent = aiKeyClear ? '取消清除' : '清除已保存的 Key';
+    $('setAiKeyHint').textContent = aiKeyClear ? '保存后 API Key 会被清空，AI 需要重新配置' : aiKeyHintText;
+  };
+
+  $('aiTestBtn').onclick = async function () {
+    var btn = $('aiTestBtn');
+    btn.disabled = true;
+    btn.textContent = '测试中…';
+    try {
+      await saveSettings();
+      var test = await api('/api/settings/ai/test', { method: 'POST' });
+      showAlert('连接成功 · ' + test.model + ' 回复：' + test.reply);
+    } catch (error) {
+      showAlert(error.message, 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '测试连接';
+    }
+  };
+
+  $('settingsReloadBtn').onclick = loadSettings;
+  $('settingsResetBtn').onclick = async function () {
+    if (!await uiConfirm('恢复成 .env / 代码里的默认值？当前自定义的参数会被覆盖。')) return;
+    try {
+      var res = await api('/api/settings/reset', { method: 'POST' });
+      fillSettings({ settings: res.settings, customized: false, updatedAt: '', persisted: res.persisted });
+      showAlert('已恢复默认值');
+    } catch (error) { showAlert(error.message, 'err'); }
+  };
+
+  var cmdHistory = [];
+  var cmdHistoryIndex = 0;

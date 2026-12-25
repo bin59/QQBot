@@ -1,0 +1,263 @@
+'use strict';
+
+  var KEY = 'qqbot-http-token';
+  var THEME_KEY = 'qqbot-theme';
+  var token = localStorage.getItem(KEY) || '';
+  var currentTab = 'overview';
+  var logTimer = null;
+  var overviewTimer = null;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+
+  var urlToken = new URLSearchParams(location.search).get('token');
+  if (urlToken) { token = urlToken; localStorage.setItem(KEY, token); }
+
+  function showAlert(message, kind) {
+    var el = $('alert');
+    el.textContent = message;
+    el.className = 'alert show ' + (kind || 'ok');
+    clearTimeout(showAlert.timer);
+    showAlert.timer = setTimeout(function () { el.className = 'alert'; }, 4000);
+  }
+
+  /**
+   * 统一对话框（替代浏览器原生 confirm / prompt）：返回 Promise。
+   * uiConfirm → true/false；uiPrompt → 输入字符串或 null（取消）。
+   */
+  var uiDialogPending = null;
+  function uiOpenDialog(options) {
+    if (uiDialogPending) uiDialogPending(null);
+    return new Promise(function (resolve) {
+      uiDialogPending = resolve;
+      var mask = $('uiDialogMask');
+      if (!mask) {
+        mask = document.createElement('div');
+        mask.id = 'uiDialogMask';
+        mask.className = 'ui-dialog-mask';
+        mask.innerHTML = '<div class="ui-dialog" role="dialog" aria-modal="true">' +
+          '<h3 id="uiDialogTitle"></h3>' +
+          '<p class="ui-dialog-msg" id="uiDialogMsg"></p>' +
+          '<input id="uiDialogInput" hidden>' +
+          '<div class="ui-dialog-actions">' +
+          '<button type="button" class="btn" id="uiDialogCancel">取消</button>' +
+          '<button type="button" class="btn primary" id="uiDialogOk">确定</button>' +
+          '</div></div>';
+        document.body.appendChild(mask);
+        $('uiDialogCancel').onclick = function () { uiCloseDialog(null); };
+        $('uiDialogOk').onclick = function () { uiCloseDialog($('uiDialogInput').hidden ? 'ok' : $('uiDialogInput').value); };
+        mask.onclick = function (event) { if (event.target === mask) uiCloseDialog(null); };
+        document.addEventListener('keydown', function (event) {
+          if (!uiDialogPending) return;
+          if (event.key === 'Escape') uiCloseDialog(null);
+          else if (event.key === 'Enter' && $('uiDialogOk')) $('uiDialogOk').click();
+        });
+      }
+      $('uiDialogTitle').textContent = options.title || '请确认';
+      $('uiDialogMsg').textContent = options.message || '';
+      var input = $('uiDialogInput');
+      input.hidden = !options.input;
+      input.value = options.value == null ? '' : String(options.value);
+      $('uiDialogOk').textContent = options.okText || '确定';
+      $('uiDialogCancel').hidden = options.noCancel === true;
+      mask.classList.add('show');
+      (options.input ? input : $('uiDialogOk')).focus();
+      if (options.input) input.select();
+    });
+  }
+  function uiCloseDialog(value) {
+    var mask = $('uiDialogMask');
+    if (mask) mask.classList.remove('show');
+    var done = uiDialogPending;
+    uiDialogPending = null;
+    if (done) done(value);
+  }
+  function uiConfirm(message) {
+    return uiOpenDialog({ title: '确认操作', message: message }).then(function (value) { return value === 'ok'; });
+  }
+  function uiPrompt(message, defaultValue) {
+    return uiOpenDialog({ title: '请输入', message: message, input: true, value: defaultValue });
+  }
+
+  function showLogin() {
+    $('loginMask').classList.add('show');
+    $('loginToken').focus();
+  }
+  function hideLogin() { $('loginMask').classList.remove('show'); }
+
+  async function api(urlPath, options) {
+    options = options || {};
+    var headers = { 'Content-Type': 'application/json' };
+    if (token) headers['X-Local-Token'] = token;
+    if (options.headers) Object.assign(headers, options.headers);
+    var res;
+    try {
+      res = await fetch(urlPath, Object.assign({}, options, { headers: headers }));
+    } catch (error) {
+      throw new Error('无法连接本地服务：' + error.message);
+    }
+    if (res.status === 401) { showLogin(); throw new Error('需要访问 Token'); }
+    var data;
+    try { data = await res.json(); } catch (error) { throw new Error('返回内容不是合法 JSON'); }
+    if (!res.ok || data.ok === false) {
+      var failure = new Error(data.error || ('HTTP ' + res.status));
+      failure.data = data;   // 把接口原话（debug）一起带出去
+      throw failure;
+    }
+    return data;
+  }
+
+  var TITLES = {
+    overview: ['概览', '机器人运行状态一览'],
+    send: ['发消息', '以机器人身份向群聊或私聊发送消息'],
+    commands: ['命令列表', '当前已注册的全部命令'],
+    custom: ['自定义命令', '新增没用过的命令名，群里发 /命令名 就回你配好的内容'],
+    rules: ['本地台词', '没配 AI 时的接话表：触发正则、候选回复、启停与优先级都能改'],
+    data: ['数据管理', '签到积分与倒计时，保存在 MySQL'],
+    mcbind: ['MC 绑定', 'QQ 与 Java / 基岩角色的绑定关系与名额'],
+    server: ['服务器', 'Plan 数据 / 公会 / MC 绑定，页签在顶部、子菜单在左侧'],
+    guild: ['公会', '资料可改、成员与审批可管，一页看全'],
+    activity: ['活动', '发起 / 通知 / 报名 / 签到 / 统计，和群里命令同一套数据'],
+    schedule: ['定时任务', '提醒 / 每天 / 每隔 / 早安 / 晚安 / 活动提醒，全在这里管'],
+    gallery: ['图库', '早安 / 晚安配图池，每发一次换一张，自动等比缩放'],
+    messages: ['消息记录', '全部消息永久入库，支持关键词与时间范围检索'],
+    ai: ['AI 对话', '每次调用大模型的问题、回复、耗时与失败原因都留档'],
+    events: ['事件记录', '成员进出、入群申请、按钮交互与审核事件，可按类型/关键词/时间检索'],
+    members: ['群友档案', '发言 / 签到 / 命令 / MC 绑定 / 备注，一站式查看每位群友'],
+    gacha: ['抽卡图鉴', '20 张卡面收集进度、抽卡流水与实际出货率'],
+    favor: ['好感度', '群友 ↔ 机器人 / 群友之间的好感、等级与流水'],
+    fun: ['趣味玩法', '每日玩法播报 / 群周报 / 成就徽章 / 赛马押注 / 幸运转盘 / 数字炸弹 / 群投票 / 群宠物 / 结缘'],
+    love: ['心动物语', '恋爱模拟：6 位可攻略角色 × 3 章剧情 × 多结局，群里发 /心动物语 开始游玩（别名 /恋爱 /love）'],
+    welcome: ['新人欢迎', '新人进群自动发欢迎卡：标题 / 欢迎语 / 配图 / 按钮 / 在哪些群发'],
+    soup: ['海龟汤', '情境推理：约 1.8 万条题库，猜汤底 / 提问 / 提示 / 对局记录与配置'],
+    fortune: ['运势', '每日运势：等级分布、今日运势榜、群友运势查询与语料库'],
+    usage: ['命令统计', '每条命令的调用记录'],
+    logs: ['运行日志', 'MySQL + 按天文件双存档，可按级别、关键词、时间检索'],
+    settings: ['设置', '闲聊 / 小游戏 / 自动禁言（重复刷屏 + 触发关键词）参数（可改，即时生效）、运行配置与本地访问控制']
+  };
+
+  var SV_TITLES = {
+    overview: ['服务器 · 概况', 'Plan 只读数据：TPS / MSPT、在线与资源概览'],
+    players: ['服务器 · 玩家', '查玩家档案，按最近在线分页浏览'],
+    ranks: ['服务器 · 排行榜', '南瓜币、在线时长、阵亡与击杀榜单'],
+    groups: ['服务器 · 展示群', '勾选允许查询服务器数据的群，保存立即生效'],
+    commands: ['服务器 · 群内命令', '9 条服务器命令的别名与用途速查'],
+    guild: ['服务器 · 公会', '公会资料、成员贡献、公告与审批，一页看全'],
+    mcbind: ['服务器 · MC 绑定', 'QQ 与 Java / 基岩角色的绑定关系与名额'],
+    bridge: ['服务器 · 群服互通', '自研 EasyBot 桥：游戏 ↔ QQ 群聊天、进退服播报与游戏内绑定'],
+    mcsm: ['服务器 · MCSM 面板', '嵌入已部署的 MCSManager 网页：启停、控制台与文件管理都在里面']
+  };
+  var pendingServerTab = null;
+
+
+  var NAV_GROUPS = {
+    messages: 'chat', events: 'chat', ai: 'chat',
+    activity: 'play', schedule: 'play', gallery: 'play', members: 'play', gacha: 'play', favor: 'play', fortune: 'play', fun: 'play', welcome: 'play', soup: 'play',
+    commands: 'cfg', custom: 'cfg', rules: 'cfg', usage: 'cfg',
+    data: 'sys', logs: 'sys', settings: 'sys'
+  };
+  function navGroupSave() {
+    var state = {};
+    document.querySelectorAll('.nav-group').forEach(function (group) {
+      if (group.classList.contains('open')) state[group.getAttribute('data-group')] = 1;
+    });
+    try { localStorage.setItem('qqbot.navGroups', JSON.stringify(state)); } catch (error) {}
+  }
+  function navGroupToggle(name, open) {
+    var group = document.querySelector('.nav-group[data-group="' + name + '"]');
+    if (!group) return;
+    group.classList.toggle('open', open === undefined ? !group.classList.contains('open') : !!open);
+    navGroupSave();
+  }
+  function navRevealTab(tab) {
+    var g = NAV_GROUPS[tab];
+    if (g) navGroupToggle(g, true);
+  }
+  function navGroupsInit() {
+    var saved = {};
+    try { saved = JSON.parse(localStorage.getItem('qqbot.navGroups') || '{}') || {}; } catch (error) {}
+    document.querySelectorAll('.nav-group').forEach(function (group) {
+      var name = group.getAttribute('data-group');
+      group.classList.toggle('open', !!saved[name]);
+      var head = group.querySelector('.nav-group-head');
+      if (head) head.onclick = function () { navGroupToggle(name); };
+    });
+  }
+
+  function switchTab(name) {
+    if (name === 'mcbind' || name === 'guild') {
+      pendingServerTab = name;
+      name = 'server';
+    }
+    currentTab = name;
+    document.querySelectorAll('.nav-item').forEach(function (btn) {
+      btn.classList.toggle('active', btn.dataset.tab === name);
+    });
+    navRevealTab(name);
+    setServerSub(name === 'server');
+    document.querySelectorAll('.tab').forEach(function (tab) {
+      tab.classList.toggle('active', tab.id === 'tab-' + name);
+    });
+    $('pageTitle').textContent = TITLES[name][0];
+    $('pageSub').textContent = TITLES[name][1];
+    if (name === 'commands') { loadCommands(); loadCmdTargets(); }
+    if (name === 'custom') loadCustomCommands();
+    if (name === 'rules') loadChatRules();
+    if (name === 'send') loadSendTargets();
+    if (name === 'data') loadData();
+    if (name === 'server') loadServerModule();
+    if (name === 'activity') loadActivities();
+    if (name === 'schedule') { loadSchGroups(); loadSchedules(); }
+    if (name === 'gallery') loadGallery();
+    if (name === 'messages') loadMessages(0);
+    if (name === 'ai') loadAiLogs(0);
+    if (name === 'events') { loadEventTypes(); loadEvents(0); }
+    if (name === 'members') loadMembers();
+    if (name === 'gacha') loadGacha();
+    if (name === 'favor') loadFavor();
+    if (name === 'fortune') loadFortune();
+    if (name === 'fun') loadFun();
+    if (name === 'welcome') loadWelcome();
+    if (name === 'soup') { loadSoup(); loadSoupGames(); loadSoupLibrary(); }
+    if (name === 'usage') loadUsage();
+    if (name === 'logs') { loadLogs(0); startLogTimer(); } else { stopLogTimer(); }
+    if (name === 'settings') { loadOverview(); loadSettings(); }
+  }
+
+
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem(THEME_KEY, theme);
+  }
+  applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
+  $('themeBtn').onclick = function () {
+    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  };
+
+  async function openTokenDialog() {
+    var value = await uiPrompt('输入 X-Local-Token（留空表示清除）：', token);
+    if (value === null) return;
+    token = value.trim();
+    if (token) localStorage.setItem(KEY, token); else localStorage.removeItem(KEY);
+    showAlert('Token 已保存到当前浏览器');
+    loadOverview();
+    loadMsgBubble(true);
+  }
+  $('tokenBtn').onclick = openTokenDialog;
+  $('tokenBtn2').onclick = openTokenDialog;
+  $('clearTokenBtn').onclick = function () {
+    token = ''; localStorage.removeItem(KEY); showAlert('已清除浏览器 Token');
+  };
+  $('loginOk').onclick = function () {
+    var value = $('loginToken').value.trim();
+    if (!value) { showAlert('Token 不能为空', 'err'); return; }
+    token = value; localStorage.setItem(KEY, token); hideLogin(); loadOverview(); loadMsgBubble(true);
+  };
+  $('loginToken').onkeydown = function (event) { if (event.key === 'Enter') $('loginOk').click(); };
+
+  loadOverview();
+  // 支持 ?tab=guild&wtab=roster 直接打开某一页 / 公会战某个子页（截图 / 收藏 / 分享都方便）
