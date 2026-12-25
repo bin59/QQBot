@@ -1,0 +1,404 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { LocalHttpServer } from '../http';
+import type { RouteContext } from './context';
+import { GACHA_CARDS } from '../features/games';
+import { invalidateCustomCommands } from '../features/customcommands';
+import { DEFAULT_MUTE_SECONDS, MAX_MUTE_SECONDS, clampMuteSeconds, describeMuteError, formatDateTime, parseMuteDuration } from '../features/mute';
+import { pickConsoleTarget, runConsoleCommand } from '../console';
+import { chatCompletion } from '../features/ai';
+import { LANES, LANE_TARGET, laneOf, missionByCode, tierOf } from '../guildwar';
+import { PAGE_SIZE, fetchQunMembers, parseCookieInput, parseCurl, parseQunText } from '../qun';
+import { handleActivityApi } from '../features/activityapi';
+import { handleScheduleApi } from '../features/scheduleapi';
+import { greetingFilePath, greetingSendSource, handleGreetingApi } from '../features/greetingapi';
+import { ensureAttachmentLocal, msgMediaFilePath, parseAttachmentsJson, proxyMedia } from '../features/msgmedia';
+import { handleServerApi } from '../features/serverapi';
+import { handleMcBridgeApi } from '../features/mcbridgeapi';
+import { handleFavorApi } from '../features/favorapi';
+import { handleFortuneApi } from '../features/fortuneapi';
+import { handleFunApi } from '../features/funapi';
+import { handleWelcomeApi } from '../features/welcomeapi';
+import { handleSoupApi } from '../features/soupapi';
+import { isOfficialMembersDenied, OFFICIAL_MEMBERS_DENIED_HINT } from '../features/membersync';
+import { findKickCandidates, hasKickFilter, normalizeKickCriteria } from '../features/memberkick';
+import { imageMime, mediaMime } from '../imageSize';
+import { normalizeSuggestPrompt } from '../official';
+import { normalizeMcPlatform, normalizeMcUuid } from '../db';
+import type { Scene } from '../types';
+import type { Logger, LogEntry } from '../logger';
+import type { RuntimeSettings } from '../settings';
+import type { OutgoingMessage } from '../types';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { imageMime as _imageMime } from '../imageSize';
+import {
+  json, readJson, mask, clampLimit, memberLimit, clampOffset, csvCell,
+  extractGroupName, parseTags, guildWarCheckin, customNameError,
+  parseCustomCommandInput, customCommandConflict, isDuplicateEntry, daysUntil,
+  KICK_CONFIRM_TEXT, MAX_KICK_PER_RUN,
+} from './common';
+// 由 src/http.ts 路由表化拆出；新增接口只需在 http.ts 的 ROUTES 加一行并在此实现处理函数。
+
+export async function getApiMembersSearch(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url, method } = ctx;
+        const q = url.searchParams.get('q')?.trim() ?? '';
+        const limit = clampLimit(url.searchParams.get('limit'), 20, 100);
+        const offset = Math.max(0, Number(url.searchParams.get('offset') ?? '0') || 0);
+        const group = url.searchParams.get('group')?.trim() ?? '';
+        const scene = url.searchParams.get('scene') ?? '';
+        const status = url.searchParams.get('status') ?? '';
+        const filter = { group, scene, status };
+        const [members, total] = await Promise.all([
+          this.bot.db.searchMemberPicks(q, limit, filter, offset),
+          this.bot.db.countMemberPicks(q, filter),
+        ]);
+        json(res, 200, { ok: true, members, total, offset, hasMore: offset + members.length < total });
+        return;
+}
+
+export async function postApiMembersSync(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url, method } = ctx;
+        const body = await readJson(req);
+        const allGroups = body.allGroups === true;
+        const requested = String(body.groupOpenid ?? '').trim();
+        let targets: string[] = [];
+        if (allGroups) {
+          targets = (await this.bot.db.getGroups()).map((item) => item.groupOpenid).slice(0, 20);
+        } else {
+          const groupOpenid = requested || await this.bot.db.getLatestGroupOpenid();
+          if (groupOpenid) targets = [groupOpenid];
+        }
+        if (targets.length === 0) {
+          json(res, 400, { ok: false, error: '找不到群 OpenID：先在群里正常聊一句，或手动传 groupOpenid' });
+          return;
+        }
+
+        let fetched = 0;
+        let added = 0;
+        let left = 0;
+        const failed: Array<{ groupOpenid: string; error: string }> = [];
+        for (const groupOpenid of targets) {
+          try {
+            // force：后台点了按钮就真拉一次，不走 5 分钟节流
+            const result = await this.bot.syncRoster(groupOpenid, true);
+            fetched += result.fetched;
+            added += result.added;
+            left += result.left;
+            // 顺手记一下群名，筛选下拉里能显示人话（拿不到不影响同步结果）
+            try {
+              const name = extractGroupName(await this.bot.api.getGroupInfo(groupOpenid));
+              if (name) await this.bot.db.saveGroupName(groupOpenid, name);
+            } catch {
+              // 群名拿不到就算了，界面用尾号兜底
+            }
+          } catch (error) {
+            failed.push({
+              groupOpenid,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
+        if (failed.length === targets.length) {
+          const denied = failed.every((item) => isOfficialMembersDenied(item.error));
+          json(res, 502, {
+            ok: false,
+            error: denied
+              ? `官方接口拉取失败：${failed[0]?.error ?? '未知错误'}。${OFFICIAL_MEMBERS_DENIED_HINT}`
+              : `官方接口拉取失败：${failed[0]?.error ?? '未知错误'}`,
+            permissionDenied: denied,
+            fetched,
+            added,
+            left,
+            failed,
+          });
+          return;
+        }
+        json(res, 200, {
+          ok: true,
+          fetched,
+          added,
+          left,
+          groups: targets.length,
+          groupOpenid: targets.length === 1 ? targets[0] : '',
+          failed,
+        });
+        return;
+}
+
+export async function postApiMembersKickCandidates(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url, method } = ctx;
+        const body = await readJson(req);
+        const groupOpenid = String(body.groupOpenid ?? '').trim();
+        if (!groupOpenid) {
+          json(res, 400, { ok: false, error: '先选要踢人的群（groupOpenid）' });
+          return;
+        }
+        try {
+          const rawCriteria = body.criteria && typeof body.criteria === 'object' ? body.criteria : body;
+          const criteria = normalizeKickCriteria(rawCriteria);
+          const result = await findKickCandidates(this.bot.db, this.bot.plan, groupOpenid, criteria);
+          const kickPassword = this.bot.settings?.get?.().memberAdmin?.kickPassword ?? '';
+          json(res, 200, {
+            ok: true,
+            groupOpenid,
+            ...result,
+            filterApplied: hasKickFilter(criteria),
+            confirmText: KICK_CONFIRM_TEXT,
+            passwordRequired: Boolean(kickPassword),
+            officialBatchSize: 20,
+            maxPerRun: MAX_KICK_PER_RUN,
+          });
+        } catch (error) {
+          json(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+        }
+        return;
+}
+
+export async function postApiMembersKick(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url, method } = ctx;
+        const body = await readJson(req);
+        const groupOpenid = String(body.groupOpenid ?? '').trim();
+        if (!groupOpenid) {
+          json(res, 400, { ok: false, error: '缺少群 groupOpenid' });
+          return;
+        }
+        const openids = [...new Set((Array.isArray(body.openids) ? body.openids : [])
+          .map((id: unknown) => String(id ?? '').trim()).filter(Boolean))];
+        if (openids.length === 0) {
+          json(res, 400, { ok: false, error: '没有选中任何群友' });
+          return;
+        }
+        if (openids.length > MAX_KICK_PER_RUN) {
+          json(res, 400, { ok: false, error: `一次最多踢 ${MAX_KICK_PER_RUN} 人，当前选了 ${openids.length} 人` });
+          return;
+        }
+        if (String(body.confirm ?? '').trim() !== KICK_CONFIRM_TEXT) {
+          json(res, 400, { ok: false, error: `需要二次确认：confirm 必须填「${KICK_CONFIRM_TEXT}」` });
+          return;
+        }
+        const kickPassword = String(this.bot.settings?.get?.().memberAdmin?.kickPassword ?? '');
+        if (kickPassword && String(body.password ?? '') !== kickPassword) {
+          json(res, 403, { ok: false, error: '踢出确认密码不正确（在「群友档案 → 批量踢出」里设置 / 修改）' });
+          return;
+        }
+        try {
+          const result = await this.bot.kickGroupMembers(groupOpenid, openids, '后台批量踢出');
+          json(res, 200, { ok: true, ...result, requested: openids.length });
+        } catch (error) {
+          json(res, 502, { ok: false, error: error instanceof Error ? error.message : String(error) });
+        }
+        return;
+}
+
+export async function postApiMembersQunPull(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url, method } = ctx;
+        const body = await readJson(req);
+        const groupOpenid = String(body.groupOpenid ?? '').trim();
+        if (!groupOpenid) {
+          json(res, 400, { ok: false, error: '先选一个群（groupOpenid）' });
+          return;
+        }
+        const parsed = parseCookieInput(String(body.cookie ?? ''));
+        const curlText = typeof body.curl === 'string' ? body.curl.trim() : '';
+        const curlReady = curlText ? Boolean(parseCurl(curlText)) : false;
+        if (!curlReady && !parsed.cookie) {
+          json(res, 400, { ok: false, error: '先把 qun.qq.com 的 Cookie 贴上（浏览器登录后 F12 → Network → 任一 qun.qq.com 请求 → 复制 Cookie 整行）；也可以直接粘一段 cURL' });
+          return;
+        }
+        if (!curlReady && !parsed.skey) {
+          json(res, 400, {
+            ok: false,
+            error: `Cookie 里没找到 skey${parsed.uin ? `（识别到 uin=${parsed.uin}）` : ''}：要复制整行，别只复制 uin 那一小段`,
+          });
+          return;
+        }
+        const groupCode = String(body.groupCode ?? '').trim();
+        try {
+          const pulled = await fetchQunMembers({
+            groupCode: groupCode || (await this.bot.db.getGroups())
+              .find((item) => item.groupOpenid === groupOpenid)?.groupCode || '',
+            cookie: parsed.cookie,
+            pageSize: Number(body.pageSize ?? PAGE_SIZE) || PAGE_SIZE,
+            max: Number(body.max ?? 5000) || 5000,
+            bkn: body.bkn as string | number | undefined,
+            curl: curlText,
+          });
+          // 只有真拉到完整名单时才允许对账标退群，避免半截名单把整群人误标
+          const complete = pulled.members.length >= pulled.total;
+          const result = await this.bot.db.importQunMembers({
+            groupOpenid,
+            groupCode: pulled.groupCode,
+            rows: pulled.members,
+            dryRun: body.dryRun === true,
+            markLeft: body.markLeft === true && complete,
+          });
+          json(res, 200, {
+            ok: true,
+            pulled: pulled.total,
+            members: pulled.members.length,
+            complete,
+            uin: parsed.uin,
+            groupCode: pulled.groupCode,
+            warning: parsed.missing.includes('uin') ? 'Cookie 里没抽到 uin，如果接口报 ec=1000，换个请求重抄一次整行' : '',
+            debug: pulled.debug,
+            result,
+          });
+        } catch (error) {
+          json(res, 502, {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+            debug: (error as { debug?: string }).debug || '',
+          });
+        }
+        return;
+}
+
+export async function postApiMembersQunProbe(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url, method } = ctx;
+        const body = await readJson(req);
+        const parsed = parseCookieInput(String(body.cookie ?? ''));
+        const curlText = typeof body.curl === 'string' ? body.curl.trim() : '';
+        const curlReady = curlText ? Boolean(parseCurl(curlText)) : false;
+        if (!curlReady && !parsed.skey) {
+          json(res, 400, { ok: false, error: 'Cookie 里没找到 skey，先复制 qun.qq.com 的 Cookie 整行；也可以直接粘一段 cURL' });
+          return;
+        }
+        const groupOpenid = String(body.groupOpenid ?? '').trim();
+        const groupCode = String(body.groupCode ?? '').trim() ||
+          (groupOpenid ? (await this.bot.db.getGroups()).find((item) => item.groupOpenid === groupOpenid)?.groupCode || '' : '');
+        try {
+          const pulled = await fetchQunMembers({
+            groupCode,
+            cookie: parsed.cookie,
+            pageSize: PAGE_SIZE,
+            max: PAGE_SIZE,
+            bkn: body.bkn as string | number | undefined,
+            curl: curlText,
+          });
+          const sample = pulled.members.slice(0, 3).map((member) => ({
+            uin: member.uin,
+            label: member.card || member.nickname || member.uin,
+            role: member.role,
+          }));
+          json(res, 200, {
+            ok: true,
+            uin: parsed.uin,
+            groupCode: pulled.groupCode,
+            total: pulled.total,
+            sample,
+            debug: pulled.debug,
+            hint: pulled.total === 0
+              ? '接口说这个群 0 人：要么群号不是这个群，要么当前登录的 QQ 不是群主 / 管理员（普通成员看不到成员列表），要么这个群是新版「QQ 群」用另一套接口'
+              : '',
+          });
+        } catch (error) {
+          json(res, 502, {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+            debug: (error as { debug?: string }).debug || '',
+          });
+        }
+        return;
+}
+
+export async function postApiMembersQunImport(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url, method } = ctx;
+        const body = await readJson(req);
+        const groupOpenid = String(body.groupOpenid ?? '').trim();
+        if (!groupOpenid) {
+          json(res, 400, { ok: false, error: '先选一个群（groupOpenid）' });
+          return;
+        }
+        const text = String(body.text ?? '');
+        const rows = parseQunText(text);
+        if (!rows.length) {
+          json(res, 400, {
+            ok: false,
+            error: '没解析出成员：贴 JSON 数组，或每行「QQ号,群名片,昵称,身份,入群时间,最后发言」（Tab 分隔也行）',
+          });
+          return;
+        }
+        const result = await this.bot.db.importQunMembers({
+          groupOpenid,
+          groupCode: String(body.groupCode ?? '').trim(),
+          rows,
+          dryRun: body.dryRun === true,
+          markLeft: body.markLeft === true,
+        });
+        json(res, 200, { ok: true, parsed: rows.length, result });
+        return;
+}
+
+export async function getApiMemberDetail(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url, method } = ctx;
+        const openid = url.searchParams.get('openid')?.trim() ?? '';
+        if (!openid) {
+          json(res, 400, { ok: false, error: '缺少 openid' });
+          return;
+        }
+        const scene = url.searchParams.get('scene') === 'c2c' ? 'c2c' : 'group';
+        // 从某个群的筛选里点进来的，禁言就针对那个群，不要用「最近说话的群」
+        const wantedGroup = url.searchParams.get('group')?.trim() ?? '';
+        const [detail, mute, lastGroup] = await Promise.all([
+          this.bot.db.getMemberDetail(openid, scene),
+          this.bot.db.getActiveMuteOf(openid, formatDateTime(Date.now())),
+          this.bot.db.getMemberGroup(openid),
+        ]);
+        json(res, 200, { ok: true, detail, mute, groupOpenid: wantedGroup || lastGroup });
+        return;
+}
+
+export async function postApiMemberProfile(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url, method } = ctx;
+        const body = await readJson(req);
+        const openid = String(body.openid ?? '').trim();
+        const scene = body.scene === 'c2c' ? 'c2c' : 'group';
+        if (!openid) {
+          json(res, 400, { ok: false, error: '缺少 openid' });
+          return;
+        }
+        const tags = Array.isArray(body.tags)
+          ? body.tags.map((tag: unknown) => String(tag))
+          : typeof body.tags === 'string'
+            ? String(body.tags).split(/[,，\s]+/).filter(Boolean)
+            : undefined;
+        const profile = await this.bot.db.saveMemberProfile(openid, scene, {
+          note: body.note === undefined ? undefined : String(body.note),
+          tags,
+          favorite: body.favorite === true || body.favorite === 1 || body.favorite === '1',
+        });
+        json(res, 200, { ok: true, profile });
+        return;
+}
+
+export async function getApiMemberExportcsv(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url, method } = ctx;
+        const members = await this.bot.db.getMembers(0, 'messages');
+        const header = ['群昵称', 'QQ号', 'QQ名字', '场景', '所在群', '群数', '在群数', '已退群数', '状态', '消息数', '签到积分', '连续签到', 'MC绑定数', '命令数', '违规数', '首次出现', '最近出现', '备注', '标签', '收藏'];
+        const lines = [header.join(',')];
+        for (const member of members) {
+          lines.push([
+            member.groupName, member.qqUin, member.c2cName, member.scene,
+            (member.groupList
+              ? String(member.groupList).split('|').filter(Boolean)
+                .map((item) => (item[0] === '-' ? `${item.slice(1)}（已退）` : item[0] === 'x' ? `${item.slice(1)}（已被踢）` : item.slice(1)))
+              : String(member.groupNames || '').split('|').filter(Boolean)
+            ).join(' / '),
+            member.groupCount ?? 0,
+            member.activeGroups ?? 0,
+            member.leftGroups ?? 0,
+            (member.activeGroups ?? 0) > 0 ? '在群' : (member.groupCount ?? 0) > 0 ? '已退群' : '仅私聊',
+            member.messageCount, member.points,
+            member.streak, member.bindingCount, member.commandCount, member.violationCount,
+            member.firstSeen, member.lastSeen, member.note,
+            parseTags(member.tagsJson).join('|'), member.favorite ? '是' : '否',
+          ].map(csvCell).join(','));
+        }
+        res.writeHead(200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="qqbot-members.csv"',
+          'Cache-Control': 'no-store',
+        });
+        res.end(`\uFEFF${lines.join('\r\n')}\r\n`);
+        return;
+}
