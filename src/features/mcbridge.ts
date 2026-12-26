@@ -379,6 +379,16 @@ export function createMcBridgePlugin(hub: McBridgeHub, db: BotDatabase, logger: 
           return true;
         }
         const memberName = ctx.authorName || ctx.userOpenid;
+        // 群档案里存了 QQ 号就带给插件，绑定成功提示可以按旧 EasyBot 习惯显示「#account（QQ号）」而不是拿 openid
+        let accountQq = '';
+        try {
+          if (typeof db.getMember === 'function') {
+            const member = await db.getMember(ctx.userOpenid, 'group');
+            accountQq = String(member?.qqUin ?? '').trim();
+          }
+        } catch {
+          /* 拿不到 QQ 号就用群昵称兜底 */
+        }
         // 这台服务器勾了多个平台（Java 基岩互通服）时，按「已有绑定 → 名字前缀 → 第一个平台」自动认
         const existingPlatforms: Array<'java' | 'bedrock'> = [];
         if (typeof db.getMcBindingByPlayer === 'function') {
@@ -412,7 +422,7 @@ export function createMcBridgePlugin(hub: McBridgeHub, db: BotDatabase, logger: 
           server: cfg.name, player: playerName, member: memberName, platform: label, uuid, uuidNote,
         }).slice(0, 500);
         await bot.reply(ctx, reply || `绑定成功：【${cfg.name}】${label} 角色「${playerName}」已绑定到 ${memberName}。`);
-        hub.notifyBindSuccess(cfg.id, playerName, ctx.userOpenid, memberName);
+        hub.notifyBindSuccess(cfg.id, playerName, ctx.userOpenid, memberName, accountQq);
         logger.info('群服互通：绑定成功', {
           server: cfg.id,
           player: playerName,

@@ -195,7 +195,7 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
     bindings.push(row);
     return { ok: true, message: `已绑定 ${playerName}`, binding: row };
   };
-  db.getMember = async (openid: string) => ({ openid, name: '南瓜', groupName: '南瓜' });
+  db.getMember = async (openid: string) => ({ openid, qqUin: '569428313', name: '南瓜', groupName: '南瓜' });
   const playerLogins: any[] = [];
   const playerOwners: any[] = [];
   db.recordMcPlayer = async (platform: string, info: any) => { playerLogins.push({ platform, ...info }); };
@@ -347,7 +347,7 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
     const steveCode = String(joinResult.kick_message).match(/绑定 (\d{4})/)?.[1] ?? '';
     assert.ok(/^\d{4}$/.test(steveCode), '踢出提示里应带 4 位数字绑定码');
     assert.ok(String(joinResult.kick_message).includes('7 分钟内有效'), '踢出提示里应写明后台配置的绑定码有效期（loginCodeMinutes）');
-    assert.deepEqual(hub.state()[0]!.players, ['Steve']);
+    assert.deepEqual(hub.state()[0]!.players, [], '被强制绑定踢出的玩家只是尝试登录，不算在线玩家');
     // 登录上报：玩家信息入库（名字 / UUID / IP / 服务器）
     assert.equal(playerLogins[0].platform, 'java');
     assert.equal(playerLogins[0].name, 'Steve');
@@ -379,11 +379,13 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
     assert.equal(notify.player_name, 'Steve');
     assert.equal(notify.account_id, 'U1');
     assert.equal(notify.account_name, '南瓜');
+    assert.equal(notify.account_qq, '569428313');
 
-    // 绑定后再次登录校验放行
+    // 绑定后再次登录校验放行，并被记为在线
     send2({ op: 4, exec_op: 'PLAYER_JOIN', callback_id: 'cb-join2', player: { player_name: 'Steve', player_uuid: '11111111-2222-3333-4444-555555555555', ip: '' } });
     const join2 = await wait2((m) => m.op === 5 && m.callback_id === 'cb-join2');
     assert.equal(join2.kick, false);
+    assert.deepEqual(hub.state()[0]!.players, ['Steve']);
 
     // 查询绑定状态
     send2({ op: 4, exec_op: 'QUERY_BIND_STATUS', callback_id: 'cb-q', player_name: 'Steve' });

@@ -245,8 +245,8 @@ export class McBridgeHub {
     return true;
   }
 
-  /** 通知插件绑定成功（插件按配置广播文案 + 执行 bind_success 事件命令）。 */
-  notifyBindSuccess(serverId: string, playerName: string, accountId: string, accountName: string): boolean {
+  /** 通知插件绑定成功（插件按配置给绑定角色发文案 + 执行 bind_success 事件命令）。 */
+  notifyBindSuccess(serverId: string, playerName: string, accountId: string, accountName: string, accountQq = ''): boolean {
     const conn = this.conns.get(serverId);
     if (!conn || conn.ws.readyState !== WebSocket.OPEN) return false;
     this.sendRaw(conn, {
@@ -256,6 +256,7 @@ export class McBridgeHub {
       player_name: playerName,
       account_id: accountId,
       account_name: accountName,
+      account_qq: accountQq,
     });
     return true;
   }
@@ -292,7 +293,7 @@ export class McBridgeHub {
         reject: () => resolve(null),
         timer,
       });
-      this.sendRaw(conn, { op: OP.Packet, exec_op: execOp, callback_id: callbackId, ...fields });
+      this.sendRaw(conn, { ...fields, op: OP.Packet, exec_op: execOp, callback_id: callbackId });
     });
   }
 
@@ -602,12 +603,17 @@ export class McBridgeHub {
         const ip = String(player.ip ?? '').trim();
         let code = '';
         if (name) {
-          conn.players.set(name, uuid);
           if (uuid) conn.lastSeen = this.now();
           code = this.rememberLogin(conn.serverId, name, uuid, ip);
-          const platform: 'java' | 'bedrock' = name.startsWith('.')
+          // 新插件会在 player 里直接给出 platform；旧 EasyBot 插件没有这个字段，按 . 前缀兜底
+          const rawPlatform = String(player.platform ?? '').trim().toLowerCase();
+          const platform: 'java' | 'bedrock' = rawPlatform === 'bedrock'
             ? 'bedrock'
-            : (cfg.platforms.includes('java') || cfg.platforms.length === 0 ? 'java' : cfg.platforms[0]!);
+            : rawPlatform === 'java'
+              ? 'java'
+              : name.startsWith('.')
+                ? 'bedrock'
+                : (cfg.platforms.includes('java') || cfg.platforms.length === 0 ? 'java' : cfg.platforms[0]!);
           if (typeof this.options.db.recordMcPlayer === 'function') {
             void this.options.db.recordMcPlayer(platform, { name, uuid, ip, serverId: cfg.id }).catch((error: unknown) => {
               this.options.log.warn('群服互通：玩家信息入库失败', { player: name, error: String(error) });
@@ -622,6 +628,11 @@ export class McBridgeHub {
           void this.options.db.bindMcPlayerOwner(bound.platform, bound.playerName, bound.qqOpenid, uuid).catch(() => {});
         }
         const kick = cfg.forceBind && !bound && cfg.enabled !== false && this.bridgeEnabled();
+        // 被强制绑定踢出的玩家是在登录前被拒的，不算在线玩家（新插件走 AsyncPlayerPreLoginEvent，不会再有退出事件来清理）
+        if (name) {
+          if (kick) conn.players.delete(name);
+          else conn.players.set(name, uuid);
+        }
         this.replyCallback(conn, msg, {
           kick,
           kick_message: kick ? renderKickMessage(cfg.bindKickMessage, code, name, this.loginCodeMinutes(cfg.id)) : '',
@@ -662,16 +673,29 @@ export class McBridgeHub {
       case 'START_BIND': {
         const player = String(msg.player_name ?? '').trim();
         if (!player || !cfg.allowBind) {
-          this.replyCallback(conn, msg, { code: '', time: '' });
+          this.replyCallback(conn, msg, {
+            code: '',
+            time: '',
+            why: !cfg.allowBind ? '当前服务器未开启游戏内绑定' : '没有解析出玩家名',
+          });
           return;
         }
+        const now = this.now();
+        // 清掉已过期的验证码；同一个角色重新申请时旧码作废，避免旧码还能用 / 待绑定表无限增长
+        for (const [key, item] of this.pending) {
+          if (item.expiresAt <= now || (item.serverId === cfg.id && item.playerName.toLowerCase() === player.toLowerCase())) {
+            this.pending.delete(key);
+          }
+        }
         const code = this.createBindCode();
-        const expiresAt = this.now() + cfg.bindMinutes * 60_000;
+        const expiresAt = now + cfg.bindMinutes * 60_000;
+        // 在线玩家用实时列表里的 UUID；被强制绑定踢出的角色还没真正进服，用最近登录记录里的 UUID 兜底
+        const recent = this.findRecentLogin(cfg.id, player);
         this.pending.set(code, {
           code,
           serverId: cfg.id,
           playerName: player,
-          uuid: conn.players.get(player) ?? '',
+          uuid: conn.players.get(player) ?? recent?.uuid ?? '',
           expiresAt,
         });
         const time = new Date(expiresAt);
@@ -694,14 +718,11 @@ export class McBridgeHub {
       case 'QUERY_BIND_STATUS': {
         const player = String(msg.player_name ?? '').trim();
         const rows = await this.findBindings(cfg, player);
-        const accounts: Array<{ platform: string; name: string; uuid: string }> = [];
-        for (const row of rows) {
-          accounts.push({
-            platform: 'qq',
-            name: await this.memberName(row.qqOpenid),
-            uuid: row.qqOpenid,
-          });
-        }
+        const accounts = await Promise.all(rows.map(async (row) => ({
+          platform: 'qq',
+          name: await this.memberName(row.qqOpenid),
+          uuid: row.qqOpenid,
+        })));
         this.replyCallback(conn, msg, { is_bound: rows.length > 0, social_accounts: accounts });
         return;
       }
@@ -785,20 +806,22 @@ export class McBridgeHub {
    */
   private async findBindings(cfg: McBridgeServerConfig, playerName: string): Promise<McBindingRow[]> {
     if (!playerName) return [];
-    const out: McBindingRow[] = [];
     const order: Array<'java' | 'bedrock'> = [...(cfg.platforms ?? ['java']), 'java', 'bedrock'];
-    const seen = new Set<string>();
-    try {
-      for (const platform of order) {
-        if (seen.has(platform)) continue;
-        seen.add(platform);
-        const row = await this.options.db.getMcBindingByPlayer(platform, playerName);
-        if (row) out.push(row);
+    const platforms = [...new Set(order)];
+    let failed = false;
+    // 各平台并行查（登录校验在进服路径上，少等几个串行 DB 往返）
+    const rows = await Promise.all(platforms.map(async (platform) => {
+      try {
+        return await this.options.db.getMcBindingByPlayer(platform, playerName);
+      } catch {
+        failed = true;
+        return null;
       }
-    } catch {
-      // 数据库不可用时按未绑定处理
+    }));
+    if (failed) {
+      this.options.log.warn('群服互通：查询绑定记录失败，本次按未绑定处理', { server: cfg.id, player: playerName });
     }
-    return out;
+    return rows.filter((row): row is McBindingRow => Boolean(row));
   }
 
   private async memberName(openid: string): Promise<string> {

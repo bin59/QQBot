@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2.85.13 (2026-12-26)
+
+- **群服互通网关配套自研 MC 插件 MCQQBotBridge 1.0.1 的审查优化**（自研插件全面替代 EasyBot 插件的联调收尾）：
+  - `src/mcbridgehub.ts`：`notifyBindSuccess` 新增 `account_qq` 字段（群档案里的 QQ 号，供插件显示「绑定 QQ号 成功」）；`PLAYER_JOIN` 优先取插件上报的 `player.platform`（`java` / `bedrock`，旧插件仍按 `.` 前缀兜底），被强制绑定踢出的玩家不再记入在线名单（新插件在登录前拒绝，不会再有退出事件来清理），只有放行的才入名单；`START_BIND` 被拒时回 `{code:'', time:'', why}`（未开启游戏内绑定 / 没有解析出玩家名），申请时清掉过期码与同服同角色旧码（旧码作废），在线名单里没有该角色时用最近登录记录的 UUID 兜底；网关请求报文改为业务字段在前、`op/exec_op/callback_id` 在后，避免业务字段覆盖协议字段；`findBindings` 各平台并行查询（登录校验少等串行 DB 往返）并在查询失败时记警告；`QUERY_BIND_STATUS` 成员昵称并行查询。
+  - `src/features/mcbridge.ts`：绑定成功时读群档案 `qqUin` 作为 `account_qq` 推给插件（读不到为空，插件退回群昵称）。
+  - `tests/mcbridge.test.ts`：更新被踢玩家不计在线、`BIND_SUCCESS_NOTIFY` 带 `account_qq`、绑定后再进服才入在线名单、`START_BIND` 拒绝原因等断言。
+  - 联调：配自研插件 `MCQQBotBridge-1.0.1.jar` 做真实网关联调 16 项 + mock 网关协议健壮性 6 项全部通过（握手/重连/关闭码/Ping-Pong/并发请求/强制绑定/绑定码）；check / build 通过，全量测试 **556/556**。
+
 ## 2.85.12 (2026-12-26)
 
 - **后台 MC 绑定、玩家、好感度长列表分页 + 全列排序**（用户：数据太长翻不到头、不好看，要能设分页、档位最多 1000；所有列表的列都可以排序）：
@@ -299,7 +307,7 @@
 ## 2.66.0 (2026-12-23)
 
 - **修 Q群导入（「从 Q群 导入」）两个 bug**（用户：不勾「只预览不写库」报 `Unknown system variable 'openid'`；每次只有第一页）：
-  - **写库报 `Unknown system variable 'openid'`**：`src/db.ts` `importQunMembers` 里的 SQL 残留了 87 处 `@@openid@@` 之类的占位符（以前打补丁时没替换成反引号）—— `SELECT @@openid` 被 MySQL 当成系统变量。全部替换成 `\`openid\`` 等；`/只预览不写库` 勾着时只跑 SELECT 没暴露，取消勾选真写库就炸。新增测试：`src/db.ts` 里不许再出现 `@@` 占位符。
+  - **写库报 `Unknown system variable 'openid'`**：`src/db.ts` `importQunMembers` 里的 SQL 残留了 87 处 `@@openid@@` 之类的占位符（以前打补丁时没替换成反引号）—— `SELECT @@openid` 被 MySQL 当成系统变量。全部替换成 `\`openid\`` 等；`/只预览不写库` 勾着时只跑 SELECT 没暴露，取消勾选真写库就炸。新增测试：`src/db.ts`里不许再出现`@@` 占位符。
   - **每次只有第一页（41 人）**：`src/qun.ts` `fetchQunMembers` 首页会依次试 bkn 变体（skey 带不带 `@` 算出的 bkn 不一样，不带 `@` 的那个会 `ec=4`），首页靠后面的 bkn 才成功时，翻页循环却固定用 `bkns[0]`（错的那个）→ 第二页拿到空页就收工。现在**记住首页试出来的那个可用 bkn**（`activeBkn`）翻页继续用；某页空了先换其它 bkn 写法再试，再换小一点的页跨度。新增测试：首页 bad→good、之后 st=10/20 页都用 good、共 25 人全拉回来。
   - 实测：用用户提供的 Cookie 拉群 1105621074（264 人）—— 修前 `total 264 members 41`，修后 `total 264 members 264`；另在临时库 `qqbot_qun_smoke` 跑了 `importQunMembers`（dryRun + 真写 + 二次导入 marker 对账）OK 后已删库，未碰正式数据。
   - 测试：全量 **493/493** 通过。
@@ -436,7 +444,7 @@
   - 后台接口 `src/features/welcomeapi.ts`：GET `/api/welcome/overview`（配置 + 群列表含 `active` + 预览 + 今日/累计入群 + 最近入群）、POST `/api/welcome/preview`（按请求体文案预览不保存）、POST `/api/welcome/test`（选群发示例卡）、GET `/api/welcome/recent`；DB 未启用回 503。数据**不新增表**（最近入群读 `bot_events` 的 `GROUP_MEMBER_ADD`）。
   - 网页后台左侧「群玩法 → 👋 新人欢迎」（`?tab=welcome`）：欢迎卡配置卡（总开关 / 按钮开关 / 标题 / 配图 / 欢迎语 / 提示文字 / 在哪些群发 multi-select / 保存 / 预览当前文案 / 选群发示例卡）、4 张统计卡、**卡片预览**（Markdown 原文 + 配图提示）、**最近入群** 表。
   - 菜单图重生成：130 命令 4 页（`入群欢迎` 进群管·审核组）。
-  - 测试 `tests/welcome.test.ts` 11 条（模板/按钮/生效范围/校验、插件发送与 60 秒去重、白名单与关开关、三级降级、命令、接口概览/预览/测试/503、配图解析）；全量 **440/440**。真实库无头 Edge 截图确认「新人欢迎」页正常（4 群、预览带 `https://qqbot.mchappyhut.club/welcome-card.png`），`/welcome-card.png` 200。
+  - 测试 `tests/welcome.test.ts` 11 条（模板/按钮/生效范围/校验、插件发送与 60 秒去重、白名单与关开关、三级降级、命令、接口概览/预览/测试/503、配图解析）；全量 **440/440**。真实库无头 Edge 截图确认「新人欢迎」页正常（4 群、预览带 `https://127.0.0.1/welcome-card.png`），`/welcome-card.png` 200。
 - 出 `dist-deploy/qqbot-patch-20261220-1553-update.tar.gz` / `-full.tar.gz`；改后端 TS + 前端页面 + 静态资源，必须重启；无需数据库迁移（无新表、无新列）。
 
 ## 2.54.0 (2026-12-20)
@@ -770,7 +778,7 @@
 ## 2.31.1 (2026-12-09)
 
 - **贴 Cookie 不用再挑段了**：`parseCookieInput`（`src/qun.ts`）把用户粘进来的任意写法归一——带 `Cookie:` 前缀、整段 Request Headers（多行）、首尾引号、只有 `p_uin` / `p_skey` 都能认，自动抽出 `uin`（去 `o` 前缀）与 `skey`，缺哪个明确告诉他缺哪个。
-- 网页「从 Q群 导入」面板改成三步引导：**① 打开 Q群管家**（按群号直接跳 `member.html#gid=`）→ **② 抄 Cookie 整行** → **③ 粘贴（或「直接读剪贴板」）+ 检查登录**；粘贴时实时显示「已识别 QQ xxx · skey @A***」，缺项标红。
+- 网页「从 Q群 导入」面板改成三步引导：**① 打开 Q群管家**（按群号直接跳 `member.html#gid=`）→ **② 抄 Cookie 整行** → **③ 粘贴（或「直接读剪贴板」）+ 检查登录**；粘贴时实时显示「已识别 QQ xxx · skey @A\*\*\*」，缺项标红。
 - 新增 `POST /api/members/qun/probe`：只拉 1 页 10 人验证登录态与群号，返回群人数、当前 QQ、前三位成员，**不写库**；面板上「检查登录」一键调用。
 - 新增「记住 Cookie」勾选：只存本机 `localStorage`（键 `qqbot.qun.cookie`），下次打开面板自动回填；不勾就不留痕，服务端始终不落库。
 - `pull` 的 Cookie 校验前移：空 Cookie / 缺 `skey` 直接 400 并给中文原因（原来会撞到 502），`dryRun` 不用等一次外部请求才知道抄错了。
@@ -829,7 +837,6 @@
   - 表头按钮加「同步群成员」（选着某个群就只对账那个群，否则全部群）。
   - 导出 CSV 增加「在群数 / 已退群数 / 状态」三列，「所在群」里退群的群标「（已退）」。
 - 新增迁移 `deploy/migrations/009-member-status.sql`（幂等；老库补列，表都没有就先建）。`deploy/schema.sql` 同步新列。
-
 
 ## 2.28.0 (2026-12-09)
 
@@ -1384,6 +1391,7 @@
 ## 2.1.0 (2026-12-03)
 
 **群友档案完善**
+
 - 新增 `bot_member_profiles` 表：给任意群友写备注、打标签（最多 12 个）、标记收藏；本地导出脚本同步包含该表。
 - `getMembers()` 联表补齐签到积分/连续天数、MC 绑定数、命令数、违规数、备注与标签，支持按发言/积分/最近活跃/命令四种排序。
 - 新增 `getMemberDetail()` 聚合档案：等级与经验进度、近 14 天活跃柱状数据、近 7/30 天发言、签到排名、MC 角色、常用命令 Top 10、最近发言、违规与事件、游戏战绩。
@@ -1395,6 +1403,7 @@
 ## 2.0.0 (2026-12-03)
 
 **官方能力补齐**
+
 - 新增 Webhook 接入：`src/webhook.ts` 实现 Ed25519 验签、`op=13` 地址校验、独立回调服务（默认 `0.0.0.0:8080`），与 WebSocket 二选一；`/health`、`/status` 在线判断同步适配。
 - `INTENT_FLAGS` 新增 `GROUP_MEMBER (1<<24)`；补全成员进出、入群申请、按钮交互、消息审核、表态、频道/音频/论坛事件的分发与审计落库（`bot_events`）。
 - 新增 `onInteraction` 按钮回调注册与插件 `onEvent` 钩子。
@@ -1403,6 +1412,7 @@
 - 群管接口：群资料/机器人状态/成员列表/禁言解禁/入群申请拉取与审批，命令 `/群信息`、`/群成员`、`/禁言`、`/解禁`、`/入群申请`、`/审批`。
 
 **社区玩法**
+
 - 关键词词库 `bot_keywords`：`/词条加`、`/词条群加`、`/词条删`、`/词条列表`，支持精确/包含/前缀/正则，10 秒缓存，命令消息不拦截。
 - AI 对话 `bot_ai_sessions`：OpenAI 兼容接口，`/ai`、`/ai清空`，可选自动回复；密钥只走请求头。
 - 防刷屏 `bot_mod_settings`/`bot_mod_violations`：频率、重复、黑名单，`/防刷`、`/黑名单`、`/违规记录`，动作 `warn`/`silent`/`mute`（官方不允许撤回他人消息）。
@@ -1411,6 +1421,7 @@
 - 娱乐：`/钓鱼`、`/抽卡`、`/成语`、`/真心话`、`/我的战绩`，数据存 `bot_game_stats`。
 
 **其他**
+
 - 多账号：`QQBOT_ACCOUNTS` JSON 数组，独立凭证/白名单/管理员，共享 DB 与插件；只有第一个账号开后台。
 - 数据库从 10 张表扩到 18 张，`deploy/schema.sql` 与导出脚本同步；后台新增「事件记录」页。
 - 验证：`tsc` 0 错，测试 68/68，前端脚本语法检查通过。
