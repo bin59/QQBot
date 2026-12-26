@@ -7,7 +7,7 @@ import { NullDatabase } from '../src/db';
 import { QQBot } from '../src/bot';
 import { LocalHttpServer } from '../src/http';
 import { SettingsStore, applySettingsPatch, defaultSettings } from '../src/settings';
-import { McBridgeHub } from '../src/mcbridgehub';
+import { McBridgeHub, renderKickMessage } from '../src/mcbridgehub';
 import {
   createMcBridgePlugin, parseBindCodeMessage, parseBindTarget, formatBridgeEvent, fillBridgeTemplate, hitsBlockWords,
   pickBindPlatform,
@@ -92,12 +92,31 @@ test('游戏事件文案格式化与开关', () => {
   assert.equal(formatBridgeEvent({ ...cfg, relayDeath: false }, { kind: 'death', serverId: 'survival', player: 'Steve', message: 'x' }), null);
 });
 
+test('踢出提示占位符：{code} / {player} / {minutes} 可自定义，缺省自动补有效期', () => {
+  assert.equal(
+    renderKickMessage('来 QQ 群发「绑定 {code}」找 {player}，{minutes} 分钟内有效', '4821', 'Steve', 10),
+    '来 QQ 群发「绑定 4821」找 Steve，10 分钟内有效',
+  );
+  // 写了 {code} 但没写有效期：自动补一行有效期
+  assert.equal(
+    renderKickMessage('请发「绑定 {code}」', '4821', 'Steve', 7),
+    '请发「绑定 4821」\n绑定码 7 分钟内有效，过期重新进服即可刷新。',
+  );
+  // 没写 {code}：先补绑定码行，再补有效期行
+  assert.equal(
+    renderKickMessage('先去绑定', '4821', 'Steve', 15),
+    '先去绑定\n本次绑定码：【4821】，在 QQ 群发送「绑定 4821」即可绑定角色。\n绑定码 15 分钟内有效，过期重新进服即可刷新。',
+  );
+  // 自己写了「分钟」就不再补
+  assert.equal(renderKickMessage('绑定 {code}，5 分钟有效', '4821', 'Steve', 15), '绑定 4821，5 分钟有效');
+});
+
 test('群服互通：握手、绑定验证码、群消息双向转发与强制绑定', async () => {
   const config = loadConfig({ dryRun: true }, { ...process.env, QQBOT_HTTP_PORT: '0', QQBOT_DB_ENABLED: 'false' });
   config.http.port = 0;
   config.http.host = '127.0.0.1';
   const settings = new SettingsStore(config);
-  await settings.update({ mcBridge: { servers: [bridgeServer({ forceBind: true })] } });
+  await settings.update({ mcBridge: { servers: [bridgeServer({ forceBind: true, loginCodeMinutes: 7 })] } });
 
   const bindings: any[] = [];
   const db: any = new NullDatabase();
@@ -223,6 +242,7 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
     assert.ok(String(joinResult.kick_message).startsWith('先去绑定'));
     const steveCode = String(joinResult.kick_message).match(/绑定 (\d{4})/)?.[1] ?? '';
     assert.ok(/^\d{4}$/.test(steveCode), '踢出提示里应带 4 位数字绑定码');
+    assert.ok(String(joinResult.kick_message).includes('7 分钟内有效'), '踢出提示里应写明后台配置的绑定码有效期（loginCodeMinutes）');
     assert.deepEqual(hub.state()[0]!.players, ['Steve']);
     // 登录上报：玩家信息入库（名字 / UUID / IP / 服务器）
     assert.equal(playerLogins[0].platform, 'java');

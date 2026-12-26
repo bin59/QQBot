@@ -110,8 +110,10 @@ export interface McBridgeServerConfig {
   /** 登录时未绑定就踢出（插件端 service.ignore_error 要设 false 才会生效） */
   forceBind: boolean;
   bindKickMessage: string;
-  /** 绑定验证码有效期（分钟） */
+  /** 绑定验证码有效期（分钟，游戏内 /easybot bind 的 6 位码） */
   bindMinutes: number;
+  /** 数字绑定码有效期（分钟，踢出提示里的 4 位码；默认 15） */
+  loginCodeMinutes: number;
   /**
    * 绑定平台（可多选）：这台服务器的玩家会记到哪些平台的绑定里。
    * Java 基岩互通服（Geyser）两个都勾；绑定时会自动认平台（名字带 `.` 开头 → 基岩，其余 Java）。
@@ -407,8 +409,9 @@ function asChatRules(value: unknown, errors: string[]): ChatRuleSetting[] | unde
   return out;
 }
 
-const DEFAULT_BIND_KICK = '请先在 QQ 群绑定账号后再进服：在群里发送「绑定 {code}」';
+const DEFAULT_BIND_KICK = '请先在 QQ 群绑定账号后再进服：在群里发送「绑定 {code}」（{minutes} 分钟内有效）';
 const OLD_DEFAULT_BIND_KICKS = [
+  '请先在 QQ 群绑定账号后再进服：在群里发送「绑定 {code}」',
   '请先在 QQ 群绑定账号后再进服：在群里发送「绑定 你的游戏名」',
   '请先在 QQ 群绑定账号后再进服：游戏内输入 /easybot bind',
 ];
@@ -496,6 +499,9 @@ function asMcBridgeServers(value: unknown, errors: string[]): McBridgeServerConf
     };
     const minutesRaw = Number(row.bindMinutes);
     const bindMinutes = Number.isFinite(minutesRaw) && minutesRaw >= 1 && minutesRaw <= 60 ? Math.floor(minutesRaw) : 5;
+    const loginCodeRaw = Number(row.loginCodeMinutes);
+    const loginCodeMinutes = Number.isFinite(loginCodeRaw) && loginCodeRaw >= 1 && loginCodeRaw <= 120
+      ? Math.floor(loginCodeRaw) : 15;
     // 绑定平台可多选；没填 platforms 时退回旧的单个 platform 字段
     const platforms = normalizeBridgePlatforms(row.platforms !== undefined ? row.platforms : row.platform);
     if (!platforms) {
@@ -537,6 +543,7 @@ function asMcBridgeServers(value: unknown, errors: string[]): McBridgeServerConf
       forceBind: bool('forceBind', false),
       bindKickMessage,
       bindMinutes,
+      loginCodeMinutes,
       platforms,
       relayGameFormat: tpl('relayGameFormat', '游戏→QQ模板'),
       relayQQFormat: tpl('relayQQFormat', 'QQ→游戏模板'),

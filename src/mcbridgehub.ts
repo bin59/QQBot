@@ -22,15 +22,26 @@ const OP = {
   CallBack: 5,
 } as const;
 
-const RECENT_LOGIN_TTL_MS = 15 * 60_000;
+/** 数字绑定码（踢出提示里的 4 位码）默认有效期（分钟）；后台「群服互通」可按服务器改 loginCodeMinutes。 */
+export const DEFAULT_LOGIN_CODE_MINUTES = 15;
 
-/** 强制绑定踢出提示：支持 {code}（短数字绑定码）与 {player}；提示里没写 {code} 就自动补一行。 */
-function renderKickMessage(template: string, code: string, player: string): string {
+/**
+ * 强制绑定踢出提示：支持 {code}（短数字绑定码）、{player}（玩家名）、{minutes}（有效期分钟，同 {ttl}）。
+ * 提示里没写 {code} 自动补一行绑定码；没写 {minutes} 且也没提有效期/分钟/过期，自动补一行有效期说明。
+ */
+export function renderKickMessage(template: string, code: string, player: string, ttlMin = DEFAULT_LOGIN_CODE_MINUTES): string {
   const raw = String(template ?? '');
   const hasCode = raw.includes('{code}');
-  let out = raw.replace(/\{code\}/g, code || '').replace(/\{player\}/g, player || '');
+  const hasMinutes = /\{(?:minutes|ttl)\}/.test(raw);
+  let out = raw
+    .replace(/\{code\}/g, code || '')
+    .replace(/\{player\}/g, player || '')
+    .replace(/\{(?:minutes|ttl)\}/g, String(ttlMin));
   if (code && !hasCode) {
     out = (out ? out + '\n' : '') + `本次绑定码：【${code}】，在 QQ 群发送「绑定 ${code}」即可绑定角色。`;
+  }
+  if (code && !hasMinutes && !/分钟|有效期|过期/.test(out)) {
+    out = (out ? out + '\n' : '') + `绑定码 ${ttlMin} 分钟内有效，过期重新进服即可刷新。`;
   }
   return out.slice(0, 300);
 }
@@ -199,6 +210,12 @@ export class McBridgeHub {
     return this.serverConfigs().find((item) => item.id === id) ?? null;
   }
 
+  /** 这台服务器的数字绑定码有效期（分钟，默认 15；后台可配）。 */
+  private loginCodeMinutes(serverId: string): number {
+    const value = Number(this.findConfig(serverId)?.loginCodeMinutes);
+    return Number.isFinite(value) && value >= 1 && value <= 120 ? Math.floor(value) : DEFAULT_LOGIN_CODE_MINUTES;
+  }
+
   /** 后台页面用的实时状态：配置 + 在线情况 + 在线玩家 + 待绑定验证码数量。 */
   state(): BridgeServerState[] {
     return this.serverConfigs().map((cfg) => {
@@ -344,16 +361,17 @@ export class McBridgeHub {
     return String(1000 + Math.floor(Math.random() * 9000));
   }
 
-  /** 记下玩家最近一次登录尝试（名字 / UUID / IP），分配或复用 4 位数字绑定码，15 分钟内有效。 */
+  /** 记下玩家最近一次登录尝试（名字 / UUID / IP），分配或复用 4 位数字绑定码，有效期按服务器配置（默认 15 分钟）。 */
   private rememberLogin(serverId: string, playerName: string, uuid: string, ip = ''): string {
     const now = this.now();
+    const ttlMs = this.loginCodeMinutes(serverId) * 60_000;
     let bucket = this.recentLogins.get(serverId);
     if (!bucket) {
       bucket = new Map();
       this.recentLogins.set(serverId, bucket);
     }
     for (const [key, item] of bucket) {
-      if (now - item.at > RECENT_LOGIN_TTL_MS) bucket.delete(key);
+      if (now - item.at > ttlMs) bucket.delete(key);
     }
     const key = playerName.toLowerCase();
     const old = bucket.get(key);
@@ -382,8 +400,9 @@ export class McBridgeHub {
     const raw = String(target ?? '').trim();
     if (!raw) return null;
     const now = this.now();
+    const ttlMs = this.loginCodeMinutes(serverId) * 60_000;
     for (const [key, item] of bucket) {
-      if (now - item.at > RECENT_LOGIN_TTL_MS) bucket.delete(key);
+      if (now - item.at > ttlMs) bucket.delete(key);
     }
     if (/^\d{4}$/.test(raw)) {
       const byCode = [...bucket.values()].find((item) => item.code === raw);
@@ -400,16 +419,18 @@ export class McBridgeHub {
   }
 
   /** 最近尝试登录的玩家 + 绑定码（新的在前），用于错误提示里告诉玩家该发什么。 */
-  recentLoginEntries(serverId: string): Array<{ name: string; code: string }> {
+  recentLoginEntries(serverId: string): Array<{ name: string; code: string; ttlMin: number }> {
     const bucket = this.recentLogins.get(serverId);
     if (!bucket) return [];
     const now = this.now();
+    const minutes = this.loginCodeMinutes(serverId);
+    const ttlMs = minutes * 60_000;
     for (const [key, item] of bucket) {
-      if (now - item.at > RECENT_LOGIN_TTL_MS) bucket.delete(key);
+      if (now - item.at > ttlMs) bucket.delete(key);
     }
     return [...bucket.values()]
       .sort((a, b) => b.at - a.at)
-      .map((item) => ({ name: item.name, code: item.code }));
+      .map((item) => ({ name: item.name, code: item.code, ttlMin: minutes }));
   }
 
   /** 服务器上玩家绑定的 UUID 缓存（只读，仅用于给机器人绑定记录补 UUID）。 */
@@ -587,7 +608,7 @@ export class McBridgeHub {
         const kick = cfg.forceBind && !bound && cfg.enabled !== false && this.bridgeEnabled();
         this.replyCallback(conn, msg, {
           kick,
-          kick_message: kick ? renderKickMessage(cfg.bindKickMessage, code, name) : '',
+          kick_message: kick ? renderKickMessage(cfg.bindKickMessage, code, name, this.loginCodeMinutes(cfg.id)) : '',
         });
         return;
       }

@@ -5,6 +5,8 @@
 - **群内绑定改用 4 位数字码（不用记角色名）；登录信息与绑定结果写进「玩家信息」**（用户：如何改成数字替换名字，名字太难记了；绑定后玩家名字 uuid、ip 等等更新到玩家信息里面）：
   - 数字绑定码：`src/mcbridgehub.ts` 每次玩家尝试登录（含被强制绑定踢出）分配 4 位纯数字绑定码（同服最近登录内唯一、15 分钟有效）；踢出提示支持 `{code}`/`{player}` 占位符，提示里没写 `{code}` 会自动补一行「本次绑定码：【4821】，在 QQ 群发送『绑定 4821』即可绑定角色」。群里「绑定 4821」按码绑定，仍然兼容「绑定 游戏名」。
   - 默认踢出提示改为 `请先在 QQ 群绑定账号后再进服：在群里发送「绑定 {code}」`，旧默认自动迁移；后台说明同步更新。
+  - 有效期占位符：绑定踢出提示模板新增 `{minutes}`（别名 `{ttl}`），和 `{code}` / `{player}` 一样自己写在提示里；没写 `{minutes}` 且文案里也没提「分钟/有效期/过期」时自动补一行「绑定码 N 分钟内有效，过期重新进服即可刷新」。默认提示改为 `请先在 QQ 群绑定账号后再进服：在群里发送「绑定 {code}」（{minutes} 分钟内有效）`，旧默认自动迁移。
+  - 有效期可配置：每台服务器新增 `loginCodeMinutes`（数字绑定码有效期，1~120 分钟，默认 15），后台「群服互通」新增「数字绑定码有效期（分钟，踢出提示里的 4 位码）」输入框；踢出提示里的 `{minutes}`、群里发错码/找不到人时的提示与过期判断统一按该配置，按服务器生效。
   - 玩家信息：新增 `bot_mc_players` 表（platform + player_name、uuid、last_ip、last_server、qq_openid、login_count、first_seen、last_seen），`PLAYER_JOIN` 上报即 upsert（含被踢玩家），绑定成功/已绑定登录时回写 qq_openid 并补齐绑定表 uuid。`src/db/settings.ts` 新增 `recordMcPlayer` / `bindMcPlayerOwner` / `getMcPlayers` / `updateMcBindingUuid`，`deploy/schema.sql` 与启动建表同步；`GET /api/mc/players`（token）。
   - 后台「角色绑定」页新增「玩家信息（登录上报）」表：玩家 / 平台 / UUID / 最近 IP / 服务器 / 登录次数 / 最近登录 / 绑定 QQ，和绑定列表共用筛选与刷新。
   - 测试：新增数字码踢出提示、按码绑定、按名绑定、玩家信息入库与绑定归属断言；`check`/`build` 通过，测试 **553/553**。

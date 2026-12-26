@@ -705,7 +705,8 @@
                 (p === 'java' ? 'Java' : '基岩') + '</label>';
             }).join('') +
           '</div></div>' +
-          mcField('验证码有效期（分钟）', 'bindMinutes', srv.bindMinutes || 5, 'number') +
+          mcField('游戏内验证码有效期（分钟）', 'bindMinutes', srv.bindMinutes || 5, 'number') +
+          mcField('数字绑定码有效期（分钟，踢出提示里的 4 位码）', 'loginCodeMinutes', srv.loginCodeMinutes || 15, 'number') +
           mcField('QQ→游戏 转发间隔（秒，0=不限）', 'qqCooldownSec', srv.qqCooldownSec || 0, 'number') +
           mcField('群里绑定关键词（默认 绑定）', 'bindKeyword', srv.bindKeyword || '绑定') +
         '</div>' +
@@ -718,7 +719,7 @@
           mcCheck('允许游戏内绑定', 'allowBind', srv.allowBind !== false) +
           mcCheck('强制绑定（未绑定踢出）', 'forceBind', srv.forceBind === true) +
         '</div>' +
-        '<div class="field mcb-kick"><label>强制绑定踢出提示</label><input data-mc-field="bindKickMessage" value="' + esc(srv.bindKickMessage || '') + '"></div>' +
+        '<div class="field mcb-kick"><label>强制绑定踢出提示（{code} 绑定码、{player} 玩家名、{minutes} 有效期分钟）</label><input data-mc-field="bindKickMessage" value="' + esc(srv.bindKickMessage || '') + '"></div>' +
         '<div class="mcb-grid mcb-tpl" style="margin-top:10px">' +
           mcField('游戏→QQ 模板（{server} {player} {message}）', 'relayGameFormat', srv.relayGameFormat || '') +
           mcField('QQ→游戏 模板（{server} {name} {content}）', 'relayQQFormat', srv.relayQQFormat || '') +
@@ -766,6 +767,7 @@
     if (!field) return;
     if (target.type === 'checkbox') srv[field] = target.checked;
     else if (field === 'bindMinutes') srv[field] = Number(target.value) || 5;
+    else if (field === 'loginCodeMinutes') srv[field] = Number(target.value) || 15;
     else if (field === 'qqCooldownSec') srv[field] = Number(target.value) || 0;
     else if (field === 'qqBlockWords' || field === 'gameBlockWords') srv[field] = target.value;
     else srv[field] = target.value;
@@ -788,6 +790,7 @@
         forceBind: s.forceBind === true,
         bindKickMessage: s.bindKickMessage || '',
         bindMinutes: Number(s.bindMinutes) || 5,
+        loginCodeMinutes: Number(s.loginCodeMinutes) || 15,
         platforms: (s.platforms && s.platforms.length) ? s.platforms : ['java'],
         relayGameFormat: s.relayGameFormat || '',
         relayQQFormat: s.relayQQFormat || '',
@@ -845,8 +848,8 @@
     mcBridgeState.servers.push({
       id: 'server' + n, name: '新服务器 ' + n, token: mcToken(), groupOpenid: '',
       relayGameToQQ: true, relayQQToGame: true, relayJoinLeave: true, relayDeath: true,
-      allowBind: true, forceBind: false, bindKickMessage: '请先在 QQ 群绑定账号后再进服：在群里发送「绑定 {code}」',
-      bindMinutes: 5, platforms: ['java'], enabled: true, relayGameFormat: '', relayQQFormat: '',
+      allowBind: true, forceBind: false, bindKickMessage: '请先在 QQ 群绑定账号后再进服：在群里发送「绑定 {code}」（{minutes} 分钟内有效）',
+      bindMinutes: 5, loginCodeMinutes: 15, platforms: ['java'], enabled: true, relayGameFormat: '', relayQQFormat: '',
       joinFormat: '', leaveFormat: '', deathFormat: '', bindSuccessReply: '',
       qqBlockWords: [], gameBlockWords: [], qqCooldownSec: 0, bindKeyword: '绑定',
       connected: false, players: [], pendingBinds: 0

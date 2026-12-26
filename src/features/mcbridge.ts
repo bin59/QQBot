@@ -12,7 +12,7 @@ import type { Logger } from '../logger';
 import type { Plugin } from '../plugins';
 import { DEFAULT_BRIDGE_TEMPLATES, type McBridgeServerConfig } from '../settings';
 import type { MessageContext } from '../types';
-import type { BridgeGameEvent, McBridgeHub } from '../mcbridgehub';
+import { DEFAULT_LOGIN_CODE_MINUTES, type BridgeGameEvent, type McBridgeHub } from '../mcbridgehub';
 
 /** 模板占位符替换：`{name}` → vars.name；不认识的占位符原样保留。 */
 export function fillBridgeTemplate(template: string, vars: Record<string, string>): string {
@@ -199,14 +199,15 @@ export function createMcBridgePlugin(hub: McBridgeHub, db: BotDatabase, logger: 
           }
           if (!cfg || !recent) {
             if (/^\d{4,12}$/.test(target)) {
-              await bot.reply(ctx, '验证码不存在或已过期，请在游戏内重新输入 /easybot bind 获取新的验证码。');
+              await bot.reply(ctx, '验证码不存在或已过期（绑定码有效期可在后台「群服互通」按服务器设置），重新进一次服务器即可刷新。');
               return true;
             }
             const entries = mapped.flatMap((item) => hub.recentLoginEntries(item.id).slice(0, 5));
+            const ttlMin = entries[0]?.ttlMin ?? DEFAULT_LOGIN_CODE_MINUTES;
             const hint = entries.length
-              ? `最近尝试进服的玩家：${entries.map((e) => `「${e.name}」→ 绑定 ${e.code}`).join('、')}。`
+              ? `最近尝试进服的玩家（绑定码 ${ttlMin} 分钟内有效，过期重新进服刷新）：${entries.map((e) => `「${e.name}」→ 绑定 ${e.code}`).join('、')}。`
               : '';
-            await bot.reply(ctx, `没找到绑定码或最近尝试进服的玩家「${target}」。请先让角色进一次服务器（未绑定会被踢出，踢出提示里有 4 位数字绑定码），再到群里发送「绑定 数字」或「绑定 角色名」；${hint}`);
+            await bot.reply(ctx, `没找到绑定码或最近尝试进服的玩家「${target}」。请先让角色进一次服务器（未绑定会被踢出，踢出提示里有 4 位数字绑定码，${ttlMin} 分钟内有效），再到群里发送「绑定 数字」或「绑定 角色名」；${hint}`);
             return true;
           }
           playerName = recent.name;
