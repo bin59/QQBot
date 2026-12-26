@@ -1098,20 +1098,21 @@
                     placeholder="按群友 / 角色名筛选"
                     style="width: 200px"
                   />
+                  <select class="tbl-size" id="mcBindSize" title="每页显示条数"></select>
                   <button class="btn sm" id="reloadMcBtn">刷新</button>
                 </div>
               </div>
               <div class="card table-wrap" style="margin-top: 10px">
-                <table>
+                <table id="mcBindTable">
                   <thead>
                     <tr>
-                      <th>ID</th>
-                      <th>群友</th>
-                      <th>平台</th>
-                      <th>角色名</th>
-                      <th>UUID</th>
-                      <th>绑定人</th>
-                      <th>时间</th>
+                      <th><button type="button" class="th-sort" data-sort="id">ID<span class="th-arrow">↕</span></button></th>
+                      <th><button type="button" class="th-sort" data-sort="memberName">群友<span class="th-arrow">↕</span></button></th>
+                      <th><button type="button" class="th-sort" data-sort="platform">平台<span class="th-arrow">↕</span></button></th>
+                      <th><button type="button" class="th-sort" data-sort="playerName">角色名<span class="th-arrow">↕</span></button></th>
+                      <th><button type="button" class="th-sort" data-sort="uuid">UUID<span class="th-arrow">↕</span></button></th>
+                      <th><button type="button" class="th-sort" data-sort="boundBy">绑定人<span class="th-arrow">↕</span></button></th>
+                      <th><button type="button" class="th-sort" data-sort="boundAt">时间<span class="th-arrow">↕</span></button></th>
                       <th>操作</th>
                     </tr>
                   </thead>
@@ -1122,6 +1123,16 @@
                   </tbody>
                 </table>
               </div>
+              <div class="tbl-pager" id="mcBindPager">
+                <span class="hint" id="mcBindInfo">—</span>
+                <div class="tbl-pager-btns">
+                  <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                  <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                  <span class="pg-now" id="mcBindPage">1 / 1</span>
+                  <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                  <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
+                </div>
+              </div>
               <div class="hint">
                 一个 QQ 默认可绑 1 个 Java + 1 个基岩；同一角色只能被一个 QQ
                 绑定。
@@ -1129,19 +1140,22 @@
             </div>
 
             <div class="section">
-              <h2>玩家信息（登录上报）</h2>
-              <div class="card table-wrap">
-                <table>
+              <div class="btn-row" style="justify-content: space-between">
+                <h2 style="margin: 0">玩家信息（登录上报）</h2>
+                <select class="tbl-size" id="mcPlayerSize" title="每页显示条数"></select>
+              </div>
+              <div class="card table-wrap" style="margin-top: 10px">
+                <table id="mcPlayerTable">
                   <thead>
                     <tr>
-                      <th>玩家</th>
-                      <th>平台</th>
-                      <th>UUID</th>
-                      <th>最近 IP</th>
-                      <th>服务器</th>
-                      <th>登录次数</th>
-                      <th>最近登录</th>
-                      <th>绑定 QQ</th>
+                      <th><button type="button" class="th-sort" data-sort="playerName">玩家<span class="th-arrow">↕</span></button></th>
+                      <th><button type="button" class="th-sort" data-sort="platform">平台<span class="th-arrow">↕</span></button></th>
+                      <th><button type="button" class="th-sort" data-sort="uuid">UUID<span class="th-arrow">↕</span></button></th>
+                      <th><button type="button" class="th-sort" data-sort="lastIp">最近 IP<span class="th-arrow">↕</span></button></th>
+                      <th><button type="button" class="th-sort" data-sort="lastServer">服务器<span class="th-arrow">↕</span></button></th>
+                      <th><button type="button" class="th-sort" data-sort="loginCount">登录次数<span class="th-arrow">↕</span></button></th>
+                      <th><button type="button" class="th-sort" data-sort="lastSeen">最近登录<span class="th-arrow">↕</span></button></th>
+                      <th><button type="button" class="th-sort" data-sort="memberName">绑定 QQ<span class="th-arrow">↕</span></button></th>
                     </tr>
                   </thead>
                   <tbody id="mcPlayerBody">
@@ -1150,6 +1164,16 @@
                     </tr>
                   </tbody>
                 </table>
+              </div>
+              <div class="tbl-pager" id="mcPlayerPager">
+                <span class="hint" id="mcPlayerInfo">—</span>
+                <div class="tbl-pager-btns">
+                  <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                  <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                  <span class="pg-now" id="mcPlayerPage">1 / 1</span>
+                  <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                  <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
+                </div>
               </div>
               <div class="hint">
                 玩家每次进服（含被强制绑定踢出）插件上报的名字 / UUID / IP
@@ -1203,15 +1227,18 @@
                   </form>
                 </div>
                 <div class="card">
-                  <h3>绑定名额</h3>
+                  <div class="btn-row" style="justify-content: space-between">
+                    <h3 style="margin: 0">绑定名额</h3>
+                    <select class="tbl-size" id="mcQuotaSize" title="每页显示条数"></select>
+                  </div>
                   <div class="card table-wrap" style="margin-top: 10px">
-                    <table>
+                    <table id="mcQuotaTable">
                       <thead>
                         <tr>
-                          <th>群友</th>
-                          <th>Java</th>
-                          <th>基岩</th>
-                          <th>备注</th>
+                          <th><button type="button" class="th-sort" data-sort="memberName">群友<span class="th-arrow">↕</span></button></th>
+                          <th><button type="button" class="th-sort" data-sort="javaLimit">Java<span class="th-arrow">↕</span></button></th>
+                          <th><button type="button" class="th-sort" data-sort="bedrockLimit">基岩<span class="th-arrow">↕</span></button></th>
+                          <th><button type="button" class="th-sort" data-sort="note">备注<span class="th-arrow">↕</span></button></th>
                         </tr>
                       </thead>
                       <tbody id="mcQuotaBody">
@@ -1220,6 +1247,16 @@
                         </tr>
                       </tbody>
                     </table>
+                  </div>
+                  <div class="tbl-pager" id="mcQuotaPager">
+                    <span class="hint" id="mcQuotaInfo">—</span>
+                    <div class="tbl-pager-btns">
+                      <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                      <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                      <span class="pg-now" id="mcQuotaPage">1 / 1</span>
+                      <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                      <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
+                    </div>
                   </div>
                   <div class="hint">
                     没有单独配置的 QQ 使用全局默认名额（见设置页）。
@@ -2777,10 +2814,11 @@
                 <option value="received">👥 群友人气榜（收到的好感）</option>
                 <option value="pairs">💞 群友 CP 榜（单条关系）</option>
               </select>
+              <select class="tbl-size" id="favorBoardSize" title="每页显示条数"></select>
               <span class="hint" id="favorBoardHint">加载中…</span>
             </div>
             <div class="card table-wrap" style="margin-top: 10px">
-              <table class="member-table">
+              <table class="member-table" id="favorBoardTable">
                 <thead id="favorBoardHead"></thead>
                 <tbody id="favorBoardBody">
                   <tr>
@@ -2788,6 +2826,16 @@
                   </tr>
                 </tbody>
               </table>
+            </div>
+            <div class="tbl-pager" id="favorBoardPager">
+              <span class="hint" id="favorBoardInfo">—</span>
+              <div class="tbl-pager-btns">
+                <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                <span class="pg-now" id="favorBoardPage">1 / 1</span>
+                <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
+              </div>
             </div>
 
             <h2 style="margin: 18px 0 10px">好感流水</h2>
@@ -2802,23 +2850,19 @@
                 id="favorLogKeyword"
                 placeholder="筛选名字 / 来源 / 留言"
               />
-              <select id="favorLogLimit">
-                <option value="50">最近 50 条</option>
-                <option value="100">最近 100 条</option>
-                <option value="200">最近 200 条</option>
-              </select>
+              <select class="tbl-size" id="favorLogSize" title="每页显示条数"></select>
             </div>
             <div class="card table-wrap" style="margin-top: 10px">
-              <table class="member-table">
+              <table class="member-table" id="favorLogTable">
                 <thead>
                   <tr>
-                    <th>类型</th>
-                    <th>来源</th>
-                    <th>对象</th>
-                    <th>加分</th>
-                    <th>原因</th>
-                    <th>留言</th>
-                    <th>时间</th>
+                    <th><button type="button" class="th-sort" data-sort="kind">类型<span class="th-arrow">↕</span></button></th>
+                    <th><button type="button" class="th-sort" data-sort="fromName">来源<span class="th-arrow">↕</span></button></th>
+                    <th><button type="button" class="th-sort" data-sort="toName">对象<span class="th-arrow">↕</span></button></th>
+                    <th><button type="button" class="th-sort" data-sort="delta">加分<span class="th-arrow">↕</span></button></th>
+                    <th><button type="button" class="th-sort" data-sort="reason">原因<span class="th-arrow">↕</span></button></th>
+                    <th><button type="button" class="th-sort" data-sort="message">留言<span class="th-arrow">↕</span></button></th>
+                    <th><button type="button" class="th-sort" data-sort="createdAt">时间<span class="th-arrow">↕</span></button></th>
                   </tr>
                 </thead>
                 <tbody id="favorLogBody">
@@ -2827,6 +2871,16 @@
                   </tr>
                 </tbody>
               </table>
+            </div>
+            <div class="tbl-pager" id="favorLogPager">
+              <span class="hint" id="favorLogInfo">—</span>
+              <div class="tbl-pager-btns">
+                <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                <span class="pg-now" id="favorLogPage">1 / 1</span>
+                <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
+              </div>
             </div>
             <div class="hint">
               加分规则：签到 +5、钓鱼 +3、抽卡 +2、成语接龙 +2、聊天 / AI 对话

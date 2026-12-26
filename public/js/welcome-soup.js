@@ -382,10 +382,15 @@
     funConfig.picked = funConfigPicked();
   };
   loadFunDigestConfig();
-  $('favorBoardKind').onchange = loadFavorBoard;
-  $('favorLogKind').onchange = loadFavorLogs;
-  $('favorLogLimit').onchange = loadFavorLogs;
-  $('favorLogKeyword').onkeydown = function (event) { if (event.key === 'Enter') loadFavorLogs(); };
+  $('favorBoardKind').onchange = function () { favorState.board.page = 1; loadFavorBoard(); };
+  $('favorBoardSize').onchange = function () { tblSetSize('favorBoard', favorState.board, this.value); loadFavorBoard(); };
+  $('favorLogKind').onchange = function () { favorState.log.page = 1; loadFavorLogs(); };
+  $('favorLogSize').onchange = function () { tblSetSize('favorLog', favorState.log, this.value); loadFavorLogs(); };
+  $('favorLogKeyword').onkeydown = function (event) {
+    if (event.key !== 'Enter') return;
+    favorState.log.page = 1;
+    loadFavorLogs();
+  };
   $('reloadGachaBtn').onclick = loadGacha;
   $('gachaMember').onchange = function () { $('gachaUser').value = $('gachaMember').value; loadGacha(); };
   $('gachaMember').onkeydown = function (event) {

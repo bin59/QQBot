@@ -1,8 +1,8 @@
 /**
  * 网页后台「好感度」接口：
  *   GET /api/favor/overview  概览 + 规则
- *   GET /api/favor/boards    三类榜单（bot / received / pairs），统一用 limit/offset
- *   GET /api/favor/logs      好感流水（按类型、关键词筛选，倒序分页）
+ *   GET /api/favor/boards    三类榜单（bot / received / pairs），统一用 limit/offset + sort/order
+ *   GET /api/favor/logs      好感流水（按类型、关键词筛选，倒序分页 + sort/order）
  */
 import type { BotDatabase, FavorBotRow, FavorPairRow, FavorReceivedRow } from '../db';
 import type { Logger } from '../logger';
@@ -59,12 +59,14 @@ export async function handleFavorApi(input: FavorApiInput): Promise<FavorApiResu
   if (pathname === '/api/favor/boards') {
     const rawKind = String(query.get('kind') ?? '').toLowerCase();
     const kind = rawKind === 'received' || rawKind === 'pairs' ? rawKind : 'bot';
-    const limit = clampLimit(query.get('limit'), 20, 100);
+    const limit = clampLimit(query.get('limit'), 20, 1000);
     const offset = clampOffset(query.get('offset'));
+    const sort = String(query.get('sort') ?? '').trim();
+    const order = String(query.get('order') ?? '').trim().toLowerCase() === 'asc' ? 'asc' : 'desc';
 
     if (kind === 'received') {
       const [rows, total] = await Promise.all([
-        db.listFavorReceived(limit, offset),
+        db.listFavorReceived(limit, offset, sort, order),
         db.countFavorReceived(),
       ]);
       return ok({
@@ -78,7 +80,7 @@ export async function handleFavorApi(input: FavorApiInput): Promise<FavorApiResu
 
     if (kind === 'pairs') {
       const [rows, total] = await Promise.all([
-        db.listFavorPairs(limit, offset),
+        db.listFavorPairs(limit, offset, sort, order),
         db.countFavorPairs(),
       ]);
       return ok({
@@ -96,7 +98,7 @@ export async function handleFavorApi(input: FavorApiInput): Promise<FavorApiResu
     }
 
     const [rows, total] = await Promise.all([
-      db.listBotFavors(limit, offset),
+      db.listBotFavors(limit, offset, sort, order),
       db.countBotFavors(),
     ]);
     return ok({
@@ -116,9 +118,11 @@ export async function handleFavorApi(input: FavorApiInput): Promise<FavorApiResu
     const kind = String(query.get('kind') ?? '').trim();
     const keyword = String(query.get('keyword') ?? '').trim();
     const openid = String(query.get('openid') ?? '').trim();
-    const limit = clampLimit(query.get('limit'), 50, 200);
+    const limit = clampLimit(query.get('limit'), 50, 1000);
     const offset = clampOffset(query.get('offset'));
-    const result = await db.queryFavorLogs({ kind, keyword, openid, limit, offset });
+    const sort = String(query.get('sort') ?? '').trim();
+    const order = String(query.get('order') ?? '').trim().toLowerCase() === 'asc' ? 'asc' : 'desc';
+    const result = await db.queryFavorLogs({ kind, keyword, openid, limit, offset, sort, order });
     return ok({ total: result.total, rows: result.rows });
   }
 

@@ -92,9 +92,19 @@ function memoryFavorDb() {
       });
       return { added, score, todayScore };
     },
-    async listBotFavors(limit = 10, offset = 0) {
+    async listBotFavors(limit = 10, offset = 0, sort = '', order = '') {
+      const dir = order === 'asc' ? 1 : -1;
+      const key = ['name', 'score', 'level', 'todayScore', 'lastGainAt'].includes(sort) ? (sort === 'level' ? 'score' : sort) : '';
       return [...botFavors.values()].filter((row) => row.score > 0)
-        .sort((a, b) => b.score - a.score || b.todayScore - a.todayScore)
+        .sort((a: any, b: any) => {
+          if (key) {
+            const av = a[key] ?? '', bv = b[key] ?? '';
+            const cmp = typeof av === 'number' && typeof bv === 'number'
+              ? av - bv : String(av).localeCompare(String(bv));
+            if (cmp) return cmp * dir;
+          }
+          return b.score - a.score || b.todayScore - a.todayScore;
+        })
         .slice(offset, offset + limit);
     },
     async countBotFavors() { return [...botFavors.values()].filter((row) => row.score > 0).length; },
@@ -121,24 +131,50 @@ function memoryFavorDb() {
         day: input.day, createdAt: `${input.day} 12:00:00`, ts: nowMs,
       });
     },
-    async queryFavorLogs(query: { kind?: string; openid?: string; keyword?: string; limit?: number; offset?: number } = {}) {
+    async queryFavorLogs(query: { kind?: string; openid?: string; keyword?: string; limit?: number; offset?: number; sort?: string; order?: string } = {}) {
       const filtered = logs.filter((log) => {
         if (query.kind && log.kind !== query.kind) return false;
         if (query.openid && ![log.fromOpenid, log.toOpenid].includes(query.openid)
           && !log.fromName.includes(query.openid) && !log.toName.includes(query.openid)) return false;
         if (query.keyword && !`${log.fromName}${log.toName}${log.reason}${log.message}`.includes(query.keyword)) return false;
         return true;
-      }).sort((a, b) => b.id - a.id);
-      const limit = query.limit ?? 50;
+      });
+      const keyMap: Record<string, string> = {
+        kind: 'kind', fromName: 'fromName', from: 'fromName', toName: 'toName', delta: 'delta',
+        reason: 'reason', message: 'message', createdAt: 'createdAt', time: 'createdAt',
+      };
+      const key = keyMap[String(query.sort || '')];
+      const dir = query.order === 'asc' ? 1 : -1;
+      filtered.sort((a: any, b: any) => {
+        if (key) {
+          const av = a[key] ?? '', bv = b[key] ?? '';
+          const cmp = typeof av === 'number' && typeof bv === 'number'
+            ? av - bv : String(av).localeCompare(String(bv));
+          if (cmp) return cmp * dir;
+        }
+        return b.id - a.id;
+      });
+      const limit = Math.max(1, Math.min(1000, query.limit ?? 50));
       const offset = query.offset ?? 0;
       return { total: filtered.length, rows: filtered.slice(offset, offset + limit) };
     },
-    async listFavorPairs(limit = 10, offset = 0) {
+    async listFavorPairs(limit = 10, offset = 0, sort = '', order = '') {
+      const dir = order === 'asc' ? 1 : -1;
+      const key = ['pair', 'fromName', 'toName', 'score', 'level', 'totalGiven', 'lastDate'].includes(sort)
+        ? ({ pair: 'fromName', level: 'score' } as Record<string, string>)[sort] || sort : '';
       return [...pairs.values()].filter((row) => row.score > 0)
-        .sort((a, b) => b.score - a.score || b.totalGiven - a.totalGiven).slice(offset, offset + limit);
+        .sort((a: any, b: any) => {
+          if (key) {
+            const av = a[key] ?? '', bv = b[key] ?? '';
+            const cmp = typeof av === 'number' && typeof bv === 'number'
+              ? av - bv : String(av).localeCompare(String(bv));
+            if (cmp) return cmp * dir;
+          }
+          return b.score - a.score || b.totalGiven - a.totalGiven;
+        }).slice(offset, offset + limit);
     },
     async countFavorPairs() { return [...pairs.values()].filter((row) => row.score > 0).length; },
-    async listFavorReceived(limit = 10, offset = 0) {
+    async listFavorReceived(limit = 10, offset = 0, sort = '', order = '') {
       const grouped = new Map<string, { openid: string; name: string; received: number; givers: number }>();
       for (const row of pairs.values()) {
         if (row.score <= 0) continue;
@@ -147,7 +183,17 @@ function memoryFavorDb() {
         item.givers += 1;
         grouped.set(row.toOpenid, item);
       }
-      return [...grouped.values()].sort((a, b) => b.received - a.received || b.givers - a.givers).slice(offset, offset + limit);
+      const dir = order === 'asc' ? 1 : -1;
+      const key = ['name', 'received', 'givers'].includes(sort) ? sort : '';
+      return [...grouped.values()].sort((a: any, b: any) => {
+        if (key) {
+          const av = a[key] ?? '', bv = b[key] ?? '';
+          const cmp = typeof av === 'number' && typeof bv === 'number'
+            ? av - bv : String(av).localeCompare(String(bv));
+          if (cmp) return cmp * dir;
+        }
+        return b.received - a.received || b.givers - a.givers;
+      }).slice(offset, offset + limit);
     },
     async countFavorReceived() { return (await db.listFavorReceived(10000, 0)).length; },
     async getFavorReceivedOf(openid: string) {
@@ -641,6 +687,75 @@ test('接口：好感度概览、三类榜单与流水筛选', async () => {
 
     const unauthorized = await fetch(`${base}/api/favor/overview`);
     assert.equal(unauthorized.status, 401);
+  } finally {
+    server.stop();
+  }
+});
+test('接口：好感度榜单与流水支持列排序和 1000 条分页', async () => {
+  const env = {
+    ...process.env,
+    QQBOT_HTTP_PORT: '0',
+    QQBOT_HTTP_TOKEN: 'favor-sort-token',
+    QQBOT_DB_ENABLED: 'false',
+  };
+  const cfg = loadConfig({ dryRun: true }, env);
+  const bot = new QQBot(cfg, logger);
+  bot.logger = logger;
+  const mem = memoryFavorDb();
+  const day = today();
+  await mem.raw.addBotFavor({ openid: 'U1', name: 'Alice', delta: 5, today: day, dailyCap: 50 });
+  await mem.raw.addBotFavor({ openid: 'U2', name: 'Bob', delta: 20, today: day, dailyCap: 50 });
+  await mem.raw.addBotFavor({ openid: 'U3', name: 'Cara', delta: 12, today: day, dailyCap: 50 });
+  await mem.raw.addFavorPair({ fromOpenid: 'U1', fromName: 'Alice', toOpenid: 'U2', toName: 'Bob', delta: 3, today: day });
+  await mem.raw.addFavorPair({ fromOpenid: 'U1', fromName: 'Alice', toOpenid: 'U2', toName: 'Bob', delta: 3, today: day });
+  await mem.raw.addFavorPair({ fromOpenid: 'U2', fromName: 'Bob', toOpenid: 'U1', toName: 'Alice', delta: 3, today: day });
+  await mem.raw.addFavorPair({ fromOpenid: 'U3', fromName: 'Cara', toOpenid: 'U2', toName: 'Bob', delta: 5, today: day });
+  for (const [name, delta] of [['Alice', 5], ['Bob', 20], ['Cara', 12]] as const) {
+    await mem.raw.insertFavorLog({
+      kind: 'bot', fromOpenid: 'U1', fromName: name, toOpenid: 'bot', toName: '机器人',
+      delta, reason: '签到', scene: 'group', groupOpenid: 'G1', day,
+    });
+  }
+  bot.db = mem.db;
+
+  const server = new LocalHttpServer(bot, logger);
+  server.start();
+  const base = `http://127.0.0.1:${await waitPort(server)}`;
+  const headers = { 'X-Local-Token': 'favor-sort-token', 'Content-Type': 'application/json' };
+  const get = async (path: string) => (await fetch(base + path, { headers })).json();
+
+  try {
+    const botNameAsc = await get('/api/favor/boards?kind=bot&sort=name&order=asc&limit=1000');
+    assert.equal(botNameAsc.total, 3);
+    assert.deepEqual(botNameAsc.rows.map((r: any) => r.name), ['Alice', 'Bob', 'Cara']);
+
+    const botScoreAsc = await get('/api/favor/boards?kind=bot&sort=score&order=asc&limit=1000');
+    assert.deepEqual(botScoreAsc.rows.map((r: any) => r.score), [5, 12, 20]);
+
+    const botDefault = await get('/api/favor/boards?kind=bot&limit=2');
+    assert.deepEqual(botDefault.rows.map((r: any) => r.name), ['Bob', 'Cara']);
+
+    const receivedDesc = await get('/api/favor/boards?kind=received&limit=1000');
+    assert.deepEqual(receivedDesc.rows.map((r: any) => [r.name, r.received, r.givers]), [['Bob', 11, 2], ['Alice', 3, 1]]);
+
+    const receivedNameDesc = await get('/api/favor/boards?kind=received&sort=name&order=desc&limit=1000');
+    assert.deepEqual(receivedNameDesc.rows.map((r: any) => r.name), ['Bob', 'Alice']);
+
+    const pairsTotal = await get('/api/favor/boards?kind=pairs&sort=totalGiven&order=desc&limit=1000');
+    assert.equal(pairsTotal.rows[0].fromName, 'Alice');
+    assert.equal(pairsTotal.rows[0].totalGiven, 2);
+
+    const logsAsc = await get('/api/favor/logs?sort=delta&order=asc&limit=1000');
+    assert.equal(logsAsc.total, 3);
+    assert.equal(logsAsc.rows.length, 3);
+    assert.deepEqual(logsAsc.rows.map((r: any) => r.delta), [5, 12, 20]);
+
+    const logsPage = await get('/api/favor/logs?sort=delta&order=desc&limit=2&offset=1');
+    assert.equal(logsPage.total, 3);
+    assert.deepEqual(logsPage.rows.map((r: any) => r.delta), [12, 5]);
+
+    const logsUnknownSort = await get('/api/favor/logs?sort=unknown&order=asc&limit=1000');
+    assert.equal(logsUnknownSort.rows.length, 3);
   } finally {
     server.stop();
   }

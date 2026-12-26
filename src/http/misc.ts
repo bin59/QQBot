@@ -49,14 +49,14 @@ export async function getApiUsage(this: LocalHttpServer, ctx: RouteContext): Pro
 export async function getApiMcBindings(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
   const { req, res, url, method } = ctx;
         const qq = url.searchParams.get('qq')?.trim() || undefined;
-        const limit = clampLimit(url.searchParams.get('limit'), 200, 500);
+        const limit = clampLimit(url.searchParams.get('limit'), 200, 1000);
         json(res, 200, { ok: true, bindings: await this.bot.db.getMcBindings(qq, limit) });
         return;
 }
 
 export async function getApiMcPlayers(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
   const { req, res, url, method } = ctx;
-        const limit = clampLimit(url.searchParams.get('limit'), 200, 500);
+        const limit = clampLimit(url.searchParams.get('limit'), 200, 1000);
         json(res, 200, { ok: true, players: await this.bot.db.getMcPlayers(limit) });
         return;
 }
@@ -67,7 +67,8 @@ export async function getApiMcQuota(this: LocalHttpServer, ctx: RouteContext): P
         if (qq) {
           json(res, 200, { ok: true, quota: await this.bot.db.getMcQuota(qq) });
         } else {
-          json(res, 200, { ok: true, quotas: await this.bot.db.getMcQuotas(200) });
+          const limit = clampLimit(url.searchParams.get('limit'), 200, 1000);
+          json(res, 200, { ok: true, quotas: await this.bot.db.getMcQuotas(limit) });
         }
         return;
 }

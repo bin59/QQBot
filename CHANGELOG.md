@@ -1,5 +1,15 @@
 # 变更记录
 
+## 2.85.12 (2026-12-26)
+
+- **后台 MC 绑定、玩家、好感度长列表分页 + 全列排序**（用户：数据太长翻不到头、不好看，要能设分页、档位最多 1000；所有列表的列都可以排序）：
+  - 分页：每页条数档位 `10 / 20 / 50 / 100 / 200 / 500 / 1000`（上限 1000），默认 MC 绑定 / 玩家信息 / 名额 / 好感榜 20 条、好感流水 50 条；底部统一「首页 / 上一页 / 下一页 / 末页」+ 「共 N 条 · 第 a–b 条 · 第 x / y 页」，每页条数与排序列写入 localStorage（`qqbot.tbl.*`），刷新后保持；筛选 / 搜索 / 切换榜单自动回第 1 页。
+  - 排序：所有可排序列点击表头切换升 / 降序（数字与时间列首次默认降序，▲/▼ 指示 + `aria-sort`），当前排序列高亮；MC 绑定 / 玩家信息 / 名额 / 好感榜 / 好感流水的排序列都由后端白名单映射（防 SQL 注入，未知列自动忽略）。
+  - 后端：`src/db/settings.ts` 的 `getMcBindings` / `getMcPlayers` limit 上限 500→1000，`getMcQuotas` 支持 `limit`（默认 100，上限 1000）；`src/http/misc.ts` `/api/mc/bindings`、`/api/mc/players`、`/api/mc/quota` 上限 1000（`/api/mc/quota` 新增 `?limit`）；`src/db/fun.ts` 的 `listBotFavors` / `queryFavorLogs` / `listFavorPairs` / `listFavorReceived` 新增 `sort` / `order`；`src/features/favorapi.ts` `/api/favor/boards`、`/api/favor/logs` limit 上限提至 1000 并透传 `sort` / `order`。
+  - 前端：`public/js/core.js` 新增通用表格分页 / 排序工具（`TBL_PAGE_SIZES`、`tblReadPref/tblSavePref`、`tblSortRows/tblSlice/tblPaintSort/tblPaintPager`、`tblWirePager/tblWireSort`）；`public/admin.css` 新增 `.th-sort`、`.th-arrow`、`.tbl-size`、`.tbl-pager` 等样式；`public/index.html` 为 MC 绑定（角色绑定 / 玩家信息（登录上报） / 绑定名额）与好感度（榜单 / 流水）表格补 `th-sort` 表头、每页条数下拉与分页条 DOM；`public/js/commands.js` 重写 `loadMcBind()`（三表并行拉取 `?limit=1000`，前端排序 / 分页 / 筛选）；`public/js/records.js` 好感榜与流水按列定义渲染表头并透传 `sort/order`；`public/js/welcome-soup.js` 绑定好感度筛选与条数下拉并重置页码。
+  - BlockJournal 玩家面板（`Players.vue`）：列表底部新增分页条（「第 x–y 名 · 共 N 人」+ « / ‹ 上一页 / now x / y / 下一页 › / »），头部新增每页条数下拉（10~1000，默认 20，localStorage `bj.players.pageSize`），筛选 / 排序 / 条数变化回第 1 页；已重建 `public/bj-portal/portal.js` + `assets/portal.css`。
+  - 测试：`tests/favor.test.ts` 新增「接口：好感度榜单与流水支持列排序和 1000 条分页」（榜单 / 人气榜 / CP 榜 / 流水各列排序 + 翻页 + 未知 sort 忽略）；无头浏览器验证 MC 绑定 101 条 6 页、好感榜 35 人 2 页、流水 366 条 8 页、玩家 130 人 7 页，列排序 / 翻页 / 1000 档 / 筛选均正常；check / build 通过，全量测试 **556/556**。
+
 ## 2.85.11 (2026-12-26)
 
 - **群服互通后台去掉顶部三段说明文字**（用户：我不需要这些说明文字）：`public/index.html` 删除「沿用现有 EasyBot 2.x 服务端插件…」「群内 MC 指令：…」「插件 config.yml 改两处…」三段 `.hint` 说明，仅保留隐藏占位 `<span id="mcBridgeUrl" hidden>` 供 `svLoadBridge()` 赋值，不再中断脚本。

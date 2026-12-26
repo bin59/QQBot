@@ -292,16 +292,25 @@ export async function getLastFavorGiftAgo(this: Database, fromOpenid: string): P
     return value === null || value === undefined ? null : Math.max(0, Number(value));
   }
 
-/** 机器人好感榜（只列有分的），按分数倒序。 */
-export async function listBotFavors(this: Database, limit = 10, offset = 0): Promise<FavorBotRow[]> {
-    const size = Math.max(1, Math.min(500, Math.trunc(limit)));
+/** 机器人好感榜（只列有分的）；默认按分数倒序，可按列排序。 */
+export async function listBotFavors(this: Database, limit = 10, offset = 0, sort = '', order = ''): Promise<FavorBotRow[]> {
+    const size = Math.max(1, Math.min(1000, Math.trunc(limit)));
     const skip = Math.max(0, Math.trunc(offset));
+    const columns: Record<string, string> = {
+      name: '`name`', score: '`score`', level: '`score`',
+      todayScore: '`today_score`', lastGainAt: '`last_gain_at`',
+    };
+    const col = columns[String(sort || '')];
+    const dir = order === 'asc' ? 'ASC' : 'DESC';
+    const orderBy = col
+      ? `${col} ${dir}, \`score\` DESC, \`today_score\` DESC, \`updated_at\` ASC`
+      : '`score` DESC, `today_score` DESC, `updated_at` ASC';
     const rows = await this.q<RowDataPacket[]>(
       `SELECT \`openid\`, \`name\`, \`score\`, \`today_score\` AS \`todayScore\`,
               DATE_FORMAT(\`today_date\`, '%Y-%m-%d') AS \`todayDate\`,
               DATE_FORMAT(\`last_gain_at\`, '%Y-%m-%d %H:%i:%s') AS \`lastGainAt\`
        FROM ${this.t('favor_bot')} WHERE \`score\` > 0
-       ORDER BY \`score\` DESC, \`today_score\` DESC, \`updated_at\` ASC LIMIT ${size} OFFSET ${skip}`,
+       ORDER BY ${orderBy} LIMIT ${size} OFFSET ${skip}`,
     );
     return rows.map((row) => ({
       openid: String(row.openid ?? ''),
@@ -394,6 +403,7 @@ export async function insertFavorLog(this: Database, input: {
 /** 好感流水检索：按类型、涉及的人、关键词（名字/来源/留言）筛选，倒序分页。 */
 export async function queryFavorLogs(this: Database, query: {
     kind?: string; openid?: string; keyword?: string; limit?: number; offset?: number;
+    sort?: string; order?: string;
   } = {}): Promise<Paged<FavorLogRow>> {
     const where: string[] = [];
     const params: Array<string | number> = [];
@@ -412,8 +422,16 @@ export async function queryFavorLogs(this: Database, query: {
       params.push(like, like, like, like);
     }
     const clause = where.length ? ` WHERE ${where.join(' AND ')}` : '';
-    const limit = Math.max(1, Math.min(200, Math.trunc(query.limit ?? 50)));
+    const limit = Math.max(1, Math.min(1000, Math.trunc(query.limit ?? 50)));
     const offset = Math.max(0, Math.trunc(query.offset ?? 0));
+    const columns: Record<string, string> = {
+      kind: '`kind`', fromName: '`from_name`', from: '`from_name`', toName: '`to_name`',
+      delta: '`delta`', reason: '`reason`', message: '`message`',
+      createdAt: '`created_at`', time: '`created_at`',
+    };
+    const col = columns[String(query.sort || '')];
+    const dir = query.order === 'asc' ? 'ASC' : 'DESC';
+    const orderBy = col ? `${col} ${dir}, \`id\` DESC` : '`id` DESC';
     const [countRows, rows] = await Promise.all([
       this.q<RowDataPacket[]>(`SELECT COUNT(*) AS \`n\` FROM ${this.t('favor_logs')}${clause}`, params),
       this.q<RowDataPacket[]>(
@@ -422,7 +440,7 @@ export async function queryFavorLogs(this: Database, query: {
                 \`scene\`, \`group_openid\` AS \`groupOpenid\`, \`day\`,
                 DATE_FORMAT(\`created_at\`, '%Y-%m-%d %H:%i:%s') AS \`createdAt\`
          FROM ${this.t('favor_logs')}${clause}
-         ORDER BY \`id\` DESC LIMIT ${limit} OFFSET ${offset}`,
+         ORDER BY ${orderBy} LIMIT ${limit} OFFSET ${offset}`,
         params,
       ),
     ]);
@@ -446,10 +464,19 @@ export async function queryFavorLogs(this: Database, query: {
     };
   }
 
-/** 群友之间的好感对（CP 榜）：双向两条各自一行，按单条分数倒序。 */
-export async function listFavorPairs(this: Database, limit = 10, offset = 0): Promise<FavorPairRow[]> {
-    const size = Math.max(1, Math.min(500, Math.trunc(limit)));
+/** 群友之间的好感对（CP 榜）：双向两条各自一行，默认按单条分数倒序，可按列排序。 */
+export async function listFavorPairs(this: Database, limit = 10, offset = 0, sort = '', order = ''): Promise<FavorPairRow[]> {
+    const size = Math.max(1, Math.min(1000, Math.trunc(limit)));
     const skip = Math.max(0, Math.trunc(offset));
+    const columns: Record<string, string> = {
+      pair: '`from_name`', fromName: '`from_name`', toName: '`to_name`',
+      score: '`score`', level: '`score`', totalGiven: '`total_given`', lastDate: '`last_date`',
+    };
+    const col = columns[String(sort || '')];
+    const dir = order === 'asc' ? 'ASC' : 'DESC';
+    const orderBy = col
+      ? `${col} ${dir}, \`score\` DESC, \`total_given\` DESC, \`updated_at\` ASC`
+      : '`score` DESC, `total_given` DESC, `updated_at` ASC';
     const rows = await this.q<RowDataPacket[]>(
       `SELECT \`from_openid\` AS \`fromOpenid\`, \`from_name\` AS \`fromName\`,
               \`to_openid\` AS \`toOpenid\`, \`to_name\` AS \`toName\`,
@@ -457,7 +484,7 @@ export async function listFavorPairs(this: Database, limit = 10, offset = 0): Pr
               DATE_FORMAT(\`last_date\`, '%Y-%m-%d') AS \`lastDate\`,
               DATE_FORMAT(\`updated_at\`, '%Y-%m-%d %H:%i:%s') AS \`updatedAt\`
        FROM ${this.t('favor_pairs')} WHERE \`score\` > 0
-       ORDER BY \`score\` DESC, \`total_given\` DESC, \`updated_at\` ASC LIMIT ${size} OFFSET ${skip}`,
+       ORDER BY ${orderBy} LIMIT ${size} OFFSET ${skip}`,
     );
     return rows.map((row) => ({
       fromOpenid: String(row.fromOpenid ?? ''),
@@ -478,16 +505,24 @@ export async function countFavorPairs(this: Database): Promise<number> {
     return Number(rows[0]?.n ?? 0);
   }
 
-/** 群友人气榜：按收到的好感总分聚合，谁收的、来自几个人。 */
-export async function listFavorReceived(this: Database, limit = 10, offset = 0): Promise<FavorReceivedRow[]> {
-    const size = Math.max(1, Math.min(500, Math.trunc(limit)));
+/** 群友人气榜：按收到的好感总分聚合，谁收的、来自几个人；默认总分倒序，可按列排序。 */
+export async function listFavorReceived(this: Database, limit = 10, offset = 0, sort = '', order = ''): Promise<FavorReceivedRow[]> {
+    const size = Math.max(1, Math.min(1000, Math.trunc(limit)));
     const skip = Math.max(0, Math.trunc(offset));
+    const columns: Record<string, string> = {
+      name: '`name`', received: '`received`', givers: '`givers`',
+    };
+    const col = columns[String(sort || '')];
+    const dir = order === 'asc' ? 'ASC' : 'DESC';
+    const orderBy = col
+      ? `${col} ${dir}, \`received\` DESC, \`givers\` DESC`
+      : '`received` DESC, `givers` DESC';
     const rows = await this.q<RowDataPacket[]>(
       `SELECT \`to_openid\` AS \`openid\`, MAX(\`to_name\`) AS \`name\`,
               SUM(\`score\`) AS \`received\`, COUNT(*) AS \`givers\`
        FROM ${this.t('favor_pairs')} WHERE \`score\` > 0
        GROUP BY \`to_openid\`
-       ORDER BY \`received\` DESC, \`givers\` DESC LIMIT ${size} OFFSET ${skip}`,
+       ORDER BY ${orderBy} LIMIT ${size} OFFSET ${skip}`,
     );
     return rows.map((row) => ({
       openid: String(row.openid ?? ''), name: String(row.name ?? ''),

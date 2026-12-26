@@ -153,7 +153,7 @@ export async function getMcQuotas(this: Database, limit = 100): Promise<McQuotaR
        FROM ${this.t('mc_quota')} q
        LEFT JOIN ${this.t('members')} m ON m.\`openid\` = q.\`qq_openid\`
        ORDER BY q.\`updated_at\` DESC LIMIT ?`,
-      [limit],
+      [Math.max(1, Math.min(1000, Math.floor(Number(limit) || 100)))],
     );
     return rows as unknown as McQuotaRow[];
   }
@@ -170,7 +170,8 @@ export async function setMcQuota(this: Database, qqOpenid: string, javaLimit: nu
 
 export async function getMcBindings(this: Database, qqOpenid?: string, limit = 200): Promise<McBindingRow[]> {
     const where = qqOpenid ? 'WHERE b.`qq_openid` = ?' : '';
-    const params: Array<string | number> = qqOpenid ? [qqOpenid, limit] : [limit];
+    const size = Math.max(1, Math.min(1000, Math.floor(Number(limit) || 200)));
+    const params: Array<string | number> = qqOpenid ? [qqOpenid, size] : [size];
     const rows = await this.q<RowDataPacket[]>(
       `SELECT b.\`id\`, b.\`qq_openid\` AS \`qqOpenid\`, b.\`platform\`, b.\`player_name\` AS \`playerName\`,
               b.\`uuid\`, b.\`bound_by\` AS \`boundBy\`, b.\`note\`,
@@ -334,7 +335,7 @@ export async function getMcPlayers(this: Database, limit = 200): Promise<McPlaye
        FROM ${this.t('mc_players')} p
        LEFT JOIN ${this.t('members')} m ON m.\`openid\` = p.\`qq_openid\`
        ORDER BY p.\`last_seen\` DESC LIMIT ?`,
-      [Math.max(1, Math.min(500, Math.floor(limit)))],
+      [Math.max(1, Math.min(1000, Math.floor(limit)))],
     );
     return rows as unknown as McPlayerRow[];
   }

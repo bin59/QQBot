@@ -315,59 +315,156 @@
     } catch (error) { showAlert(error.message, 'err'); }
   }
 
+  // ---- MC 绑定页：角色绑定 / 玩家信息（登录上报）/ 绑定名额：筛选 + 列排序 + 分页（10~1000 条/页） ----
+  var mcState = {
+    bind: tblReadPref('mcBind', { size: 20, sort: 'boundAt', dir: 'desc' }),
+    player: tblReadPref('mcPlayer', { size: 20, sort: 'lastSeen', dir: 'desc' }),
+    quota: tblReadPref('mcQuota', { size: 20, sort: 'memberName', dir: 'asc' })
+  };
+  var mcRaw = { bindings: [], players: [], quotas: [], playerError: '', quotaError: '' };
+
+  function mcQuery() {
+    return ($('mcFilter') ? $('mcFilter').value : '').trim().toLowerCase();
+  }
+  function mcHas(q, item, fields) {
+    return fields.some(function (key) {
+      return String(item[key] == null ? '' : item[key]).toLowerCase().indexOf(q) >= 0;
+    });
+  }
+  function mcPlatformTag(platform) {
+    return platform === 'java'
+      ? '<span class="tag green">Java</span>'
+      : '<span class="tag orange">基岩</span>';
+  }
+  function mcWireSize(selectId, prefKey, st) {
+    var el = $(selectId);
+    if (!el) return;
+    el.innerHTML = tblSizeHtml(st.size);
+    if (el._mcWired) return;
+    el._mcWired = true;
+    el.onchange = function () {
+      tblSetSize(prefKey, st, el.value);
+      mcRenderAll();
+    };
+  }
+  function mcWireTable() {
+    mcWireSize('mcBindSize', 'mcBind', mcState.bind);
+    mcWireSize('mcPlayerSize', 'mcPlayer', mcState.player);
+    mcWireSize('mcQuotaSize', 'mcQuota', mcState.quota);
+    tblWireSort($('mcBindTable'), 'mcBind', mcState.bind, mcRenderBind);
+    tblWireSort($('mcPlayerTable'), 'mcPlayer', mcState.player, mcRenderPlayer);
+    tblWireSort($('mcQuotaTable'), 'mcQuota', mcState.quota, mcRenderQuota);
+    tblWirePager('mcBind', mcState.bind, mcRenderBind);
+    tblWirePager('mcPlayer', mcState.player, mcRenderPlayer);
+    tblWirePager('mcQuota', mcState.quota, mcRenderQuota);
+    var filter = $('mcFilter');
+    if (filter && !filter._mcWired) {
+      filter._mcWired = true;
+      filter.oninput = function () {
+        mcState.bind.page = 1;
+        mcState.player.page = 1;
+        mcState.quota.page = 1;
+        mcRenderAll();
+      };
+    }
+  }
+
+  function mcRenderBind() {
+    var body = $('mcBindingBody');
+    if (!body) return;
+    var q = mcQuery();
+    var rows = mcRaw.bindings.filter(function (item) {
+      return !q || mcHas(q, item, ['memberName', 'playerName', 'boundBy', 'uuid', 'platform']);
+    });
+    var view = tblSlice(tblSortRows(rows, mcState.bind), mcState.bind);
+    body.innerHTML = view.rows.map(function (item) {
+      return '<tr><td class="mono">' + item.id + '</td><td>' + esc(item.memberName || '未命名群友') +
+        '</td><td>' + mcPlatformTag(item.platform) + '</td><td>' + esc(item.playerName) +
+        '</td><td class="mono">' + esc(item.uuid || '—') + '</td><td>' + esc(item.boundBy || '—') +
+        '</td><td class="mono">' + esc(item.boundAt) +
+        '</td><td><button class="btn sm danger" data-del-mc="' + item.id + '">解绑</button></td></tr>';
+    }).join('') || '<tr><td colspan="8">' + (q ? '没有匹配的绑定' : '暂无绑定') + '</td></tr>';
+
+    body.querySelectorAll('[data-del-mc]').forEach(function (btn) {
+      btn.onclick = async function () {
+        if (!await uiConfirm('确定解绑 #' + btn.dataset.delMc + ' 吗？')) return;
+        api('/api/mc/binding/delete', { method: 'POST', body: JSON.stringify({ id: Number(btn.dataset.delMc) }) })
+          .then(function () { showAlert('已解绑'); loadMcBind(); })
+          .catch(function (error) { showAlert(error.message, 'err'); });
+      };
+    });
+    tblPaintSort($('mcBindTable'), mcState.bind);
+    tblPaintPager('mcBind', view);
+  }
+
+  function mcRenderPlayer() {
+    var body = $('mcPlayerBody');
+    if (!body) return;
+    if (mcRaw.playerError) {
+      body.innerHTML = '<tr><td colspan="8">玩家信息加载失败：' + esc(mcRaw.playerError) + '</td></tr>';
+      tblPaintSort($('mcPlayerTable'), mcState.player);
+      tblPaintPager('mcPlayer', { page: 1, pages: 1, total: 0, start: 0, rows: [] });
+      return;
+    }
+    var q = mcQuery();
+    var rows = mcRaw.players.filter(function (item) {
+      return !q || mcHas(q, item, ['playerName', 'uuid', 'memberName', 'lastServer', 'lastIp']);
+    });
+    var view = tblSlice(tblSortRows(rows, mcState.player), mcState.player);
+    body.innerHTML = view.rows.map(function (item) {
+      var owner = item.qqOpenid ? esc(item.memberName || item.qqOpenid) : '—';
+      return '<tr><td>' + esc(item.playerName) + '</td><td>' + mcPlatformTag(item.platform) + '</td><td class="mono">' +
+        esc(item.uuid || '—') + '</td><td class="mono">' + esc(item.lastIp || '—') + '</td><td>' +
+        esc(item.lastServer || '—') + '</td><td class="mono">' + (item.loginCount || 0) + '</td><td class="mono">' +
+        esc(item.lastSeen || '—') + '</td><td>' + owner + '</td></tr>';
+    }).join('') || '<tr><td colspan="8">' + (q ? '没有匹配的玩家' : '暂无玩家登录记录（等 EasyBot 插件上报）') + '</td></tr>';
+    tblPaintSort($('mcPlayerTable'), mcState.player);
+    tblPaintPager('mcPlayer', view);
+  }
+
+  function mcRenderQuota() {
+    var body = $('mcQuotaBody');
+    if (!body) return;
+    if (mcRaw.quotaError) {
+      body.innerHTML = '<tr><td colspan="4">名额配置加载失败：' + esc(mcRaw.quotaError) + '</td></tr>';
+      tblPaintSort($('mcQuotaTable'), mcState.quota);
+      tblPaintPager('mcQuota', { page: 1, pages: 1, total: 0, start: 0, rows: [] });
+      return;
+    }
+    var q = mcQuery();
+    var rows = mcRaw.quotas.filter(function (item) {
+      return !q || mcHas(q, item, ['memberName', 'note']);
+    });
+    var view = tblSlice(tblSortRows(rows, mcState.quota), mcState.quota);
+    body.innerHTML = view.rows.map(function (item) {
+      return '<tr><td>' + esc(item.memberName || '未命名群友') + '</td><td class="mono">' + item.javaLimit +
+        '</td><td class="mono">' + item.bedrockLimit + '</td><td>' + esc(item.note || '—') + '</td></tr>';
+    }).join('') || '<tr><td colspan="4">' + (q ? '没有匹配的名额配置' : '暂无单独配置（使用全局默认）') + '</td></tr>';
+    tblPaintSort($('mcQuotaTable'), mcState.quota);
+    tblPaintPager('mcQuota', view);
+  }
+
+  function mcRenderAll() {
+    mcRenderBind();
+    mcRenderPlayer();
+    mcRenderQuota();
+  }
+
   async function loadMcBind() {
     try {
-      var q = $('mcFilter').value.trim().toLowerCase();
-      var data = await api('/api/mc/bindings');
-      var list = (data.bindings || []).filter(function (item) {
-        if (!q) return true;
-        return [item.memberName, item.playerName, item.boundBy].some(function (field) {
-          return String(field || '').toLowerCase().indexOf(q) >= 0;
-        });
-      });
-      $('mcBindingBody').innerHTML = list.map(function (item) {
-        var platform = item.platform === 'java'
-          ? '<span class="tag green">Java</span>'
-          : '<span class="tag orange">基岩</span>';
-        return '<tr><td class="mono">' + item.id + '</td><td>' + esc(item.memberName || '未命名群友') +
-          '</td><td>' + platform + '</td><td>' + esc(item.playerName) +
-          '</td><td class="mono">' + esc(item.uuid || '—') + '</td><td>' + esc(item.boundBy || '—') +
-          '</td><td class="mono">' + esc(item.boundAt) +
-          '</td><td><button class="btn sm danger" data-del-mc="' + item.id + '">解绑</button></td></tr>';
-      }).join('') || '<tr><td colspan="8">暂无绑定</td></tr>';
-
-      document.querySelectorAll('[data-del-mc]').forEach(function (btn) {
-        btn.onclick = async function () {
-          if (!await uiConfirm('确定解绑 #' + btn.dataset.delMc + ' 吗？')) return;
-          api('/api/mc/binding/delete', { method: 'POST', body: JSON.stringify({ id: Number(btn.dataset.delMc) }) })
-            .then(function () { showAlert('已解绑'); loadMcBind(); })
-            .catch(function (error) { showAlert(error.message, 'err'); });
-        };
-      });
-
-      var quotas = await api('/api/mc/quota');
-      $('mcQuotaBody').innerHTML = quotas.quotas.map(function (item) {
-        return '<tr><td>' + esc(item.memberName || '未命名群友') + '</td><td class="mono">' + item.javaLimit +
-          '</td><td class="mono">' + item.bedrockLimit + '</td><td>' + esc(item.note || '—') + '</td></tr>';
-      }).join('') || '<tr><td colspan="4">暂无单独配置（使用全局默认）</td></tr>';
-
-      var pdata = await api('/api/mc/players');
-      var plist = (pdata.players || []).filter(function (item) {
-        if (!q) return true;
-        return [item.playerName, item.uuid, item.memberName, item.lastServer, item.lastIp].some(function (field) {
-          return String(field || '').toLowerCase().indexOf(q) >= 0;
-        });
-      });
-      $('mcPlayerBody').innerHTML = plist.map(function (item) {
-        var platform = item.platform === 'java'
-          ? '<span class="tag green">Java</span>'
-          : '<span class="tag orange">基岩</span>';
-        var owner = item.qqOpenid ? esc(item.memberName || item.qqOpenid) : '—';
-        return '<tr><td>' + esc(item.playerName) + '</td><td>' + platform + '</td><td class="mono">' +
-          esc(item.uuid || '—') + '</td><td class="mono">' + esc(item.lastIp || '—') + '</td><td>' +
-          esc(item.lastServer || '—') + '</td><td class="mono">' + (item.loginCount || 0) + '</td><td class="mono">' +
-          esc(item.lastSeen || '—') + '</td><td>' + owner + '</td></tr>';
-      }).join('') || '<tr><td colspan="8">暂无玩家登录记录（等 EasyBot 插件上报）</td></tr>';
+      mcWireTable();
+      var results = await Promise.all([
+        api('/api/mc/bindings?limit=1000').catch(function (error) { return { __error: error.message }; }),
+        api('/api/mc/players?limit=1000').catch(function (error) { return { __error: error.message }; }),
+        api('/api/mc/quota?limit=1000').catch(function (error) { return { __error: error.message }; }),
+      ]);
+      if (results[0].__error) { showAlert(results[0].__error, 'err'); return; }
+      mcRaw.bindings = results[0].bindings || [];
+      mcRaw.playerError = results[1].__error || '';
+      mcRaw.players = results[1].players || [];
+      mcRaw.quotaError = results[2].__error || '';
+      mcRaw.quotas = results[2].quotas || [];
+      mcRenderAll();
     } catch (error) { showAlert(error.message, 'err'); }
   }
 

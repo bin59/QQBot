@@ -14,6 +14,146 @@
     });
   };
 
+  // ---- 通用表格：分页（页大小 10~1000）+ 列排序 ----
+  // 表格的排序状态存 localStorage，表头按钮用 [data-sort]，分页按钮用 [data-pg]（first/prev/next/last）。
+  var TBL_PAGE_SIZES = [10, 20, 50, 100, 200, 500, 1000];
+  // 这些列点第一次默认倒序（数字 / 时间），其余默认正序（文本）
+  var TBL_DESC_KEYS = {
+    id: 1, loginCount: 1, javaLimit: 1, bedrockLimit: 1, boundAt: 1, lastSeen: 1,
+    todayScore: 1, lastGainAt: 1, delta: 1, createdAt: 1, received: 1, givers: 1,
+    score: 1, totalGiven: 1, lastDate: 1, level: 1,
+  };
+  function tblReadPref(key, def) {
+    var base = {
+      page: 1,
+      size: TBL_PAGE_SIZES.indexOf(Number(def && def.size)) >= 0 ? Number(def.size) : 20,
+      sort: (def && def.sort) || '',
+      dir: (def && def.dir) === 'asc' ? 'asc' : 'desc',
+    };
+    try {
+      var saved = JSON.parse(localStorage.getItem('qqbot.tbl.' + key) || 'null');
+      if (saved && typeof saved === 'object') {
+        var size = Number(saved.size);
+        if (TBL_PAGE_SIZES.indexOf(size) >= 0) base.size = size;
+        if (saved.sort) base.sort = String(saved.sort);
+        if (saved.dir === 'asc' || saved.dir === 'desc') base.dir = saved.dir;
+      }
+    } catch (error) { /* 读不到就用默认 */ }
+    return base;
+  }
+  function tblSavePref(key, st) {
+    try {
+      localStorage.setItem('qqbot.tbl.' + key, JSON.stringify({ size: st.size, sort: st.sort, dir: st.dir }));
+    } catch (error) { /* ignore */ }
+  }
+  function tblSizeHtml(selected) {
+    var size = Number(selected) || 20;
+    return TBL_PAGE_SIZES.map(function (n) {
+      return '<option value="' + n + '"' + (n === size ? ' selected' : '') + '>' + n + ' 条/页</option>';
+    }).join('');
+  }
+  function tblSetSize(key, st, size) {
+    var n = Number(size);
+    if (TBL_PAGE_SIZES.indexOf(n) < 0) n = 20;
+    st.size = n;
+    st.page = 1;
+    tblSavePref(key, st);
+  }
+  function tblSortClick(key, st, sortKey) {
+    if (st.sort === sortKey) st.dir = st.dir === 'asc' ? 'desc' : 'asc';
+    else {
+      st.sort = sortKey;
+      st.dir = TBL_DESC_KEYS[sortKey] ? 'desc' : 'asc';
+    }
+    st.page = 1;
+    tblSavePref(key, st);
+  }
+  function tblSortValue(value) {
+    if (value == null) return '';
+    if (typeof value === 'number') return value;
+    var text = String(value).trim();
+    if (text !== '' && /^-?\d+(\.\d+)?$/.test(text)) return Number(text);
+    return text.toLowerCase();
+  }
+  function tblSortRows(rows, st) {
+    var list = (rows || []).slice();
+    if (!st.sort) return list;
+    var dir = st.dir === 'asc' ? 1 : -1;
+    list.sort(function (a, b) {
+      var av = tblSortValue(a ? a[st.sort] : '');
+      var bv = tblSortValue(b ? b[st.sort] : '');
+      if (av === bv) return 0;
+      // 空值永远排最后
+      if (av === '' || av == null) return 1;
+      if (bv === '' || bv == null) return -1;
+      if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir;
+      return String(av).localeCompare(String(bv), 'zh-CN', { numeric: true }) * dir;
+    });
+    return list;
+  }
+  function tblSlice(rows, st) {
+    var total = (rows || []).length;
+    var pages = Math.max(1, Math.ceil(total / st.size));
+    if (st.page > pages) st.page = pages;
+    if (st.page < 1) st.page = 1;
+    st._pages = pages;
+    var start = (st.page - 1) * st.size;
+    return { page: st.page, pages: pages, total: total, start: start, rows: rows.slice(start, start + st.size) };
+  }
+  function tblPaintSort(tableEl, st) {
+    if (!tableEl) return;
+    Array.prototype.forEach.call(tableEl.querySelectorAll('[data-sort]'), function (btn) {
+      var active = btn.getAttribute('data-sort') === st.sort;
+      btn.classList.toggle('active', active);
+      var arrow = btn.querySelector('.th-arrow');
+      if (arrow) arrow.textContent = active ? (st.dir === 'asc' ? '▲' : '▼') : '↕';
+      btn.setAttribute('aria-sort', active ? (st.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+    });
+  }
+  function tblPaintPager(prefix, view, unit) {
+    var info = $(prefix + 'Info');
+    var pageEl = $(prefix + 'Page');
+    var pager = $(prefix + 'Pager');
+    var u = unit || '条';
+    if (pageEl) pageEl.textContent = view.page + ' / ' + view.pages;
+    if (info) {
+      info.textContent = view.total
+        ? '共 ' + view.total + ' ' + u + ' · 第 ' + (view.start + 1) + '–' + (view.start + view.rows.length) + ' ' + u
+        : '共 0 ' + u;
+    }
+    if (!pager) return;
+    Array.prototype.forEach.call(pager.querySelectorAll('[data-pg]'), function (btn) {
+      var action = btn.getAttribute('data-pg');
+      btn.disabled = (action === 'first' || action === 'prev') ? view.page <= 1 : view.page >= view.pages;
+    });
+  }
+  function tblWirePager(prefix, st, rerender) {
+    var pager = $(prefix + 'Pager');
+    if (!pager || pager._wired) return;
+    pager._wired = true;
+    pager.addEventListener('click', function (event) {
+      var btn = event.target.closest('[data-pg]');
+      if (!btn || btn.disabled) return;
+      var action = btn.getAttribute('data-pg');
+      var pages = st._pages || 1;
+      if (action === 'first') st.page = 1;
+      else if (action === 'prev') st.page = Math.max(1, st.page - 1);
+      else if (action === 'next') st.page = Math.min(pages, st.page + 1);
+      else if (action === 'last') st.page = pages;
+      rerender();
+    });
+  }
+  function tblWireSort(tableEl, key, st, rerender) {
+    if (!tableEl || tableEl._sortWired) return;
+    tableEl._sortWired = true;
+    tableEl.querySelector('thead').addEventListener('click', function (event) {
+      var btn = event.target.closest('[data-sort]');
+      if (!btn) return;
+      tblSortClick(key, st, btn.getAttribute('data-sort'));
+      rerender();
+    });
+  }
+
   var urlToken = new URLSearchParams(location.search).get('token');
   if (urlToken) { token = urlToken; localStorage.setItem(KEY, token); }
 
