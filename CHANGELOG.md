@@ -1,5 +1,14 @@
 # 变更记录
 
+## 2.85.8 (2026-12-26)
+
+- **左侧主菜单：一次只展开一组 + 可收起/展开整条侧栏**（用户：主界面左侧主菜单一次只能打开一个，并且可以展开收起左侧主菜单）：
+  - `public/js/core.js`：分组改手风琴——`navGroupToggle` 展开一组时会合上其它分组与服务器子菜单；`navRevealTab` 切到「概览 / 发消息 / 服务器」等顶级项会合上所有分组；`navGroupsInit` 只恢复一个历史展开组。新增 `navSetCollapsed / navIsCollapsed / navExpandIfCollapsed`（`body.nav-collapsed` + localStorage `qqbot.navCollapsed`）。
+  - `public/js/gallery.js`：展开服务器子菜单时合上其它分组；侧栏收起时点菜单图标先展开侧栏再切换。
+  - `public/index.html`：品牌区新增折叠按钮 `#sideToggle`；导航文字包进 `span.lbl` 并补上 `title`。
+  - `public/admin.css`：收起态侧栏变 58px 图标窄条（隐藏文字、子菜单、分组展开体、页脚），`.side-toggle` 按钮样式；≤760px 窄屏隐藏折叠按钮、不启用收起样式。
+- **README.md**：同步补全 2.85.0 ~ 2.85.8 的功能说明（BlockJournal 同款玩家界面、数字绑定码与有效期、`{code}/{player}/{minutes}` 占位符、玩家信息表、群内 MC 指令、服务器顶部页签、左侧菜单手风琴与收起）。
+
 ## 2.85.7 (2026-12-26)
 
 - **QQ 群内可直接输入并执行 MC 服务器指令（按游戏管理员 / 自定义指令权限控制）**（用户：QQ群内可以输入指令；MC 的指令只有配置了游戏管理员才行，或者自定义指令也可以发，也要有管理或者普通权限）：

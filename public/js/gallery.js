@@ -550,9 +550,17 @@
   document.querySelectorAll('.nav-item').forEach(function (btn) {
     btn.onclick = function () {
       if (btn.dataset.tab === 'server' && currentTab === 'server') {
-        setServerSub(!$('navSubServer').classList.contains('open'));
+        var willOpen = !$('navSubServer').classList.contains('open');
+        if (willOpen) {
+          // 手风琴：展开服务器子菜单时合上其它分组
+          document.querySelectorAll('.nav-group.open').forEach(function (group) { group.classList.remove('open'); });
+          navGroupSave();
+        }
+        if (navIsCollapsed()) navSetCollapsed(false);
+        setServerSub(willOpen);
         return;
       }
+      navExpandIfCollapsed();
       switchTab(btn.dataset.tab);
     };
   });

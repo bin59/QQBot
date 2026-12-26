@@ -173,32 +173,84 @@
     commands: 'cfg', custom: 'cfg', rules: 'cfg', usage: 'cfg',
     data: 'sys', logs: 'sys', settings: 'sys'
   };
+  var NAV_COLLAPSED_KEY = 'qqbot.navCollapsed';
+
   function navGroupSave() {
     var state = {};
-    document.querySelectorAll('.nav-group').forEach(function (group) {
-      if (group.classList.contains('open')) state[group.getAttribute('data-group')] = 1;
+    document.querySelectorAll('.nav-group.open').forEach(function (group) {
+      state[group.getAttribute('data-group')] = 1;
     });
     try { localStorage.setItem('qqbot.navGroups', JSON.stringify(state)); } catch (error) {}
   }
+
+  /** 收起/展开整个左侧菜单（窄图标条 ↔ 完整菜单），状态记在 localStorage。 */
+  function navSetCollapsed(collapsed) {
+    document.body.classList.toggle('nav-collapsed', !!collapsed);
+    var btn = $('sideToggle');
+    if (btn) {
+      btn.textContent = collapsed ? '»' : '«';
+      btn.title = collapsed ? '展开左侧菜单' : '收起左侧菜单';
+    }
+    try { localStorage.setItem(NAV_COLLAPSED_KEY, collapsed ? '1' : '0'); } catch (error) {}
+  }
+  function navIsCollapsed() { return document.body.classList.contains('nav-collapsed'); }
+  function navExpandIfCollapsed() { if (navIsCollapsed()) navSetCollapsed(false); }
+
+  /** 关掉所有展开的分组（以及服务器子菜单），手风琴只保留当前一个。 */
+  function navCloseGroups() {
+    document.querySelectorAll('.nav-group.open').forEach(function (group) { group.classList.remove('open'); });
+    if (typeof setServerSub === 'function') setServerSub(false);
+    navGroupSave();
+  }
+
+  /** 手风琴：同一时间只允许一个分组展开；展开时若侧栏收起会先展开侧栏。 */
   function navGroupToggle(name, open) {
     var group = document.querySelector('.nav-group[data-group="' + name + '"]');
     if (!group) return;
-    group.classList.toggle('open', open === undefined ? !group.classList.contains('open') : !!open);
+    var next = open === undefined ? !group.classList.contains('open') : !!open;
+    if (next) {
+      navExpandIfCollapsed();
+      // 打开这一组就合上其它分组（含服务器子菜单）
+      document.querySelectorAll('.nav-group.open').forEach(function (g) {
+        if (g !== group) g.classList.remove('open');
+      });
+      if (typeof setServerSub === 'function') setServerSub(false);
+    }
+    group.classList.toggle('open', next);
     navGroupSave();
   }
+
+  /** 切到某个页签时让左侧对应项露出：分组内页签展开该组；顶级项（概览/发消息/服务器）合上所有分组。 */
   function navRevealTab(tab) {
     var g = NAV_GROUPS[tab];
-    if (g) navGroupToggle(g, true);
+    if (g) { navGroupToggle(g, true); return; }
+    document.querySelectorAll('.nav-group.open').forEach(function (group) { group.classList.remove('open'); });
+    navGroupSave();
   }
+
   function navGroupsInit() {
     var saved = {};
     try { saved = JSON.parse(localStorage.getItem('qqbot.navGroups') || '{}') || {}; } catch (error) {}
+    // 以前可能存了多个分组展开，现在手风琴只恢复第一个
+    var opened = false;
     document.querySelectorAll('.nav-group').forEach(function (group) {
       var name = group.getAttribute('data-group');
-      group.classList.toggle('open', !!saved[name]);
+      var open = !!saved[name] && !opened;
+      if (open) opened = true;
+      group.classList.toggle('open', open);
       var head = group.querySelector('.nav-group-head');
-      if (head) head.onclick = function () { navGroupToggle(name); };
+      if (head) head.onclick = function () {
+        // 侧栏收起时看不到分组项，点分组头先展开侧栏再开这一组
+        if (navIsCollapsed()) { navSetCollapsed(false); navGroupToggle(name, true); return; }
+        navGroupToggle(name);
+      };
     });
+    // 侧栏收起/展开按钮
+    var toggleBtn = $('sideToggle');
+    if (toggleBtn) toggleBtn.onclick = function () { navSetCollapsed(!navIsCollapsed()); };
+    var collapsedSaved = false;
+    try { collapsedSaved = localStorage.getItem(NAV_COLLAPSED_KEY) === '1'; } catch (error) {}
+    navSetCollapsed(collapsedSaved);
   }
 
   function switchTab(name) {
