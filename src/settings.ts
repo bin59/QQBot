@@ -123,7 +123,7 @@ export interface McBridgeServerConfig {
   /** 登录时未绑定就踢出（插件端 service.ignore_error 要设 false 才会生效） */
   forceBind: boolean;
   bindKickMessage: string;
-  /** 绑定验证码有效期（分钟，游戏内 /easybot bind 的 6 位码） */
+  /** 绑定验证码有效期（分钟，游戏内 /qqbot bind 的 6 位码） */
   bindMinutes: number;
   /** 数字绑定码有效期（分钟，踢出提示里的 4 位码；默认 15） */
   loginCodeMinutes: number;

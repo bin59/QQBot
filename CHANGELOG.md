@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2.85.15 (2026-12-27)
+
+- **网页显示里的 EasyBot 统一改为 MCQQBotBridge**（EasyBot 已不再使用）：
+  - 服务器概况页：「🟢 群服互通 · 实时在线（MCQQBotBridge）」副标题「插件连接状态 + MCQQBotBridge 实时在线玩家（PLAYER_LIST）」，在线人数提示「来自 MCQQBotBridge 实时查询」/「群服互通实时（MCQQBotBridge PLAYER_LIST）」。
+  - 群服互通子页提示改为「MCQQBotBridge 插件连本机 /bridge，保存后立即重连」；页签/子页说明改为「MCQQBotBridge 自研插件桥：…」。
+  - MC 玩家页空列表提示「暂无玩家登录记录（等 MCQQBotBridge 插件上报）」。
+  - 同步 README 页面功能描述与 settings.ts 注释里过时的 `/easybot bind`（历史默认文案常量保留，用于把旧配置里的老提示自动升级为新的「绑定 {code}」提示）。
+
 ## 2.85.14 (2026-12-27)
 
 - **群服互通后台界面重排：顶部压成一条工具栏，每台服务器收成单行摘要卡，展开后按节折叠**（用户：看得眼花缭乱、每个服务器重复占用空间太多）：

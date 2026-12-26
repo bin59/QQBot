@@ -417,7 +417,7 @@
         esc(item.uuid || '—') + '</td><td class="mono">' + esc(item.lastIp || '—') + '</td><td>' +
         esc(item.lastServer || '—') + '</td><td class="mono">' + (item.loginCount || 0) + '</td><td class="mono">' +
         esc(item.lastSeen || '—') + '</td><td>' + owner + '</td></tr>';
-    }).join('') || '<tr><td colspan="8">' + (q ? '没有匹配的玩家' : '暂无玩家登录记录（等 EasyBot 插件上报）') + '</td></tr>';
+    }).join('') || '<tr><td colspan="8">' + (q ? '没有匹配的玩家' : '暂无玩家登录记录（等 MCQQBotBridge 插件上报）') + '</td></tr>';
     tblPaintSort($('mcPlayerTable'), mcState.player);
     tblPaintPager('mcPlayer', view);
   }

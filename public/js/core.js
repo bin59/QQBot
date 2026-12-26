@@ -301,7 +301,7 @@
     commands: ['服务器 · 群内命令', '9 条服务器命令的别名与用途速查'],
     guild: ['服务器 · 公会', '公会资料、成员贡献、公告与审批，一页看全'],
     mcbind: ['服务器 · MC 绑定', 'QQ 与 Java / 基岩角色的绑定关系与名额'],
-    bridge: ['服务器 · 群服互通', '自研 EasyBot 桥：游戏 ↔ QQ 群聊天、进退服播报与游戏内绑定'],
+    bridge: ['服务器 · 群服互通', 'MCQQBotBridge 自研插件桥：游戏 ↔ QQ 群聊天、进退服播报与游戏内绑定'],
     mcsm: ['服务器 · MCSM 面板', '嵌入已部署的 MCSManager 网页：启停、控制台与文件管理都在里面']
   };
   var pendingServerTab = null;

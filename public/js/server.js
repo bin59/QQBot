@@ -37,7 +37,7 @@
     });
     if (name !== 'mcsm') $('mcsmWrap').classList.remove('full');
     $('svMenuHint').textContent = name === 'groups' ? '保存后立即生效，不用重启'
-      : name === 'bridge' ? 'EasyBot 插件连本机 /bridge，保存后立即重连'
+      : name === 'bridge' ? 'MCQQBotBridge 插件连本机 /bridge，保存后立即重连'
       : name === 'players' ? 'Plan 玩家档案 + 加入时间快照 + 南瓜币曲线，数据来源 BlockJournal 的查询逻辑'
       : name === 'mcsm' ? '内嵌已部署的 MCSManager 网页，登录用面板自己的账号'
       : name === 'guild' ? '公会数据存在本地 MySQL，不走 Plan'
@@ -140,7 +140,7 @@
         }).join('')
       : '<span class="sv-srv-empty">' + (b.connected ? '当前没人在线' : '插件未连接（去「群服互通」子页看怎么接）') + '</span>';
     var sourceText = b.source === 'live'
-      ? '在线来自 EasyBot PLAYER_LIST 实时查询'
+      ? '在线来自 MCQQBotBridge PLAYER_LIST 实时查询'
       : (b.source === 'events' ? '在线来自插件进退服事件（该插件版本不支持 PLAYER_LIST）' : '等待插件连接');
     var meta = b.connected ? subParts.join(' · ') : ('最后连接 ' + (b.lastSeen ? svWhen(b.lastSeen) : '无记录'));
     return '<div class="card sv-srv-card">' +
@@ -187,9 +187,9 @@
       ['svToday', 'svPlayers', 'svTps', 'svCpu', 'svEntities'].forEach(function (id) { $(id).textContent = '—'; });
       ['svTodayHint', 'svPlayersHint', 'svMspt', 'svRam', 'svChunks'].forEach(function (id) { $(id).textContent = '未连接'; });
       if (bridge.connected > 0) {
-        // Plan 未连上时，在线玩家仍用 EasyBot 的实时名单
+        // Plan 未连上时，在线玩家仍用 MCQQBotBridge 的实时名单
         $('svOnline').textContent = svNum(bridge.onlineCount) + ' 人';
-        $('svOnlineHint').textContent = '群服互通实时（EasyBot PLAYER_LIST）';
+        $('svOnlineHint').textContent = '群服互通实时（MCQQBotBridge PLAYER_LIST）';
         var onlyBridge = [];
         (bridge.servers || []).forEach(function (srv) {
           if (!srv.connected) return;
@@ -198,7 +198,7 @@
           });
         });
         $('svOnlineBody').innerHTML = svOnlineRowsHtml(onlyBridge);
-        $('svOnlineSource').textContent = '来自 EasyBot 实时查询';
+        $('svOnlineSource').textContent = '来自 MCQQBotBridge 实时查询';
       } else {
         $('svOnline').textContent = '—';
         $('svOnlineHint').textContent = '未连接';
@@ -215,10 +215,10 @@
     // 三张玩家卡分开展示：在线 / 今日活跃 / 总玩家 各是各的数
     $('svOnline').textContent = svNum(data.onlineCount) + ' 人';
     if (data.onlineSource === 'bridge') {
-      $('svOnlineHint').textContent = '群服互通实时（EasyBot PLAYER_LIST）· ' +
+      $('svOnlineHint').textContent = '群服互通实时（MCQQBotBridge PLAYER_LIST）· ' +
         (bridge.connected + ' / ' + bridge.total + ' 台插件已连接') +
         ' · Plan 采样在线 ' + svNum(data.planOnlineCount) + ' 人';
-      $('svOnlineSource').textContent = '来自 EasyBot 实时查询';
+      $('svOnlineSource').textContent = '来自 MCQQBotBridge 实时查询';
     } else {
       var busy = servers.filter(function (item) { return item.online > 0; }).length;
       $('svOnlineHint').textContent = 'Plan 采样在线' + (servers.length > 1 ? ' · ' + busy + ' / ' + servers.length + ' 台有人' : '') +
@@ -652,7 +652,7 @@
     }).join('') || '<tr><td colspan="3">没找到服务器命令</td></tr>';
   }
 
-  // ---- 群服互通（自研 EasyBot 替代）----
+  // ---- 群服互通（MCQQBotBridge 自研插件）----
   var mcBridgeState = { servers: [], groups: [] };
 
   function mcToken() {
