@@ -1,5 +1,15 @@
 # 变更记录
 
+## 2.85.11 (2026-12-26)
+
+- **群服互通后台去掉顶部三段说明文字**（用户：我不需要这些说明文字）：`public/index.html` 删除「沿用现有 EasyBot 2.x 服务端插件…」「群内 MC 指令：…」「插件 config.yml 改两处…」三段 `.hint` 说明，仅保留隐藏占位 `<span id="mcBridgeUrl" hidden>` 供 `svLoadBridge()` 赋值，不再中断脚本。
+- 测试：无头浏览器验证页面无说明文字、`#mcBridgeUrl` 存在且无报错；check/build 通过，全量测试 **555/555**。
+
+## 2.85.10 (2026-12-26)
+
+- **修复群服互通后台报错 `Cannot set properties of null (setting 'textContent')`**：`public/index.html` 中群服互通顶部三段说明被整段包在 `<!-- ... -->` 注释里，导致 `#mcBridgeUrl` 元素不在 DOM 中，`svLoadBridge()` 给它赋 `textContent` 时抛错、整页群服互通配置渲染中断。已取消该注释块（沿用说明 + 群内 MC 指令说明 + `service.url` 配置说明恢复显示），并在 `public/js/server.js` 对 `#mcBridgeUrl` 加空值保护。
+- 测试：无头浏览器打开 `?tab=server&svtab=bridge` 验证 `#mcBridgeUrl` 显示 `ws://…/bridge`、说明文字正常、无 JS 报错；check/build 通过，全量测试 **555/555**。
+
 ## 2.85.9 (2026-12-26)
 
 - **群内 MC 指令：普通群友默认可直接发 list / help（白名单可配）+ 同群多服务器同时执行**（用户：没看到普通权限在哪，明明 /list 所有人都能用；发 !list 只显示了一个服务器）：
