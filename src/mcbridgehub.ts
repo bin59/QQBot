@@ -317,6 +317,22 @@ export class McBridgeHub {
     return out;
   }
 
+  /**
+   * 让插件执行一条 MC 指令（RUN_COMMAND，控制台身份；player_name 用于占位符 / 归属）。
+   * 返回 null 表示插件不在线 / 超时 / 没回包；否则 { success, text }（text 为指令输出）。
+   */
+  async runCommand(serverId: string, command: string, playerName = '', timeoutMs = 6000): Promise<{ success: boolean; text: string } | null> {
+    const cmd = String(command ?? '').trim().replace(/^\//, '');
+    if (!cmd) return null;
+    const reply = await this.request(serverId, 'RUN_COMMAND', {
+      player_name: String(playerName ?? ''),
+      command: cmd,
+      enable_papi: false,
+    }, timeoutMs);
+    if (!reply) return null;
+    return { success: reply.success !== false, text: String(reply.text ?? '') };
+  }
+
   /** 插件上报的服务器信息（GET_SERVER_INFO）：名字 / 版本 / 是否 Geyser 互通。没回包返回 null。 */
   async queryServerInfo(serverId: string, timeoutMs = 2000): Promise<BridgeServerInfo | null> {
     const reply = await this.request(serverId, 'GET_SERVER_INFO', {}, timeoutMs);

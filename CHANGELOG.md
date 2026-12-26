@@ -1,5 +1,22 @@
 # 变更记录
 
+## 2.85.7 (2026-12-26)
+
+- **QQ 群内可直接输入并执行 MC 服务器指令（按游戏管理员 / 自定义指令权限控制）**（用户：QQ群内可以输入指令；MC 的指令只有配置了游戏管理员才行，或者自定义指令也可以发，也要有管理或者普通权限）：
+  - 协议：`McBridgeHub.runCommand()` 走 EasyBot 2.x `RUN_COMMAND`（`player_name` / `command` / `enable_papi:false`），等 `CallBack` 拿 `success` + `text` 输出。
+  - `src/features/mcbridge.ts`：新增 `parseGroupMcCommand` / `isMcAdmin` / `resolveGroupMcCommand` 与 `handleGroupMcCommand`；群消息（先剥开头 @机器人）以前缀开头即触发：命中自定义指令按该指令权限放行并支持 `{args}` 占位；未命中时游戏管理员可直接执行任意 MC 指令，普通群友拒绝并提示可用指令；输出去掉 MC 颜色码、截断 800 字回群，不再当聊天转进游戏。
+  - `src/settings.ts`：`McBridgeServerConfig` 新增 `mcCommandsEnabled`（默认开）、`mcCommandPrefix`（默认 `!`，1~8 字不能带空格）、`mcAdmins`（游戏管理员 OpenID，最多 100 个）、`mcCommands`（`{ name, command, permission: 'all'|'admin' }`，最多 100 条，校验触发词不重复 / 不能有空格）。
+  - 后台「群服互通」每台服务器新增「群内 MC 指令」区：开关、前缀、游戏管理员（从群友列表勾选或粘贴 OpenID，带移除按钮）、自定义指令行编辑（触发词 / MC 指令 / 普通权限·管理员 / 删除）；`public/index.html` 说明同步补充。
+  - 测试：占位符与权限单测 + `RUN_COMMAND` 集成测试（普通群友自定义指令、拒绝管理员指令与任意指令、管理员任意指令与 `{args}`、不转发聊天），check/build 通过，全量测试 **555/555**。
+
+## 2.85.6 (2026-12-26)
+
+- **服务器模块页签从卡片里抽出来做成顶部吸顶胶囊条**（用户：`id="svTabs"` 太难看了，可以抽离放到头部，做好看一点）：
+  - `public/index.html`：`#svTabs` 从内层卡片移到 `#tab-server` 顶部独立 `.sv-head`；页签改用 `.sv-tab` 胶囊按钮（带 `role=tablist/tab`），右侧单独放数据源状态 `#svStatus`；刷新/改展示群/速查工具栏独立成 `.sv-toolbar`。
+  - `public/admin.css`：`.sv-head` 吸顶（`position: sticky; top: 8px`）、半透明毛玻璃底、圆角与阴影；`.sv-tab` 悬停浅底、选中态主题色描边 + 淡底 + 微光；窄屏自动换行、取消吸顶。
+  - `public/js/server.js`：页签事件与高亮选择器同步改为 `#svTabs .sv-tab`。
+  - check/build 通过，测试 554/554。
+
 ## 2.85.5 (2026-12-26)
 
 - **群内绑定改用 4 位数字码（不用记角色名）；登录信息与绑定结果写进「玩家信息」**（用户：如何改成数字替换名字，名字太难记了；绑定后玩家名字 uuid、ip 等等更新到玩家信息里面）：

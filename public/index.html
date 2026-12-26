@@ -382,27 +382,25 @@
     <!-- MC 绑定 -->
     <!-- 服务器：独立模块；页签和菜单在顶部，左侧导航也有子菜单，公会和 MC 绑定一起收进来 -->
     <section class="tab" id="tab-server">
-      <div class="section" style="margin-bottom:0">
-        <div class="card" style="padding:0;overflow:hidden">
-          <div class="gwar-tabs" id="svTabs" style="margin:0;padding:0 14px">
-            <button class="gwar-tab active" data-sv-tab="overview">📊 概况</button>
-            <button class="gwar-tab" data-sv-tab="players">🧑 玩家</button>
-            <button class="gwar-tab" data-sv-tab="ranks">🏆 排行榜</button>
-            <button class="gwar-tab" data-sv-tab="groups">👥 展示群</button>
-            <button class="gwar-tab" data-sv-tab="commands">⌘ 群内命令</button>
-            <button class="gwar-tab" data-sv-tab="guild">🏰 公会</button>
-            <button class="gwar-tab" data-sv-tab="mcbind">⬡ MC 绑定</button>
-            <button class="gwar-tab" data-sv-tab="bridge">🔗 群服互通</button>
-            <button class="gwar-tab" data-sv-tab="mcsm">🖥 MCSM 面板</button>
-            <span class="hint grow" id="svStatus">数据来自 Plan 只读库</span>
-          </div>
-          <div class="act-toolbar" style="margin:0;padding:8px 14px;border-top:1px solid var(--border);border-radius:0">
-            <button class="btn sm" id="svRefresh">↻ 刷新数据</button>
-            <button class="btn sm" id="svGoGroups">👥 改展示群</button>
-            <button class="btn sm" id="svGoCommands">⌘ 群内命令速查</button>
-            <span class="hint grow" id="svMenuHint">改展示群保存后立即生效，不用重启</span>
-          </div>
-        </div>
+      <div class="sv-head">
+        <nav class="sv-tabs" id="svTabs" role="tablist" aria-label="服务器模块导航">
+          <button class="sv-tab active" data-sv-tab="overview" role="tab">📊 概况</button>
+          <button class="sv-tab" data-sv-tab="players" role="tab">🧑 玩家</button>
+          <button class="sv-tab" data-sv-tab="ranks" role="tab">🏆 排行榜</button>
+          <button class="sv-tab" data-sv-tab="groups" role="tab">👥 展示群</button>
+          <button class="sv-tab" data-sv-tab="commands" role="tab">⌘ 群内命令</button>
+          <button class="sv-tab" data-sv-tab="guild" role="tab">🏰 公会</button>
+          <button class="sv-tab" data-sv-tab="mcbind" role="tab">⬡ MC 绑定</button>
+          <button class="sv-tab" data-sv-tab="bridge" role="tab">🔗 群服互通</button>
+          <button class="sv-tab" data-sv-tab="mcsm" role="tab">🖥 MCSM 面板</button>
+        </nav>
+        <span class="sv-status" id="svStatus">数据来自 Plan 只读库</span>
+      </div>
+      <div class="act-toolbar sv-toolbar">
+        <button class="btn sm" id="svRefresh">↻ 刷新数据</button>
+        <button class="btn sm" id="svGoGroups">👥 改展示群</button>
+        <button class="btn sm" id="svGoCommands">⌘ 群内命令速查</button>
+        <span class="hint grow" id="svMenuHint">改展示群保存后立即生效，不用重启</span>
       </div>
 
       <div class="section sv-pane" id="svPane-overview">
@@ -594,6 +592,7 @@
         <div class="card" style="margin-bottom:14px">
           <h3 style="margin:0 0 6px">群服互通（自研 EasyBot 替代）</h3>
           <p class="hint" style="margin:0 0 8px">沿用现有 EasyBot 2.x 服务端插件：插件把游戏聊天、进退服、死亡和 <span class="mono">/easybot bind</span> 推给本机器人；群里发 <span class="mono">绑定 #验证码</span> 完成绑定；开了「强制绑定」时被踢的玩家不用进游戏，踢出提示里有 4 位数字绑定码，直接在群里发 <span class="mono">绑定 4821</span> 即可（也支持 <span class="mono">绑定 游戏名</span>）；踢出提示里可用占位符 <span class="mono">{code}</span>（绑定码）、<span class="mono">{player}</span>（玩家名）、<span class="mono">{minutes}</span>（有效期分钟，按下方「数字绑定码有效期」设置，默认 15 分钟）；玩家名字 / UUID / IP 会记进「玩家信息」。</p>
+          <p class="hint" style="margin:0 0 8px">群内 MC 指令：群里发「前缀+指令」（每台服务器可设前缀，默认 <span class="mono">!</span>，如 <span class="mono">!list</span>），由插件 <span class="mono">RUN_COMMAND</span> 执行并回输出；游戏管理员可执行任意 MC 指令，普通群友只能用自定义指令里选「普通权限」的那些。前缀别和机器人指令前缀 <span class="mono">/</span> 相同，否则会先被机器人命令拦走。</p>
           <p class="hint" style="margin:0 0 8px">插件 <span class="mono">config.yml</span> 改两处：<span class="mono">service.url</span> = <span class="mono" id="mcBridgeUrl">—</span>，<span class="mono">service.token</span> = 下面这台服务器的 token；想启用强制绑定就把 <span class="mono">service.ignore_error</span> 设成 <span class="mono">false</span>。</p>
           <div class="act-toolbar" style="border:0;padding:0;margin:0">
             <button class="btn sm" id="mcBridgeAdd">＋ 添加服务器</button>

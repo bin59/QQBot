@@ -26,7 +26,7 @@
 
   function svSwitchTab(name) {
     svState.tab = name;
-    document.querySelectorAll('#svTabs .gwar-tab').forEach(function (btn) {
+    document.querySelectorAll('#svTabs .sv-tab').forEach(function (btn) {
       btn.classList.toggle('active', btn.getAttribute('data-sv-tab') === name);
     });
     document.querySelectorAll('.nav-sub-item').forEach(function (btn) {
@@ -679,6 +679,60 @@
   function mcCheck(label, name, checked) {
     return '<label><input type="checkbox" data-mc-field="' + name + '"' + (checked ? ' checked' : '') + '> ' + label + '</label>';
   }
+  function mcMemberName(openid) {
+    var list = mcBridgeState.members || [];
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i].openid === openid) {
+        return list[i].groupName || list[i].name || list[i].c2cName || ('群友 ' + String(openid).slice(-4));
+      }
+    }
+    return 'OpenID ' + String(openid || '').slice(-6);
+  }
+  function mcGroupMembers() {
+    var seen = {}, out = [];
+    (mcBridgeState.members || []).forEach(function (m) {
+      if (!m || !m.openid || seen[m.openid]) return;
+      seen[m.openid] = 1;
+      out.push(m);
+    });
+    return out;
+  }
+  function mcAdminsBlock(srv, idx) {
+    var admins = Array.isArray(srv.mcAdmins) ? srv.mcAdmins : [];
+    var chips = admins.map(function (openid) {
+      return '<span class="mcb-chip">' + esc(mcMemberName(openid)) +
+        '<button type="button" class="mcb-chip-x" data-mc-admin-remove="' + idx + '" data-openid="' + esc(openid) + '" title="移出游戏管理员">×</button></span>';
+    }).join('');
+    var options = mcGroupMembers().filter(function (m) { return admins.indexOf(m.openid) < 0; }).map(function (m) {
+      var label = m.groupName || m.name || m.c2cName || ('群友 ' + String(m.openid).slice(-4));
+      return '<option value="' + esc(m.openid) + '">' + esc(label) + '</option>';
+    }).join('');
+    return '<div class="field mcb-admins-field"><label>游戏管理员（可执行任意 MC 指令，普通群友只能发下面的自定义指令）</label>' +
+      '<div class="mcb-chips">' + (chips || '<span class="hint">还没设游戏管理员</span>') + '</div>' +
+      '<div class="mcb-admin-add">' +
+        '<select data-mc-admin-pick="' + idx + '"><option value="">— 从群友里选 —</option>' + options + '</select>' +
+        '<button type="button" class="btn sm" data-mc-admin-add="' + idx + '">＋ 加为游戏管理员</button>' +
+        '<input type="text" data-mc-admin-manual="' + idx + '" placeholder="或粘贴 OpenID 后点右边按钮">' +
+        '<button type="button" class="btn sm" data-mc-admin-manual-add="' + idx + '">＋ 按 OpenID 加</button>' +
+      '</div></div>';
+  }
+  function mcCommandsBlock(srv, idx) {
+    var cmds = Array.isArray(srv.mcCommands) ? srv.mcCommands : [];
+    var rows = cmds.map(function (cmd, ci) {
+      return '<div class="mcb-cmd-row">' +
+        '<input type="text" data-mc-cmd="name" data-mc-cmd-idx="' + ci + '" placeholder="触发词（如 在线）" value="' + esc(cmd.name || '') + '">' +
+        '<input type="text" data-mc-cmd="command" data-mc-cmd-idx="' + ci + '" placeholder="MC 指令（如 list、time set day，可写 {args}）" value="' + esc(cmd.command || '') + '">' +
+        '<select data-mc-cmd="permission" data-mc-cmd-idx="' + ci + '">' +
+          '<option value="all"' + (cmd.permission === 'admin' ? '' : ' selected') + '>普通权限</option>' +
+          '<option value="admin"' + (cmd.permission === 'admin' ? ' selected' : '') + '>管理员</option>' +
+        '</select>' +
+        '<button type="button" class="btn sm danger" data-mc-cmd-del="' + idx + '" data-cmd-idx="' + ci + '">删</button>' +
+      '</div>';
+    }).join('');
+    return '<div class="field mcb-cmds-field"><label>自定义 MC 指令（群里发「前缀+触发词」执行；权限选「管理员」的只有游戏管理员能用）</label>' +
+      '<div class="mcb-cmds">' + (rows || '<div class="hint">还没有自定义指令</div>') + '</div>' +
+      '<button type="button" class="btn sm" data-mc-cmd-add="' + idx + '">＋ 加一条自定义指令</button></div>';
+  }
   function mcBridgeRender() {
     var list = $('mcBridgeList');
     if (!mcBridgeState.servers.length) {
@@ -733,6 +787,17 @@
           mcField('游戏→QQ 屏蔽词（逗号分隔）', 'gameBlockWords', (srv.gameBlockWords || []).join(', ')) +
         '</div>' +
         '<div class="hint" style="margin-top:4px">模板留空 = 用默认；占位符不认识的会原样保留。屏蔽词不分大小写，命中任意一个就不转（QQ→游戏看群消息，游戏→QQ看聊天和死亡播报）。</div>' +
+        '<div class="mcb-mccmd">' +
+          '<div class="mcb-mccmd-head"><h4>群内 MC 指令</h4><span class="hint">群里发「前缀+指令」由插件执行；游戏管理员可执行任意指令，普通群友只能用「普通权限」的自定义指令</span></div>' +
+          '<div class="mcb-checks">' +
+            mcCheck('允许群里输入 MC 指令', 'mcCommandsEnabled', srv.mcCommandsEnabled !== false) +
+          '</div>' +
+          '<div class="mcb-grid">' +
+            mcField('群内指令前缀（默认 !）', 'mcCommandPrefix', srv.mcCommandPrefix || '!') +
+          '</div>' +
+          mcAdminsBlock(srv, idx) +
+          mcCommandsBlock(srv, idx) +
+        '</div>' +
         '<div class="act-toolbar" style="border:0;padding:0;margin:10px 0 0">' +
           '<button class="btn sm mc-test" data-idx="' + idx + '">发测试消息到游戏</button>' +
           '<button class="btn sm danger mc-del" data-idx="' + idx + '">删除这台</button>' +
@@ -760,6 +825,15 @@
         showAlert('绑定平台至少要选一个（Java / 基岩）', 'err');
       }
       srv.platforms = plats;
+      $('mcBridgeHint').textContent = '有改动，点「保存全部」生效';
+      return;
+    }
+    var cmdField = target.getAttribute('data-mc-cmd');
+    if (cmdField) {
+      var cmdIdx = Number(target.getAttribute('data-mc-cmd-idx'));
+      if (!Array.isArray(srv.mcCommands)) srv.mcCommands = [];
+      if (!srv.mcCommands[cmdIdx]) srv.mcCommands[cmdIdx] = { name: '', command: '', permission: 'all' };
+      srv.mcCommands[cmdIdx][cmdField] = target.value;
       $('mcBridgeHint').textContent = '有改动，点「保存全部」生效';
       return;
     }
@@ -801,7 +875,13 @@
         qqBlockWords: mcWords(s.qqBlockWords),
         gameBlockWords: mcWords(s.gameBlockWords),
         qqCooldownSec: Number(s.qqCooldownSec) || 0,
-        bindKeyword: s.bindKeyword || '绑定'
+        bindKeyword: s.bindKeyword || '绑定',
+        mcCommandsEnabled: s.mcCommandsEnabled !== false,
+        mcCommandPrefix: s.mcCommandPrefix || '!',
+        mcAdmins: Array.isArray(s.mcAdmins) ? s.mcAdmins : mcWords(s.mcAdmins),
+        mcCommands: (Array.isArray(s.mcCommands) ? s.mcCommands : []).map(function (cmd) {
+          return { name: cmd.name || '', command: cmd.command || '', permission: cmd.permission === 'admin' ? 'admin' : 'all' };
+        }).filter(function (cmd) { return cmd.name || cmd.command; })
       };
     });
   }
@@ -810,6 +890,10 @@
     var state = await api('/api/mcbridge/state');
     var groupsData = await api('/api/groups');
     mcBridgeState.groups = groupsData.groups || [];
+    try {
+      var membersData = await api('/api/members?limit=all&sort=messages');
+      mcBridgeState.members = membersData.members || [];
+    } catch (error) { mcBridgeState.members = []; }
     mcBridgeState.servers = (state.servers || []).map(function (srv) { return Object.assign({}, srv); });
     var gcfg = state.config || {};
     $('mcBridgeEnabled').value = gcfg.enabled === false ? '0' : '1';
@@ -824,9 +908,59 @@
   $('mcBridgeList').addEventListener('click', async function (e) {
     var btn = e.target.closest ? e.target.closest('button') : null;
     if (!btn) return;
+    var card = btn.closest ? btn.closest('.mcb-card') : null;
     var idx = Number(btn.getAttribute('data-idx'));
+    if (isNaN(idx) && card) idx = Number(card.getAttribute('data-mc-idx'));
+    if (isNaN(idx) && (btn.hasAttribute('data-mc-cmd-add') || btn.hasAttribute('data-mc-admin-add'))) {
+      idx = Number(btn.getAttribute('data-mc-cmd-add') || btn.getAttribute('data-mc-admin-add'));
+    }
+    if (isNaN(idx) && btn.hasAttribute('data-mc-admin-manual-add')) idx = Number(btn.getAttribute('data-mc-admin-manual-add'));
     var srv = mcBridgeState.servers[idx];
     if (!srv) return;
+    if (btn.hasAttribute('data-mc-cmd-add')) {
+      if (!Array.isArray(srv.mcCommands)) srv.mcCommands = [];
+      srv.mcCommands.push({ name: '', command: '', permission: 'all' });
+      mcBridgeRender();
+      $('mcBridgeHint').textContent = '有改动，点「保存全部」生效';
+      return;
+    }
+    if (btn.hasAttribute('data-mc-cmd-del')) {
+      var delIdx = Number(btn.getAttribute('data-cmd-idx'));
+      if (Array.isArray(srv.mcCommands)) srv.mcCommands.splice(delIdx, 1);
+      mcBridgeRender();
+      $('mcBridgeHint').textContent = '有改动，点「保存全部」生效';
+      return;
+    }
+    if (btn.hasAttribute('data-mc-admin-add')) {
+      var pick = card.querySelector('[data-mc-admin-pick="' + idx + '"]');
+      var picked = pick ? pick.value : '';
+      if (!picked) { showAlert('先在下拉里选一个群友', 'err'); return; }
+      if (!Array.isArray(srv.mcAdmins)) srv.mcAdmins = [];
+      if (srv.mcAdmins.indexOf(picked) < 0) srv.mcAdmins.push(picked);
+      mcBridgeRender();
+      $('mcBridgeHint').textContent = '有改动，点「保存全部」生效';
+      return;
+    }
+    if (btn.hasAttribute('data-mc-admin-manual-add')) {
+      var manual = card.querySelector('[data-mc-admin-manual="' + idx + '"]');
+      var value = manual ? String(manual.value || '').trim() : '';
+      if (!value) { showAlert('先填 OpenID', 'err'); return; }
+      if (!Array.isArray(srv.mcAdmins)) srv.mcAdmins = [];
+      value.split(/[,，、;；\s]+/).forEach(function (one) {
+        var id = one.trim();
+        if (id && srv.mcAdmins.indexOf(id) < 0) srv.mcAdmins.push(id);
+      });
+      mcBridgeRender();
+      $('mcBridgeHint').textContent = '有改动，点「保存全部」生效';
+      return;
+    }
+    if (btn.hasAttribute('data-mc-admin-remove')) {
+      var removeId = btn.getAttribute('data-openid');
+      if (Array.isArray(srv.mcAdmins)) srv.mcAdmins = srv.mcAdmins.filter(function (one) { return one !== removeId; });
+      mcBridgeRender();
+      $('mcBridgeHint').textContent = '有改动，点「保存全部」生效';
+      return;
+    }
     if (btn.classList.contains('mc-del')) {
       if (!await uiConfirm('删除服务器「' + (srv.name || srv.id) + '」？记得点「保存全部」才会生效。')) return;
       mcBridgeState.servers.splice(idx, 1);
@@ -852,6 +986,7 @@
       bindMinutes: 5, loginCodeMinutes: 15, platforms: ['java'], enabled: true, relayGameFormat: '', relayQQFormat: '',
       joinFormat: '', leaveFormat: '', deathFormat: '', bindSuccessReply: '',
       qqBlockWords: [], gameBlockWords: [], qqCooldownSec: 0, bindKeyword: '绑定',
+      mcCommandsEnabled: true, mcCommandPrefix: '!', mcAdmins: [], mcCommands: [],
       connected: false, players: [], pendingBinds: 0
     });
     mcBridgeRender();
@@ -969,7 +1104,7 @@
   $('mcsmFull').onclick = function () { mcsmSetFull(!$('mcsmWrap').classList.contains('full')); };
   $('mcsmExit').onclick = function () { mcsmSetFull(false); };
 
-  document.querySelectorAll('#svTabs .gwar-tab').forEach(function (btn) {
+  document.querySelectorAll('#svTabs .sv-tab').forEach(function (btn) {
     btn.onclick = function () { svSwitchTab(btn.getAttribute('data-sv-tab')); };
   });
   document.querySelectorAll('.nav-sub-item').forEach(function (btn) {

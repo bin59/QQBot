@@ -92,6 +92,16 @@ export const DEFAULT_BRIDGE_TEMPLATES = {
 /** 群服互通默认心跳间隔（秒）：写进握手 Hello 的 interval，也用于判断插件是否掉线。 */
 export const DEFAULT_BRIDGE_HEARTBEAT = 120;
 
+/** 群内自定义 MC 指令：群里发 `<前缀><触发词>` 时执行 command。 */
+export interface McCustomCommand {
+  /** 触发词（不带前缀，如「在线」「tps」），1~24 字、不能带空格 */
+  name: string;
+  /** 实际执行的 MC 指令（不带开头 /，可用 {args} 占位剩余参数） */
+  command: string;
+  /** 权限：all = 所有群友都能用；admin = 仅游戏管理员 */
+  permission: 'all' | 'admin';
+}
+
 /** 自研群服互通：每个 MC 服务器（EasyBot 插件 2.x 协议）对应一个 QQ 群。 */
 export interface McBridgeServerConfig {
   /** 唯一标识，英文/数字/短横线 */
@@ -137,6 +147,14 @@ export interface McBridgeServerConfig {
   bindKeyword: string;
   /** 群里绑定成功的回复模板（{server} {player} {member} {platform} {uuid} {uuidNote}） */
   bindSuccessReply: string;
+  /** 允许群里发 MC 指令（前缀 + 指令） */
+  mcCommandsEnabled: boolean;
+  /** 群内 MC 指令前缀（默认 !，1~8 个字符、不能带空格） */
+  mcCommandPrefix: string;
+  /** 游戏管理员 OpenID：群里可执行任意 MC 指令 */
+  mcAdmins: string[];
+  /** 自定义 MC 指令（普通群友只能用 permission=all 的） */
+  mcCommands: McCustomCommand[];
 }
 
 export interface McBridgeSettings {
@@ -532,6 +550,55 @@ function asMcBridgeServers(value: unknown, errors: string[]): McBridgeServerConf
     if (!wordsOk) continue;
     const tpl = (key: keyof typeof DEFAULT_BRIDGE_TEMPLATES, label: string): string =>
       bridgeTemplate(row[key], DEFAULT_BRIDGE_TEMPLATES[key], errors, `服务器「${id}」的${label}`);
+    const mcCommandsEnabled = bool('mcCommandsEnabled', true);
+    const mcCommandPrefix = String(row.mcCommandPrefix ?? '').trim() || '!';
+    if (mcCommandPrefix.length > 8 || /\s/.test(mcCommandPrefix)) {
+      errors.push(`服务器「${id}」的群内指令前缀要 1~8 个字符且不能有空格`);
+      continue;
+    }
+    const adminRaw = row.mcAdmins;
+    const adminParts = Array.isArray(adminRaw) ? adminRaw.map((v) => String(v ?? '')) : String(adminRaw ?? '').split(/[,，、;；\s]+/);
+    const mcAdmins = [...new Set(adminParts.map((v) => v.trim()).filter(Boolean))];
+    if (mcAdmins.length > 100 || mcAdmins.some((v) => v.length > 128)) {
+      errors.push(`服务器「${id}」的游戏管理员最多 100 个，单个 OpenID 不能超过 128 字符`);
+      continue;
+    }
+    const mcCommands: McCustomCommand[] = [];
+    let mcCommandsOk = true;
+    const cmdsRaw = Array.isArray(row.mcCommands) ? row.mcCommands : [];
+    if (cmdsRaw.length > 100) {
+      errors.push(`服务器「${id}」的自定义指令最多 100 条`);
+      continue;
+    }
+    for (const [ci, rawCmd] of cmdsRaw.entries()) {
+      if (!rawCmd || typeof rawCmd !== 'object') {
+        errors.push(`服务器「${id}」第 ${ci + 1} 条自定义指令格式不对`);
+        mcCommandsOk = false;
+        break;
+      }
+      const cm = rawCmd as Record<string, unknown>;
+      let cname = String(cm.name ?? '').trim();
+      if (cname.startsWith(mcCommandPrefix)) cname = cname.slice(mcCommandPrefix.length).trim();
+      const ccommand = String(cm.command ?? '').trim().replace(/^\//, '');
+      if (!cname && !ccommand) continue;
+      if (!cname || /\s/.test(cname) || cname.length > 24) {
+        errors.push(`服务器「${id}」第 ${ci + 1} 条自定义指令的触发词要 1~24 字且不能有空格`);
+        mcCommandsOk = false;
+        break;
+      }
+      if (!ccommand || ccommand.length > 200) {
+        errors.push(`服务器「${id}」第 ${ci + 1} 条自定义指令的执行指令不能为空，最多 200 字`);
+        mcCommandsOk = false;
+        break;
+      }
+      if (mcCommands.some((item) => item.name.toLowerCase() === cname.toLowerCase())) {
+        errors.push(`服务器「${id}」自定义指令触发词重复：${cname}`);
+        mcCommandsOk = false;
+        break;
+      }
+      mcCommands.push({ name: cname, command: ccommand, permission: cm.permission === 'admin' ? 'admin' : 'all' });
+    }
+    if (!mcCommandsOk) continue;
     out.push({
       id, name, token, groupOpenid,
       enabled: bool('enabled', true),
@@ -555,6 +622,10 @@ function asMcBridgeServers(value: unknown, errors: string[]): McBridgeServerConf
       qqCooldownSec,
       bindKeyword: keywordRaw,
       bindSuccessReply: tpl('bindSuccessReply', '绑定成功回复模板'),
+      mcCommandsEnabled,
+      mcCommandPrefix,
+      mcAdmins,
+      mcCommands,
     });
   }
   return out;

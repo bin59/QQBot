@@ -10,7 +10,7 @@ import { SettingsStore, applySettingsPatch, defaultSettings } from '../src/setti
 import { McBridgeHub, renderKickMessage } from '../src/mcbridgehub';
 import {
   createMcBridgePlugin, parseBindCodeMessage, parseBindTarget, formatBridgeEvent, fillBridgeTemplate, hitsBlockWords,
-  pickBindPlatform,
+  pickBindPlatform, isMcAdmin, parseGroupMcCommand, resolveGroupMcCommand,
 } from '../src/features/mcbridge';
 import { DEFAULT_BRIDGE_TEMPLATES } from '../src/settings';
 import type { MessageContext } from '../src/types';
@@ -92,6 +92,43 @@ test('游戏事件文案格式化与开关', () => {
   assert.equal(formatBridgeEvent({ ...cfg, relayDeath: false }, { kind: 'death', serverId: 'survival', player: 'Steve', message: 'x' }), null);
 });
 
+test('群内 MC 指令：前缀解析、游戏管理员与自定义指令权限', () => {
+  assert.equal(parseGroupMcCommand('!list', '!'), 'list');
+  assert.equal(parseGroupMcCommand('<@!bot> !time set day', '!'), 'time set day');
+  assert.equal(parseGroupMcCommand('  /list', '!'), null);
+  assert.equal(parseGroupMcCommand('!', '!'), '');
+
+  const cfg = {
+    mcCommandPrefix: '!',
+    mcAdmins: ['ADMIN1'],
+    mcCommands: [
+      { name: '在线', command: 'list', permission: 'all' as const },
+      { name: '天气', command: 'weather {args}', permission: 'admin' as const },
+    ],
+  };
+  assert.equal(isMcAdmin(cfg, 'ADMIN1'), true);
+  assert.equal(isMcAdmin(cfg, 'USER1'), false);
+  assert.equal(isMcAdmin(cfg, 'USER1', 'ADMIN1'), true);
+
+  // 普通群友：自定义普通指令可用，{args} 会替换
+  const all = resolveGroupMcCommand(cfg, '在线', false);
+  assert.equal(all.ok, true);
+  assert.ok(all.ok && all.command === 'list');
+  // 普通群友：管理员指令被拦
+  const denied = resolveGroupMcCommand(cfg, '天气 clear', false);
+  assert.equal(denied.ok, false);
+  assert.ok(!denied.ok && denied.error.includes('仅游戏管理员'));
+  // 管理员：管理员自定义指令 + {args}
+  const weather = resolveGroupMcCommand(cfg, '天气 clear', true);
+  assert.ok(weather.ok && weather.command === 'weather clear' && weather.raw === false);
+  // 管理员：任意 MC 指令直接执行
+  const raw = resolveGroupMcCommand(cfg, 'time set day', true);
+  assert.ok(raw.ok && raw.command === 'time set day' && raw.raw === true);
+  // 普通群友：没命中的指令拒绝并提示可用自定义指令
+  const unknown = resolveGroupMcCommand(cfg, 'time set day', false);
+  assert.ok(!unknown.ok && unknown.error.includes('!在线'));
+});
+
 test('踢出提示占位符：{code} / {player} / {minutes} 可自定义，缺省自动补有效期', () => {
   assert.equal(
     renderKickMessage('来 QQ 群发「绑定 {code}」找 {player}，{minutes} 分钟内有效', '4821', 'Steve', 10),
@@ -116,7 +153,17 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
   config.http.port = 0;
   config.http.host = '127.0.0.1';
   const settings = new SettingsStore(config);
-  await settings.update({ mcBridge: { servers: [bridgeServer({ forceBind: true, loginCodeMinutes: 7 })] } });
+  await settings.update({
+    mcBridge: {
+      servers: [bridgeServer({
+        forceBind: true, loginCodeMinutes: 7, mcAdmins: ['U1'],
+        mcCommands: [
+          { name: '在线', command: 'list', permission: 'all' },
+          { name: '天气', command: 'weather {args}', permission: 'admin' },
+        ],
+      })],
+    },
+  });
 
   const bindings: any[] = [];
   const db: any = new NullDatabase();
@@ -213,7 +260,16 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
 
     const ws2 = new WebSocket(`ws://127.0.0.1:${port}/bridge`);
     const queue2: any[] = [];
-    ws2.on('message', (data) => queue2.push(JSON.parse(String(data))));
+    ws2.on('message', (data) => {
+      const msg = JSON.parse(String(data));
+      queue2.push(msg);
+      if (msg.op === 4 && msg.exec_op === 'RUN_COMMAND' && msg.callback_id) {
+        ws2.send(JSON.stringify({
+          op: 5, callback_id: msg.callback_id, exec_op: 'RUN_COMMAND', success: true,
+          text: msg.command === 'list' ? 'There are 1 of a max of 20 players online: Steve' : `执行了 /${msg.command}`,
+        }));
+      }
+    });
     await new Promise<void>((resolve, reject) => { ws2.once('open', () => resolve()); ws2.once('error', reject); });
     const wait2 = async (predicate: (msg: any) => boolean): Promise<any> => {
       const deadline = Date.now() + 3000;
@@ -302,6 +358,23 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
     // 命令不转发到游戏
     await plugin.onMessage!(ctx('/help'), bot);
     await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(queue2.filter((m) => m.exec_op === 'SEND_TO_CHAT').length, 0);
+
+    // 群内 MC 指令：普通群友只能用「普通权限」的自定义指令
+    assert.equal(await plugin.onMessage!(ctx('!在线', 'G1', 'U9', '路人'), bot), true);
+    assert.ok(replies.some((item) => item.includes('There are 1 of a max of 20 players online: Steve')), '应回复插件返回的指令输出');
+    // 普通群友：管理员权限的自定义指令被拒
+    assert.equal(await plugin.onMessage!(ctx('!天气 clear', 'G1', 'U9', '路人'), bot), true);
+    assert.ok(replies.some((item) => item.includes('仅游戏管理员')));
+    // 普通群友：任意 MC 指令被拒并提示可用指令
+    assert.equal(await plugin.onMessage!(ctx('!time set day', 'G1', 'U9', '路人'), bot), true);
+    assert.ok(replies.some((item) => item.includes('没有自定义指令') && item.includes('!在线')));
+    // 游戏管理员：可直接执行任意 MC 指令，也可用管理员自定义指令（带 {args}）
+    assert.equal(await plugin.onMessage!(ctx('!time set day', 'G1', 'U1', '南瓜'), bot), true);
+    assert.ok(replies.some((item) => item.includes('/time set day') && item.includes('执行了 /time set day')));
+    assert.equal(await plugin.onMessage!(ctx('!天气 clear', 'G1', 'U1', '南瓜'), bot), true);
+    assert.ok(replies.some((item) => item.includes('/weather clear') && item.includes('执行了 /weather clear')));
+    // 指令消息不再当聊天转进游戏
     assert.equal(queue2.filter((m) => m.exec_op === 'SEND_TO_CHAT').length, 0);
 
     // 状态接口
