@@ -593,7 +593,10 @@ curl -X POST http://127.0.0.1:8788/send \
 - **绑定流程**：玩家游戏内 `/easybot bind` → 插件向机器人申请 6 位验证码（默认 5 分钟有效）→ 玩家在映射的 QQ 群发 `绑定 #验证码`（带不带 `/`、全角 `＃` 都认）→ 机器人写入 `bot_mc_bindings` 并回群确认，同时推 `BIND_SUCCESS_NOTIFY` 让插件播报。
 - **强制绑定 + 数字绑定码**：开启「强制绑定」后未绑定玩家登录会被踢出，踢出提示里带这台服务器的 4 位数字绑定码（同服 15 分钟内唯一，多个玩家同时进服各有一枚都有效；同一玩家期间重登复用原码并刷新计时）。玩家直接在 QQ 群发 `绑定 4821` 即完成绑定（也兼容 `绑定 游戏名`），不必先进游戏 `/easybot bind`；群里发错码/过期码会提示「N 分钟内有效，重新进服即可刷新」并列出最近尝试进服的玩家与绑定码。有效期按服务器 `loginCodeMinutes` 配置（1~120 分钟，默认 15）。
 - **玩家信息（登录上报）**：`bot_mc_players` 表记录玩家名、UUID、最近 IP、服务器、登录次数、首次/最近登录与绑定 QQ；插件 `PLAYER_JOIN` 上报即写入/更新，绑定成功回写归属。后台「服务器 → MC 绑定」页下方「玩家信息（登录上报）」表可查（接口 `GET /api/mc/players`）。
-- **群内 MC 指令**：在 QQ 群发「前缀 + 指令」（每台服务器 `mcCommandPrefix`，默认 `!`，如 `!list`），由插件 `RUN_COMMAND` 执行并把输出发回群里（去掉 MC 颜色码、截断 800 字），这类消息不再当聊天转发。自定义指令 `mcCommands`（`name` / `command` / `permission: all|admin`，`command` 支持 `{args}` 占位）普通群友只能用 `all` 的；没命中自定义指令时只有游戏管理员（`mcAdmins` OpenID 名单）能直接执行任意 MC 指令，普通群友被拒绝并提示可用指令。开关 `mcCommandsEnabled`（默认开），后台「群服互通」每台服务器底部「群内 MC 指令」区配置（群友下拉或粘贴 OpenID 添加管理员）。
+- **群内 MC 指令**：在 QQ 群发「前缀 + 指令」（每台服务器 `mcCommandPrefix`，默认 `!`，如 `!list`），由插件 `RUN_COMMAND` 执行并把输出发回群里（去掉 MC 颜色码、单台最多 800 字、多台汇总最多 1500 字），这类消息不再当聊天转发。**同群配了多台服务器时，一条指令会同时发给所有前缀匹配的服务器，各自执行后分段汇总回复**（无权限或没配这条指令的服务器自动跳过；全部都不能执行时回第一台的错误提示）。
+  - **普通群友**：可直接发「普通群友可用指令」`mcPublicCommands`（逗号分隔，默认 `list`、`help`，支持 `time query` 这类多词前缀；首词命中即放行，权限仍由 MC 服务器自己校验），以及自定义指令 `mcCommands` 中 `permission: all`（后台显示「所有人可用」）的条目（`command` 支持 `{args}` 占位剩余参数）。
+  - **游戏管理员**（`mcAdmins` OpenID 名单）：可执行任意 MC 指令，也可用 `permission: admin`（「仅游戏管理员」）的自定义指令。
+  - 开关 `mcCommandsEnabled`（默认开），后台「群服互通」每台服务器底部「群内 MC 指令」区配置（前缀、普通群友可用指令、游戏管理员、自定义指令行）。
 - **实时在线玩家（后台概况用）**：`McBridgeHub.queryPlayers()` 给插件发 `PLAYER_LIST` 请求（JSON over WS，callback 回包），拿到插件自己看到的在线玩家（`player_name` / `player_uuid` / `bedrock`）；`queryServerInfo()` 发 `GET_SERVER_INFO` 拿 `server_name` / `server_version` / `has_geyser`。插件版本不支持或超时 → 退回插件 `PLAYER_JOIN` / `SYNC_ENTER_EXIT_MESSAGE` / `SERVER_STATE_CHANGED` 事件累积的名单；结果缓存 8 秒。
   - **不会动玩家 UUID**：绑定只在机器人自己的 `bot_mc_bindings` 里记 QQ ↔ 角色名 / 平台 / UUID 的对应关系；UUID 取自插件 `PLAYER_JOIN` 上报的真实值（只保存不修改），不写服务器 `usercache.json`、正版/外置登录数据或任何玩家存档。
   - 绑定沿用现有名额限制（`QQBOT_MC_DEFAULT_JAVA` / `QQBOT_MC_DEFAULT_BEDROCK`，默认各 1；管理员 `/名额 @某人 java 3` 可调）；名额满了会直接回群提示。

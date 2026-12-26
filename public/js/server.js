@@ -707,7 +707,7 @@
       var label = m.groupName || m.name || m.c2cName || ('群友 ' + String(m.openid).slice(-4));
       return '<option value="' + esc(m.openid) + '">' + esc(label) + '</option>';
     }).join('');
-    return '<div class="field mcb-admins-field"><label>游戏管理员（可执行任意 MC 指令，普通群友只能发下面的自定义指令）</label>' +
+    return '<div class="field mcb-admins-field"><label>游戏管理员（可执行任意 MC 指令；普通群友可发下面的「普通群友可用指令」与选「所有人可用」的自定义指令）</label>' +
       '<div class="mcb-chips">' + (chips || '<span class="hint">还没设游戏管理员</span>') + '</div>' +
       '<div class="mcb-admin-add">' +
         '<select data-mc-admin-pick="' + idx + '"><option value="">— 从群友里选 —</option>' + options + '</select>' +
@@ -722,14 +722,14 @@
       return '<div class="mcb-cmd-row">' +
         '<input type="text" data-mc-cmd="name" data-mc-cmd-idx="' + ci + '" placeholder="触发词（如 在线）" value="' + esc(cmd.name || '') + '">' +
         '<input type="text" data-mc-cmd="command" data-mc-cmd-idx="' + ci + '" placeholder="MC 指令（如 list、time set day，可写 {args}）" value="' + esc(cmd.command || '') + '">' +
-        '<select data-mc-cmd="permission" data-mc-cmd-idx="' + ci + '">' +
-          '<option value="all"' + (cmd.permission === 'admin' ? '' : ' selected') + '>普通权限</option>' +
-          '<option value="admin"' + (cmd.permission === 'admin' ? ' selected' : '') + '>管理员</option>' +
+        '<select data-mc-cmd="permission" data-mc-cmd-idx="' + ci + '" title="权限">' +
+          '<option value="all"' + (cmd.permission === 'admin' ? '' : ' selected') + '>所有人可用</option>' +
+          '<option value="admin"' + (cmd.permission === 'admin' ? ' selected' : '') + '>仅游戏管理员</option>' +
         '</select>' +
         '<button type="button" class="btn sm danger" data-mc-cmd-del="' + idx + '" data-cmd-idx="' + ci + '">删</button>' +
       '</div>';
     }).join('');
-    return '<div class="field mcb-cmds-field"><label>自定义 MC 指令（群里发「前缀+触发词」执行；权限选「管理员」的只有游戏管理员能用）</label>' +
+    return '<div class="field mcb-cmds-field"><label>自定义 MC 指令（群里发「前缀+触发词」执行；权限选「仅游戏管理员」的只有游戏管理员能用）</label>' +
       '<div class="mcb-cmds">' + (rows || '<div class="hint">还没有自定义指令</div>') + '</div>' +
       '<button type="button" class="btn sm" data-mc-cmd-add="' + idx + '">＋ 加一条自定义指令</button></div>';
   }
@@ -788,12 +788,13 @@
         '</div>' +
         '<div class="hint" style="margin-top:4px">模板留空 = 用默认；占位符不认识的会原样保留。屏蔽词不分大小写，命中任意一个就不转（QQ→游戏看群消息，游戏→QQ看聊天和死亡播报）。</div>' +
         '<div class="mcb-mccmd">' +
-          '<div class="mcb-mccmd-head"><h4>群内 MC 指令</h4><span class="hint">群里发「前缀+指令」由插件执行；游戏管理员可执行任意指令，普通群友只能用「普通权限」的自定义指令</span></div>' +
+          '<div class="mcb-mccmd-head"><h4>群内 MC 指令</h4><span class="hint">群里发「前缀+指令」由插件执行；同群配了多台服务器会同时发给每台、分别回结果。普通群友可发「普通群友可用指令」（默认 list、help）和选「所有人可用」的自定义指令；游戏管理员可执行任意指令</span></div>' +
           '<div class="mcb-checks">' +
             mcCheck('允许群里输入 MC 指令', 'mcCommandsEnabled', srv.mcCommandsEnabled !== false) +
           '</div>' +
           '<div class="mcb-grid">' +
             mcField('群内指令前缀（默认 !）', 'mcCommandPrefix', srv.mcCommandPrefix || '!') +
+            mcField('普通群友可用指令（逗号分隔，默认 list, help；可写 time query 这种多词指令）', 'mcPublicCommands', (srv.mcPublicCommands == null ? ['list', 'help'] : (Array.isArray(srv.mcPublicCommands) ? srv.mcPublicCommands : mcWords(srv.mcPublicCommands))).join(', ')) +
           '</div>' +
           mcAdminsBlock(srv, idx) +
           mcCommandsBlock(srv, idx) +
@@ -843,7 +844,7 @@
     else if (field === 'bindMinutes') srv[field] = Number(target.value) || 5;
     else if (field === 'loginCodeMinutes') srv[field] = Number(target.value) || 15;
     else if (field === 'qqCooldownSec') srv[field] = Number(target.value) || 0;
-    else if (field === 'qqBlockWords' || field === 'gameBlockWords') srv[field] = target.value;
+    else if (field === 'qqBlockWords' || field === 'gameBlockWords' || field === 'mcPublicCommands') srv[field] = target.value;
     else srv[field] = target.value;
     $('mcBridgeHint').textContent = '有改动，点「保存全部」生效';
   }
@@ -879,6 +880,7 @@
         mcCommandsEnabled: s.mcCommandsEnabled !== false,
         mcCommandPrefix: s.mcCommandPrefix || '!',
         mcAdmins: Array.isArray(s.mcAdmins) ? s.mcAdmins : mcWords(s.mcAdmins),
+        mcPublicCommands: mcWords(s.mcPublicCommands == null ? ['list', 'help'] : s.mcPublicCommands),
         mcCommands: (Array.isArray(s.mcCommands) ? s.mcCommands : []).map(function (cmd) {
           return { name: cmd.name || '', command: cmd.command || '', permission: cmd.permission === 'admin' ? 'admin' : 'all' };
         }).filter(function (cmd) { return cmd.name || cmd.command; })
@@ -886,7 +888,8 @@
     });
   }
   async function svLoadBridge() {
-    $('mcBridgeUrl').textContent = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/bridge';
+    var mcBridgeUrlEl = $('mcBridgeUrl');
+    if (mcBridgeUrlEl) mcBridgeUrlEl.textContent = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/bridge';
     var state = await api('/api/mcbridge/state');
     var groupsData = await api('/api/groups');
     mcBridgeState.groups = groupsData.groups || [];
@@ -986,7 +989,7 @@
       bindMinutes: 5, loginCodeMinutes: 15, platforms: ['java'], enabled: true, relayGameFormat: '', relayQQFormat: '',
       joinFormat: '', leaveFormat: '', deathFormat: '', bindSuccessReply: '',
       qqBlockWords: [], gameBlockWords: [], qqCooldownSec: 0, bindKeyword: '绑定',
-      mcCommandsEnabled: true, mcCommandPrefix: '!', mcAdmins: [], mcCommands: [],
+      mcCommandsEnabled: true, mcCommandPrefix: '!', mcAdmins: [], mcCommands: [], mcPublicCommands: ['list', 'help'],
       connected: false, players: [], pendingBinds: 0
     });
     mcBridgeRender();

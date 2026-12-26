@@ -92,6 +92,9 @@ export const DEFAULT_BRIDGE_TEMPLATES = {
 /** 群服互通默认心跳间隔（秒）：写进握手 Hello 的 interval，也用于判断插件是否掉线。 */
 export const DEFAULT_BRIDGE_HEARTBEAT = 120;
 
+/** 普通群友默认可直接使用的 MC 指令（原版所有人都有权限的只读指令）。 */
+export const DEFAULT_MC_PUBLIC_COMMANDS = ['list', 'help'];
+
 /** 群内自定义 MC 指令：群里发 `<前缀><触发词>` 时执行 command。 */
 export interface McCustomCommand {
   /** 触发词（不带前缀，如「在线」「tps」），1~24 字、不能带空格 */
@@ -155,6 +158,8 @@ export interface McBridgeServerConfig {
   mcAdmins: string[];
   /** 自定义 MC 指令（普通群友只能用 permission=all 的） */
   mcCommands: McCustomCommand[];
+  /** 普通群友可直接发的 MC 指令白名单（默认 list、help；首词命中即放行，权限仍由 MC 服务器自己校验） */
+  mcPublicCommands: string[];
 }
 
 export interface McBridgeSettings {
@@ -556,6 +561,15 @@ function asMcBridgeServers(value: unknown, errors: string[]): McBridgeServerConf
       errors.push(`服务器「${id}」的群内指令前缀要 1~8 个字符且不能有空格`);
       continue;
     }
+    const publicRaw = row.mcPublicCommands;
+    const publicParts = publicRaw === undefined || publicRaw === null
+      ? [...DEFAULT_MC_PUBLIC_COMMANDS]
+      : (Array.isArray(publicRaw) ? publicRaw.map((v) => String(v ?? '')) : String(publicRaw).split(/[,，、;；\n]+/));
+    const mcPublicCommands = [...new Set(publicParts.map((v) => v.trim().replace(/^\//, '').toLowerCase()).filter(Boolean))];
+    if (mcPublicCommands.length > 200 || mcPublicCommands.some((v) => v.length > 64)) {
+      errors.push(`服务器「${id}」的普通群友可用指令最多 200 个，单个不能超过 64 字符`);
+      continue;
+    }
     const adminRaw = row.mcAdmins;
     const adminParts = Array.isArray(adminRaw) ? adminRaw.map((v) => String(v ?? '')) : String(adminRaw ?? '').split(/[,，、;；\s]+/);
     const mcAdmins = [...new Set(adminParts.map((v) => v.trim()).filter(Boolean))];
@@ -626,6 +640,7 @@ function asMcBridgeServers(value: unknown, errors: string[]): McBridgeServerConf
       mcCommandPrefix,
       mcAdmins,
       mcCommands,
+      mcPublicCommands,
     });
   }
   return out;

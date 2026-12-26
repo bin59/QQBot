@@ -10,7 +10,7 @@ import { SettingsStore, applySettingsPatch, defaultSettings } from '../src/setti
 import { McBridgeHub, renderKickMessage } from '../src/mcbridgehub';
 import {
   createMcBridgePlugin, parseBindCodeMessage, parseBindTarget, formatBridgeEvent, fillBridgeTemplate, hitsBlockWords,
-  pickBindPlatform, isMcAdmin, parseGroupMcCommand, resolveGroupMcCommand,
+  pickBindPlatform, isMcAdmin, isMcPublicCommand, parseGroupMcCommand, resolveGroupMcCommand,
 } from '../src/features/mcbridge';
 import { DEFAULT_BRIDGE_TEMPLATES } from '../src/settings';
 import type { MessageContext } from '../src/types';
@@ -127,6 +127,21 @@ test('群内 MC 指令：前缀解析、游戏管理员与自定义指令权限'
   // 普通群友：没命中的指令拒绝并提示可用自定义指令
   const unknown = resolveGroupMcCommand(cfg, 'time set day', false);
   assert.ok(!unknown.ok && unknown.error.includes('!在线'));
+
+  // 普通群友可用指令白名单：list / help 这类所有人都有权限的指令直接放行
+  const pubCfg = { ...cfg, mcPublicCommands: ['list', 'help', 'time query'] };
+  assert.equal(isMcPublicCommand(pubCfg.mcPublicCommands, '/list'), true);
+  assert.equal(isMcPublicCommand(pubCfg.mcPublicCommands, 'list'), true);
+  assert.equal(isMcPublicCommand(pubCfg.mcPublicCommands, 'time query day'), true);
+  assert.equal(isMcPublicCommand(pubCfg.mcPublicCommands, 'time set day'), false);
+  assert.equal(isMcPublicCommand([], 'list'), false);
+  const pubList = resolveGroupMcCommand(pubCfg, 'list', false);
+  assert.ok(pubList.ok && pubList.command === 'list' && pubList.permission === 'all' && pubList.raw === true);
+  // 白名单清空后：普通群友发 list 也被拒（只剩自定义的 all 指令）
+  const emptyPub = resolveGroupMcCommand({ ...cfg, mcPublicCommands: [] }, 'list', false);
+  assert.ok(!emptyPub.ok && emptyPub.error.includes('没有自定义指令「list」') && emptyPub.error.includes('!在线'));
+  const noneAtAll = resolveGroupMcCommand({ mcCommandPrefix: '!', mcCommands: [], mcPublicCommands: [] }, 'list', false);
+  assert.ok(!noneAtAll.ok && noneAtAll.error.includes('没有对普通群友开放'));
 });
 
 test('踢出提示占位符：{code} / {player} / {minutes} 可自定义，缺省自动补有效期', () => {
@@ -155,13 +170,17 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
   const settings = new SettingsStore(config);
   await settings.update({
     mcBridge: {
-      servers: [bridgeServer({
-        forceBind: true, loginCodeMinutes: 7, mcAdmins: ['U1'],
-        mcCommands: [
-          { name: '在线', command: 'list', permission: 'all' },
-          { name: '天气', command: 'weather {args}', permission: 'admin' },
-        ],
-      })],
+      servers: [
+        bridgeServer({
+          forceBind: true, loginCodeMinutes: 7, mcAdmins: ['U1'],
+          mcCommands: [
+            { name: '在线', command: 'list', permission: 'all' },
+            { name: '天气', command: 'weather {args}', permission: 'admin' },
+          ],
+        }),
+        // 同群第二台（创造服）：没设游戏管理员、没配自定义指令，普通群友只能用默认白名单
+        bridgeServer({ id: 'creative', name: '创造服', token: 'tok-creative-456' }),
+      ],
     },
   });
 
@@ -282,6 +301,35 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
     };
     const send2 = (packet: Record<string, unknown>) => ws2.send(JSON.stringify(packet));
 
+    // 同群第二台服务器（创造服）也连上
+    const ws3 = new WebSocket(`ws://127.0.0.1:${port}/bridge`);
+    const queue3: any[] = [];
+    ws3.on('message', (data) => {
+      const msg = JSON.parse(String(data));
+      queue3.push(msg);
+      if (msg.op === 4 && msg.exec_op === 'RUN_COMMAND' && msg.callback_id) {
+        ws3.send(JSON.stringify({
+          op: 5, callback_id: msg.callback_id, exec_op: 'RUN_COMMAND', success: true,
+          text: msg.command === 'list' ? 'There are 2 of a max of 20 players online: Alex' : `创造服执行了 /${msg.command}`,
+        }));
+      }
+    });
+    await new Promise<void>((resolve, reject) => { ws3.once('open', () => resolve()); ws3.once('error', reject); });
+    const wait3 = async (predicate: (msg: any) => boolean): Promise<any> => {
+      const deadline = Date.now() + 3000;
+      while (Date.now() < deadline) {
+        const index = queue3.findIndex(predicate);
+        if (index >= 0) return queue3.splice(index, 1)[0];
+        await new Promise((resolve) => setTimeout(resolve, 15));
+      }
+      throw new Error('等待创造服插件消息超时');
+    };
+    const send3 = (packet: Record<string, unknown>) => ws3.send(JSON.stringify(packet));
+    await wait3((m) => m.op === 0);
+    send3({ op: 1, token: 'tok-creative-456', plugin_version: '2.4.0', server_description: 'creative@cloud' });
+    const idOk3 = await wait3((m) => m.op === 3);
+    assert.equal(idOk3.server_name, '创造服');
+
     await wait2((m) => m.op === 0);
     send2({ op: 1, token: 'tok-survival-123', plugin_version: '2.4.0', server_description: 'survival@cloud' });
     const idOk = await wait2((m) => m.op === 3);
@@ -374,6 +422,13 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
     assert.ok(replies.some((item) => item.includes('/time set day') && item.includes('执行了 /time set day')));
     assert.equal(await plugin.onMessage!(ctx('!天气 clear', 'G1', 'U1', '南瓜'), bot), true);
     assert.ok(replies.some((item) => item.includes('/weather clear') && item.includes('执行了 /weather clear')));
+    // 普通群友直接发白名单指令（!list）：同群两台服务器都会执行并分别回结果
+    replies.length = 0;
+    assert.equal(await plugin.onMessage!(ctx('!list', 'G1', 'U9', '路人'), bot), true);
+    const listReply = replies[replies.length - 1] || '';
+    assert.ok(listReply.includes('【生存服】') && listReply.includes('Steve'), '生存服应执行 !list');
+    assert.ok(listReply.includes('【创造服】') && listReply.includes('Alex'), '创造服也应执行 !list');
+    assert.ok(listReply.includes('\n\n'), '多台服务器的输出应分段汇总');
     // 指令消息不再当聊天转进游戏
     assert.equal(queue2.filter((m) => m.exec_op === 'SEND_TO_CHAT').length, 0);
 
@@ -415,6 +470,7 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
     assert.ok(replies.some((item) => item.includes('没找到绑定码或最近尝试进服的玩家')));
 
     ws2.close();
+    ws3.close();
   } finally {
     ws.close();
     hub.stop();

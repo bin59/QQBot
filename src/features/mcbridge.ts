@@ -69,6 +69,18 @@ export function isMcAdmin(cfg: Pick<McBridgeServerConfig, 'mcAdmins'>, openid: s
   return admins.includes(openid) || (!!memberOpenid && admins.includes(memberOpenid));
 }
 
+/** 普通群友可用指令白名单：首词命中（或整条以白名单项开头，支持 "time query" 这类多词项）就放行。 */
+export function isMcPublicCommand(publicCommands: string[] | undefined, raw: string): boolean {
+  const allowed = publicCommands ?? [];
+  if (allowed.length === 0) return false;
+  const norm = String(raw ?? '').trim().replace(/^\//, '').replace(/\s+/g, ' ').toLowerCase();
+  if (!norm) return false;
+  return allowed.some((item) => {
+    const key = String(item ?? '').trim().replace(/^\//, '').replace(/\s+/g, ' ').toLowerCase();
+    return !!key && (norm === key || norm.startsWith(key + ' '));
+  });
+}
+
 /**
  * 解析群内 MC 指令：消息（先去掉开头 @机器人 段）以 prefix 开头就返回去掉前缀后的内容（可能为空），否则 null。
  */
@@ -86,17 +98,19 @@ export type GroupMcResolution =
 /**
  * 群内发送的 MC 指令怎么执行：
  *   1. 命中自定义指令 → 按该指令配置的权限（all / admin）放行，支持 {args} 占位剩余参数；
- *   2. 没命中且发送者是游戏管理员 → 把后面整段当 MC 指令直接执行；
- *   3. 没命中又不是管理员 → 拒绝并提示可用指令。
+ *   2. 命中「普通群友可用指令」白名单（默认 list、help）→ 所有群友都可直接执行，权限交给 MC 服务器自己校验；
+ *   3. 命中白名单以外：游戏管理员 → 把后面整段当 MC 指令直接执行；普通群友 → 拒绝并提示可用指令。
  */
 export function resolveGroupMcCommand(
-  cfg: Pick<McBridgeServerConfig, 'mcCommands' | 'mcCommandPrefix'>,
+  cfg: Pick<McBridgeServerConfig, 'mcCommands' | 'mcCommandPrefix'> & { mcPublicCommands?: string[] },
   rest: string,
   admin: boolean,
 ): GroupMcResolution {
   const prefix = cfg.mcCommandPrefix || '!';
   const raw = String(rest ?? '').trim();
-  if (!raw) return { ok: false, error: `用法：${prefix}指令（如 ${prefix}list），管理员可直接发任意 MC 指令。` };
+  if (!raw) {
+    return { ok: false, error: `用法：${prefix}指令（如 ${prefix}list）；普通群友可发普通群友可用指令与「普通权限」自定义指令，游戏管理员可发任意 MC 指令。` };
+  }
   const parts = raw.match(/^(\S+)(?:\s+([\s\S]*))?$/);
   const name = parts?.[1] ?? raw;
   const args = (parts?.[2] ?? '').trim();
@@ -109,16 +123,22 @@ export function resolveGroupMcCommand(
     if (!command) return { ok: false, error: `自定义指令「${custom.name}」还没填执行内容，请管理员到后台补全。` };
     return { ok: true, command, label: custom.name, permission: custom.permission, raw: false };
   }
-  if (!admin) {
-    const usable = (cfg.mcCommands ?? []).filter((item) => item.permission !== 'admin').map((item) => `${prefix}${item.name}`);
-    return {
-      ok: false,
-      error: usable.length
-        ? `没有自定义指令「${name}」，可用：${usable.join('、')}。`
-        : `没有自定义指令「${name}」，只有游戏管理员可以直接执行 MC 指令。`,
-    };
+  if (isMcPublicCommand(cfg.mcPublicCommands, raw)) {
+    return { ok: true, command: raw.replace(/^\//, ''), label: name, permission: 'all', raw: true };
   }
-  return { ok: true, command: raw.replace(/^\//, ''), label: name, permission: 'admin', raw: true };
+  if (admin) {
+    return { ok: true, command: raw.replace(/^\//, ''), label: name, permission: 'admin', raw: true };
+  }
+  const usable = [
+    ...(cfg.mcPublicCommands ?? []).map((item) => `${prefix}${item}`),
+    ...(cfg.mcCommands ?? []).filter((item) => item.permission !== 'admin').map((item) => `${prefix}${item.name}`),
+  ];
+  return {
+    ok: false,
+    error: usable.length
+      ? `没有自定义指令「${name}」，普通群友可用：${usable.join('、')}。`
+      : `没有自定义指令「${name}」，当前没有对普通群友开放的指令，只有游戏管理员可以直接执行 MC 指令。`,
+  };
 }
 
 /**
@@ -209,7 +229,7 @@ export function createMcBridgePlugin(hub: McBridgeHub, db: BotDatabase, logger: 
       });
   }
 
-  /** 群里的 MC 指令（前缀开头）：按游戏管理员 / 自定义指令权限放行，经插件 RUN_COMMAND 执行并把输出回群。 */
+  /** 群里的 MC 指令（前缀开头）：发给同群所有前缀匹配的服务器，按各台的游戏管理员 / 普通群友可用指令 / 自定义指令权限执行，结果汇总回群。 */
   async function handleGroupMcCommand(ctx: MessageContext, bot: QQBot, mapped: McBridgeServerConfig[]): Promise<boolean> {
     const enabled = mapped.filter((item) => item.mcCommandsEnabled !== false);
     if (enabled.length === 0) return false;
@@ -220,60 +240,66 @@ export function createMcBridgePlugin(hub: McBridgeHub, db: BotDatabase, logger: 
       if (rest !== null) hits.push({ cfg, rest, prefix });
     }
     if (hits.length === 0) return false;
+    const runnable = hits.filter((hit) => hit.rest !== '');
+    if (runnable.length === 0) {
+      const { cfg, prefix } = hits[0]!;
+      await bot.reply(ctx, `【${cfg.name}】用法：${prefix}指令（如 ${prefix}list）；普通群友可发普通群友可用指令与「普通权限」自定义指令，游戏管理员可发任意 MC 指令。`);
+      return true;
+    }
     const adminOf = (cfg: McBridgeServerConfig) => isMcAdmin(cfg, ctx.userOpenid, ctx.memberOpenid);
-    const firstWord = (text: string) => (text.trim().split(/\s+/)[0] ?? '').toLowerCase();
-    // 同群配了多台服务器时：先挑有匹配自定义指令的，再挑发送者是管理员的，否则第一台
-    let chosen = hits.find((hit) => (hit.cfg.mcCommands ?? []).some((item) => item.name.toLowerCase() === firstWord(hit.rest)));
-    if (!chosen) chosen = hits.find((hit) => adminOf(hit.cfg));
-    if (!chosen) chosen = hits[0]!;
-    const { cfg, rest, prefix } = chosen;
-    if (!rest) {
-      await bot.reply(ctx, `【${cfg.name}】用法：${prefix}指令（如 ${prefix}list）；普通群友可用后台配的自定义指令，游戏管理员可发任意 MC 指令。`);
-      return true;
-    }
-    const admin = adminOf(cfg);
-    const resolved = resolveGroupMcCommand(cfg, rest, admin);
-    if (!resolved.ok) {
-      await bot.reply(ctx, `【${cfg.name}】${resolved.error}`);
-      return true;
-    }
-    // 发送者在这台服务器绑定的角色名（插件做占位符 / @ 用，没绑就是空）
-    let playerName = '';
-    try {
-      if (typeof db.getMcBindings === 'function') {
+    const playerNameOf = async (cfg: McBridgeServerConfig): Promise<string> => {
+      try {
+        if (typeof db.getMcBindings !== 'function') return '';
         const rows = await db.getMcBindings(ctx.userOpenid, 20);
+        // 优先用这台服务器绑定的角色（绑定记录 note 里记了来源服务器）
+        const origin = `群服互通:${cfg.id}`;
+        const byOrigin = rows.find((row) => String(row.note || '') === origin);
+        if (byOrigin) return byOrigin.playerName;
         const allowed = cfg.platforms && cfg.platforms.length ? cfg.platforms : ['java', 'bedrock'];
         const hit = rows.find((row) => allowed.includes(row.platform));
-        if (hit) playerName = hit.playerName;
+        return hit ? hit.playerName : '';
+      } catch {
+        return '';
       }
-    } catch {
-      // 查不到绑定不影响执行指令
-    }
-    const outcome = await hub.runCommand(cfg.id, resolved.command, playerName);
-    if (!outcome) {
-      await bot.reply(ctx, `【${cfg.name}】服务器插件未连接或指令执行超时，请稍后再试。`);
+    };
+    const evaluated = runnable.map(({ cfg, rest, prefix }) => {
+      const admin = adminOf(cfg);
+      return { cfg, prefix, admin, resolved: resolveGroupMcCommand(cfg, rest, admin) };
+    });
+    const allowed = evaluated.filter((item) => item.resolved.ok);
+    if (allowed.length === 0) {
+      // 所有匹配的服务器都不让发（没权限 / 没配这条指令）：只回第一台的错误提示
+      const first = evaluated[0]!;
+      const error = first.resolved.ok ? '' : first.resolved.error;
+      await bot.reply(ctx, `【${first.cfg.name}】${error}`);
       return true;
     }
-    const output = outcome.text
-      .replace(/§[0-9a-fk-or]/gi, '')
-      .split(/\r?\n/)
-      .map((line) => line.trimEnd())
-      .join('\n')
-      .trim()
-      .slice(0, 800);
-    const head = `【${cfg.name}】${prefix}${resolved.label} → /${resolved.command}`;
-    if (outcome.success) {
-      await bot.reply(ctx, output ? `${head}\n${output}` : `${head}\n（已执行，无输出）`);
-    } else {
-      await bot.reply(ctx, `${head}\n执行失败：${output || '插件未返回原因'}`);
-    }
-    logger.info('群服互通：群内执行 MC 指令', {
-      server: cfg.id,
-      command: resolved.command,
-      label: resolved.label,
-      admin,
-      openid: ctx.userOpenid,
-    });
+    const perLimit = allowed.length > 1 ? 600 : 800;
+    const segments = await Promise.all(allowed.map(async ({ cfg, prefix, admin, resolved }) => {
+      if (!resolved.ok) return '';
+      const playerName = await playerNameOf(cfg);
+      const outcome = await hub.runCommand(cfg.id, resolved.command, playerName);
+      if (!outcome) return `【${cfg.name}】服务器插件未连接或指令执行超时，请稍后再试。`;
+      const output = outcome.text
+        .replace(/§[0-9a-fk-or]/gi, '')
+        .split(/\r?\n/)
+        .map((line) => line.trimEnd())
+        .join('\n')
+        .trim()
+        .slice(0, perLimit);
+      const head = `【${cfg.name}】${prefix}${resolved.label} → /${resolved.command}`;
+      logger.info('群服互通：群内执行 MC 指令', {
+        server: cfg.id,
+        command: resolved.command,
+        label: resolved.label,
+        admin,
+        openid: ctx.userOpenid,
+      });
+      if (outcome.success) return output ? `${head}\n${output}` : `${head}\n（已执行，无输出）`;
+      return `${head}\n执行失败：${output || '插件未返回原因'}`;
+    }));
+    const full = segments.filter(Boolean).join('\n\n');
+    await bot.reply(ctx, full.length > 1500 ? `${full.slice(0, 1500)}\n…（输出过长已截断）` : full);
     return true;
   }
 
