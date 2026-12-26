@@ -672,10 +672,11 @@
     }
     return html;
   }
-  function mcField(label, name, value, type) {
-    return '<div class="field"><label>' + label + '</label><input type="' + (type || 'text') +
+  function mcField(label, name, value, type, title) {
+    return '<div class="field"><label' + (title ? ' title="' + esc(title) + '"' : '') + '>' + label + '</label><input type="' + (type || 'text') +
       '" data-mc-field="' + name + '" value="' + esc(value === null || value === undefined ? '' : String(value)) + '"></div>';
   }
+
   function mcCheck(label, name, checked) {
     return '<label><input type="checkbox" data-mc-field="' + name + '"' + (checked ? ' checked' : '') + '> ' + label + '</label>';
   }
@@ -696,6 +697,56 @@
       out.push(m);
     });
     return out;
+  }
+  function mcGroupName(openid) {
+    if (!openid) return '';
+    var list = mcBridgeState.groups || [];
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i].groupOpenid === openid) return list[i].displayName || list[i].name || ('群 ' + String(openid).slice(-6));
+    }
+    return '未知群 ' + String(openid).slice(-8);
+  }
+  function mcPlatLabel(srv) {
+    var plats = (srv.platforms && srv.platforms.length) ? srv.platforms : ['java'];
+    return plats.map(function (p) { return p === 'bedrock' ? '基岩' : 'Java'; }).join(' + ');
+  }
+  function mcIsOpen(srv) {
+    if (srv.__open !== undefined) return !!srv.__open;
+    return mcBridgeState.servers.length === 1;
+  }
+  function mcRelayBlock(srv) {
+    return '<div class="mcb-checks">' +
+        mcCheck('游戏聊天 → QQ', 'relayGameToQQ', srv.relayGameToQQ !== false) +
+        mcCheck('QQ 聊天 → 游戏', 'relayQQToGame', srv.relayQQToGame !== false) +
+        mcCheck('进退服播报', 'relayJoinLeave', srv.relayJoinLeave !== false) +
+        mcCheck('死亡播报', 'relayDeath', srv.relayDeath !== false) +
+      '</div>' +
+      '<div class="mcb-grid">' +
+        mcField('QQ→游戏 冷却（秒，0=不限）', 'qqCooldownSec', srv.qqCooldownSec || 0, 'number') +
+        mcField('QQ→游戏 屏蔽词（逗号分隔）', 'qqBlockWords', mcWords(srv.qqBlockWords).join(', ')) +
+        mcField('游戏→QQ 屏蔽词（逗号分隔）', 'gameBlockWords', mcWords(srv.gameBlockWords).join(', ')) +
+      '</div>' +
+      '<div class="mcb-grid mcb-tpl" style="margin-top:10px">' +
+        mcField('游戏→QQ 模板（{server} {player} {message}）', 'relayGameFormat', srv.relayGameFormat || '') +
+        mcField('QQ→游戏 模板（{server} {name} {content}）', 'relayQQFormat', srv.relayQQFormat || '') +
+        mcField('进服播报模板（{server} {player}）', 'joinFormat', srv.joinFormat || '') +
+        mcField('退服播报模板（{server} {player}）', 'leaveFormat', srv.leaveFormat || '') +
+        mcField('死亡播报模板（{server} {player} {killer} {message}）', 'deathFormat', srv.deathFormat || '') +
+        mcField('绑定成功回复模板（{server} {player} {member} {platform} {uuidNote}）', 'bindSuccessReply', srv.bindSuccessReply || '') +
+      '</div>' +
+      '<div class="hint">模板留空 = 用默认；占位符不认识的会原样保留。屏蔽词不分大小写，命中任意一个就不转（QQ→游戏看群消息，游戏→QQ看聊天和死亡播报）。</div>';
+  }
+  function mcCmdBlock(srv, idx) {
+    return '<div class="hint" style="margin:0 0 8px">群里发「前缀+指令」由插件执行；同群配了多台服务器会同时发给每台、分别回结果。普通群友可发「普通群友可用指令」和选「所有人可用」的自定义指令；游戏管理员可执行任意指令。</div>' +
+      '<div class="mcb-checks">' +
+        mcCheck('允许群里输入 MC 指令', 'mcCommandsEnabled', srv.mcCommandsEnabled !== false) +
+      '</div>' +
+      '<div class="mcb-grid">' +
+        mcField('群内指令前缀（默认 !）', 'mcCommandPrefix', srv.mcCommandPrefix || '!') +
+        mcField('普通群友可用指令（逗号分隔，默认 list, help；可写 time query 这种多词指令）', 'mcPublicCommands', (srv.mcPublicCommands == null ? ['list', 'help'] : mcWords(srv.mcPublicCommands)).join(', ')) +
+      '</div>' +
+      mcAdminsBlock(srv, idx) +
+      mcCommandsBlock(srv, idx);
   }
   function mcAdminsBlock(srv, idx) {
     var admins = Array.isArray(srv.mcAdmins) ? srv.mcAdmins : [];
@@ -736,76 +787,99 @@
   function mcBridgeRender() {
     var list = $('mcBridgeList');
     if (!mcBridgeState.servers.length) {
-      list.innerHTML = '<div class="card"><div class="hint">还没有配置服务器。点「＋ 添加服务器」，填好 token、选对应 QQ 群，再点「保存全部」。</div></div>';
+      list.innerHTML = '<div class="card"><div class="hint" style="margin:0">还没有配置服务器。点「＋ 添加服务器」，填好 token、选对应 QQ 群，再点「保存全部」。</div></div>';
       return;
     }
     list.innerHTML = mcBridgeState.servers.map(function (srv, idx) {
-      var status = srv.connected ? '<span class="tag green">插件在线</span>' : '<span class="tag orange">未连接</span>';
-      var runtime = srv.connected
-        ? '<span class="hint">插件 ' + esc(srv.pluginVersion || '?') + ' · 在线玩家 ' + ((srv.players || []).length) +
-          ((srv.players && srv.players.length) ? '（' + esc(srv.players.join('、')) + '）' : '') + '</span>'
-        : '<span class="hint">等待插件连接：把下面的 token 填进插件 config.yml</span>';
-      return '<div class="card mcb-card" data-mc-idx="' + idx + '">' +
-        '<div class="mcb-head"><h3 style="margin:0">' + esc(srv.name || srv.id || '新服务器') + ' ' + status + '</h3>' + runtime + '</div>' +
-        '<div class="mcb-grid">' +
-          mcField('标识（英文/数字）', 'id', srv.id) +
-          mcField('显示名称', 'name', srv.name) +
-          mcField('Token（填插件 service.token）', 'token', srv.token) +
-          '<div class="field"><label>对应 QQ 群</label><select data-mc-field="groupOpenid">' + mcGroupOptions(srv.groupOpenid || '') + '</select></div>' +
-          '<div class="field"><label>绑定平台（可多选；Java 基岩互通服两个都勾）</label><div class="mcb-plats">' +
-            ['java', 'bedrock'].map(function (p) {
-              var on = (srv.platforms && srv.platforms.length ? srv.platforms : ['java']).indexOf(p) >= 0;
-              return '<label><input type="checkbox" data-mc-plat="' + p + '"' + (on ? ' checked' : '') + '> ' +
-                (p === 'java' ? 'Java' : '基岩') + '</label>';
-            }).join('') +
-          '</div></div>' +
-          mcField('游戏内验证码有效期（分钟）', 'bindMinutes', srv.bindMinutes || 5, 'number') +
-          mcField('数字绑定码有效期（分钟，踢出提示里的 4 位码）', 'loginCodeMinutes', srv.loginCodeMinutes || 15, 'number') +
-          mcField('QQ→游戏 转发间隔（秒，0=不限）', 'qqCooldownSec', srv.qqCooldownSec || 0, 'number') +
-          mcField('群里绑定关键词（默认 绑定）', 'bindKeyword', srv.bindKeyword || '绑定') +
-        '</div>' +
-        '<div class="mcb-checks">' +
-          mcCheck('启用这台服务器', 'enabled', srv.enabled !== false) +
-          mcCheck('游戏聊天 → QQ', 'relayGameToQQ', srv.relayGameToQQ !== false) +
-          mcCheck('QQ 聊天 → 游戏', 'relayQQToGame', srv.relayQQToGame !== false) +
-          mcCheck('进退服播报', 'relayJoinLeave', srv.relayJoinLeave !== false) +
-          mcCheck('死亡播报', 'relayDeath', srv.relayDeath !== false) +
-          mcCheck('允许游戏内绑定', 'allowBind', srv.allowBind !== false) +
-          mcCheck('强制绑定（未绑定踢出）', 'forceBind', srv.forceBind === true) +
-        '</div>' +
-        '<div class="field mcb-kick"><label>强制绑定踢出提示（{code} 绑定码、{player} 玩家名、{minutes} 有效期分钟）</label><input data-mc-field="bindKickMessage" value="' + esc(srv.bindKickMessage || '') + '"></div>' +
-        '<div class="mcb-grid mcb-tpl" style="margin-top:10px">' +
-          mcField('游戏→QQ 模板（{server} {player} {message}）', 'relayGameFormat', srv.relayGameFormat || '') +
-          mcField('QQ→游戏 模板（{server} {name} {content}）', 'relayQQFormat', srv.relayQQFormat || '') +
-          mcField('进服播报模板（{server} {player}）', 'joinFormat', srv.joinFormat || '') +
-          mcField('退服播报模板（{server} {player}）', 'leaveFormat', srv.leaveFormat || '') +
-          mcField('死亡播报模板（{server} {player} {killer} {message}）', 'deathFormat', srv.deathFormat || '') +
-          mcField('绑定成功回复模板（{server} {player} {member} {platform} {uuidNote}）', 'bindSuccessReply', srv.bindSuccessReply || '') +
-        '</div>' +
-        '<div class="mcb-grid" style="margin-top:10px">' +
-          mcField('QQ→游戏 屏蔽词（逗号分隔）', 'qqBlockWords', (srv.qqBlockWords || []).join(', ')) +
-          mcField('游戏→QQ 屏蔽词（逗号分隔）', 'gameBlockWords', (srv.gameBlockWords || []).join(', ')) +
-        '</div>' +
-        '<div class="hint" style="margin-top:4px">模板留空 = 用默认；占位符不认识的会原样保留。屏蔽词不分大小写，命中任意一个就不转（QQ→游戏看群消息，游戏→QQ看聊天和死亡播报）。</div>' +
-        '<div class="mcb-mccmd">' +
-          '<div class="mcb-mccmd-head"><h4>群内 MC 指令</h4><span class="hint">群里发「前缀+指令」由插件执行；同群配了多台服务器会同时发给每台、分别回结果。普通群友可发「普通群友可用指令」（默认 list、help）和选「所有人可用」的自定义指令；游戏管理员可执行任意指令</span></div>' +
-          '<div class="mcb-checks">' +
-            mcCheck('允许群里输入 MC 指令', 'mcCommandsEnabled', srv.mcCommandsEnabled !== false) +
-          '</div>' +
+      var open = mcIsOpen(srv);
+      var fold = srv.__fold || {};
+      var connected = srv.connected === true;
+      var players = srv.players || [];
+      var status = connected
+        ? '<span class="tag green">插件在线</span>'
+        : '<span class="tag orange" title="插件未连接：确认该服 plugins/MCQQBotBridge/config.yml 里的 bridge.url 与 token">未连接</span>';
+      var playerText = '';
+      if (connected) {
+        playerText = '在线 ' + players.length + ' 人' + (players.length ? '（' + players.slice(0, 2).join('、') + (players.length > 2 ? ' 等' : '') + '）' : '');
+      } else if (srv.pluginVersion) {
+        playerText = '插件 ' + srv.pluginVersion;
+      }
+      var meta = '<span class="mcb-meta">' + esc(mcGroupName(srv.groupOpenid) || '未选群') + '</span>' +
+        '<span class="mcb-meta">' + esc(mcPlatLabel(srv)) + '</span>' +
+        (playerText ? '<span class="mcb-meta"' + (connected && players.length > 2 ? ' title="' + esc(players.join('、')) + '"' : '') + '>' + esc(playerText) + '</span>' : '');
+      var flags = '';
+      if (srv.enabled === false) flags += '<span class="mcb-flag off">已停用</span>';
+      if (!srv.groupOpenid) flags += '<span class="mcb-flag warn">未选 QQ 群</span>';
+      if (srv.forceBind === true) flags += '<span class="mcb-flag warn">强制绑定</span>';
+      if (srv.pendingBinds > 0) flags += '<span class="mcb-flag">待绑定 ' + srv.pendingBinds + '</span>';
+
+      var relayCount = 0;
+      if (srv.relayGameToQQ !== false) relayCount += 1;
+      if (srv.relayQQToGame !== false) relayCount += 1;
+      if (srv.relayJoinLeave !== false) relayCount += 1;
+      if (srv.relayDeath !== false) relayCount += 1;
+      var blockCount = mcWords(srv.qqBlockWords).length + mcWords(srv.gameBlockWords).length;
+      var relaySum = '转发/播报开 ' + relayCount + '/4' + (blockCount ? ' · 屏蔽词 ' + blockCount : '');
+      var adminCount = mcWords(srv.mcAdmins).length;
+      var cmdCount = Array.isArray(srv.mcCommands) ? srv.mcCommands.length : 0;
+      var cmdSum = '群指令' + (srv.mcCommandsEnabled === false ? '关' : '开') + ' · 前缀 ' + (srv.mcCommandPrefix || '!') +
+        (adminCount ? ' · 管理员 ' + adminCount : '') + (cmdCount ? ' · 自定义 ' + cmdCount : '');
+
+      var body = '';
+      if (open) {
+        body = '<div class="mcb-body">' +
           '<div class="mcb-grid">' +
-            mcField('群内指令前缀（默认 !）', 'mcCommandPrefix', srv.mcCommandPrefix || '!') +
-            mcField('普通群友可用指令（逗号分隔，默认 list, help；可写 time query 这种多词指令）', 'mcPublicCommands', (srv.mcPublicCommands == null ? ['list', 'help'] : (Array.isArray(srv.mcPublicCommands) ? srv.mcPublicCommands : mcWords(srv.mcPublicCommands))).join(', ')) +
+            mcField('标识（英文/数字）', 'id', srv.id) +
+            mcField('显示名称', 'name', srv.name) +
+            mcField('Token（插件 service.token）', 'token', srv.token) +
+            '<div class="field"><label>对应 QQ 群</label><select data-mc-field="groupOpenid">' + mcGroupOptions(srv.groupOpenid || '') + '</select></div>' +
+            '<div class="field"><label>绑定平台（Java / 基岩）</label><div class="mcb-plats">' +
+              ['java', 'bedrock'].map(function (p) {
+                var on = (srv.platforms && srv.platforms.length ? srv.platforms : ['java']).indexOf(p) >= 0;
+                return '<label><input type="checkbox" data-mc-plat="' + p + '"' + (on ? ' checked' : '') + '> ' +
+                  (p === 'java' ? 'Java' : '基岩') + '</label>';
+              }).join('') +
+            '</div></div>' +
+            mcField('验证码有效期（分）', 'bindMinutes', srv.bindMinutes || 5, 'number', '游戏内 /qqbot bind 申请到的验证码有效期，默认 5 分钟') +
+            mcField('踢出码有效期（分）', 'loginCodeMinutes', srv.loginCodeMinutes || 15, 'number', '强制绑定踢出提示里的 4 位数字绑定码有效期，默认 15 分钟') +
+            mcField('绑定关键词', 'bindKeyword', srv.bindKeyword || '绑定', 'text', 'QQ 群里发「关键词 #码」完成绑定，默认 绑定') +
           '</div>' +
-          mcAdminsBlock(srv, idx) +
-          mcCommandsBlock(srv, idx) +
-        '</div>' +
-        '<div class="act-toolbar" style="border:0;padding:0;margin:10px 0 0">' +
-          '<button class="btn sm mc-test" data-idx="' + idx + '">发测试消息到游戏</button>' +
-          '<button class="btn sm danger mc-del" data-idx="' + idx + '">删除这台</button>' +
-          '<span class="hint grow">待绑定验证码：' + (srv.pendingBinds || 0) + '</span>' +
-        '</div></div>';
+          '<div class="mcb-checks">' +
+            mcCheck('启用这台服务器', 'enabled', srv.enabled !== false) +
+            mcCheck('允许游戏内绑定', 'allowBind', srv.allowBind !== false) +
+            mcCheck('强制绑定（未绑定踢出）', 'forceBind', srv.forceBind === true) +
+          '</div>' +
+          '<div class="field mcb-kick"><label>强制绑定踢出提示（{code} 绑定码 / {player} 玩家名 / {minutes} 有效期分钟）</label>' +
+            '<input data-mc-field="bindKickMessage" value="' + esc(srv.bindKickMessage || '') + '"></div>' +
+          '<div class="mcb-fold">' +
+            '<button type="button" class="mcb-fold-btn" data-mc-fold="relay" aria-expanded="' + (fold.relay ? 'true' : 'false') + '">' +
+              '<span class="mcb-caret">' + (fold.relay ? '▾' : '▸') + '</span>转发、模板与屏蔽词' +
+              '<span class="mcb-fold-sum">' + esc(relaySum) + '</span></button>' +
+            (fold.relay ? '<div class="mcb-fold-body">' + mcRelayBlock(srv) + '</div>' : '') +
+          '</div>' +
+          '<div class="mcb-fold">' +
+            '<button type="button" class="mcb-fold-btn" data-mc-fold="cmd" aria-expanded="' + (fold.cmd ? 'true' : 'false') + '">' +
+              '<span class="mcb-caret">' + (fold.cmd ? '▾' : '▸') + '</span>群内 MC 指令' +
+              '<span class="mcb-fold-sum">' + esc(cmdSum) + '</span></button>' +
+            (fold.cmd ? '<div class="mcb-fold-body">' + mcCmdBlock(srv, idx) + '</div>' : '') +
+          '</div>' +
+          '<div class="act-toolbar mcb-acts">' +
+            '<button class="btn sm mc-test" data-idx="' + idx + '">发测试消息到游戏</button>' +
+            '<button class="btn sm danger mc-del" data-idx="' + idx + '">删除这台</button>' +
+            '<span class="hint grow" style="margin:0">待绑定验证码：' + (srv.pendingBinds || 0) + '</span>' +
+          '</div>' +
+        '</div>';
+      }
+      return '<div class="card mcb-card' + (open ? ' open' : '') + '" data-mc-idx="' + idx + '">' +
+        '<div class="mcb-head" role="button" tabindex="0" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+          '<span class="mcb-caret">' + (open ? '▾' : '▸') + '</span>' +
+          '<span class="mcb-dot' + (connected ? ' on' : '') + '"></span>' +
+          '<h3 class="mcb-title">' + esc(srv.name || srv.id || '新服务器') + ' <span class="mcb-id mono">' + esc(srv.id || '') + '</span></h3>' +
+          status + meta + flags +
+        '</div>' + body + '</div>';
     }).join('');
   }
+
   function mcBridgeOnEdit(e) {
     var target = e.target;
     var card = target.closest ? target.closest('.mcb-card') : null;
@@ -815,7 +889,6 @@
     if (!srv) return;
     var plat = target.getAttribute('data-mc-plat');
     if (plat) {
-      // 绑定平台多选：至少留一个
       var plats = [];
       card.querySelectorAll('[data-mc-plat]').forEach(function (box) {
         if (box.checked) plats.push(box.getAttribute('data-mc-plat'));
@@ -827,6 +900,7 @@
       }
       srv.platforms = plats;
       $('mcBridgeHint').textContent = '有改动，点「保存全部」生效';
+      if (e.type === 'change') mcBridgeRender();
       return;
     }
     var cmdField = target.getAttribute('data-mc-cmd');
@@ -844,10 +918,11 @@
     else if (field === 'bindMinutes') srv[field] = Number(target.value) || 5;
     else if (field === 'loginCodeMinutes') srv[field] = Number(target.value) || 15;
     else if (field === 'qqCooldownSec') srv[field] = Number(target.value) || 0;
-    else if (field === 'qqBlockWords' || field === 'gameBlockWords' || field === 'mcPublicCommands') srv[field] = target.value;
     else srv[field] = target.value;
     $('mcBridgeHint').textContent = '有改动，点「保存全部」生效';
+    if (e.type === 'change' && (target.type === 'checkbox' || target.tagName === 'SELECT')) mcBridgeRender();
   }
+
   function mcWords(value) {
     if (Array.isArray(value)) return value;
     return String(value || '').split(/[,，、;；\n]+/).map(function (item) { return item.trim(); }).filter(Boolean);
@@ -897,7 +972,14 @@
       var membersData = await api('/api/members?limit=all&sort=messages');
       mcBridgeState.members = membersData.members || [];
     } catch (error) { mcBridgeState.members = []; }
-    mcBridgeState.servers = (state.servers || []).map(function (srv) { return Object.assign({}, srv); });
+    var prevServers = {};
+    mcBridgeState.servers.forEach(function (s) { if (s.id) prevServers[s.id] = s; });
+    mcBridgeState.servers = (state.servers || []).map(function (srv) {
+      var copy = Object.assign({}, srv);
+      var old = prevServers[srv.id];
+      if (old) { copy.__open = old.__open; copy.__fold = old.__fold; }
+      return copy;
+    });
     var gcfg = state.config || {};
     $('mcBridgeEnabled').value = gcfg.enabled === false ? '0' : '1';
     $('mcBridgeHeartbeat').value = gcfg.heartbeatSec || 120;
@@ -908,18 +990,35 @@
   }
   $('mcBridgeList').addEventListener('input', mcBridgeOnEdit);
   $('mcBridgeList').addEventListener('change', mcBridgeOnEdit);
+  $('mcBridgeList').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var head = e.target.closest ? e.target.closest('.mcb-head') : null;
+    if (!head || e.target !== head) return;
+    e.preventDefault();
+    head.click();
+  });
   $('mcBridgeList').addEventListener('click', async function (e) {
-    var btn = e.target.closest ? e.target.closest('button') : null;
-    if (!btn) return;
-    var card = btn.closest ? btn.closest('.mcb-card') : null;
-    var idx = Number(btn.getAttribute('data-idx'));
-    if (isNaN(idx) && card) idx = Number(card.getAttribute('data-mc-idx'));
-    if (isNaN(idx) && (btn.hasAttribute('data-mc-cmd-add') || btn.hasAttribute('data-mc-admin-add'))) {
-      idx = Number(btn.getAttribute('data-mc-cmd-add') || btn.getAttribute('data-mc-admin-add'));
-    }
-    if (isNaN(idx) && btn.hasAttribute('data-mc-admin-manual-add')) idx = Number(btn.getAttribute('data-mc-admin-manual-add'));
+    var card = e.target.closest ? e.target.closest('.mcb-card') : null;
+    if (!card) return;
+    var idx = Number(card.getAttribute('data-mc-idx'));
     var srv = mcBridgeState.servers[idx];
     if (!srv) return;
+    var foldBtn = e.target.closest ? e.target.closest('[data-mc-fold]') : null;
+    if (foldBtn) {
+      if (!srv.__fold) srv.__fold = {};
+      var foldKey = foldBtn.getAttribute('data-mc-fold');
+      srv.__fold[foldKey] = !srv.__fold[foldKey];
+      mcBridgeRender();
+      return;
+    }
+    var btn = e.target.closest ? e.target.closest('button') : null;
+    if (!btn) {
+      if (e.target.closest && e.target.closest('.mcb-head')) {
+        srv.__open = !mcIsOpen(srv);
+        mcBridgeRender();
+      }
+      return;
+    }
     if (btn.hasAttribute('data-mc-cmd-add')) {
       if (!Array.isArray(srv.mcCommands)) srv.mcCommands = [];
       srv.mcCommands.push({ name: '', command: '', permission: 'all' });
@@ -990,7 +1089,7 @@
       joinFormat: '', leaveFormat: '', deathFormat: '', bindSuccessReply: '',
       qqBlockWords: [], gameBlockWords: [], qqCooldownSec: 0, bindKeyword: '绑定',
       mcCommandsEnabled: true, mcCommandPrefix: '!', mcAdmins: [], mcCommands: [], mcPublicCommands: ['list', 'help'],
-      connected: false, players: [], pendingBinds: 0
+      connected: false, players: [], pendingBinds: 0, __open: true, __fold: {}
     });
     mcBridgeRender();
     $('mcBridgeHint').textContent = '已添加，填好后点「保存全部」';

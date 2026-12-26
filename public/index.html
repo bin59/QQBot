@@ -1374,29 +1374,24 @@
           </div>
 
           <div class="sv-pane" id="svPane-bridge" hidden>
-            <div class="card" style="margin-bottom: 14px">
-              <h3 style="margin: 0 0 6px">群服互通（自研 EasyBot 替代）</h3>
-              <span id="mcBridgeUrl" hidden></span>
-              <div class="act-toolbar" style="border: 0; padding: 0; margin: 0">
-                <button class="btn sm" id="mcBridgeAdd">＋ 添加服务器</button>
-                <button class="btn sm primary" id="mcBridgeSave">
-                  保存全部
-                </button>
-                <button class="btn sm" id="mcBridgeReload">↻ 刷新状态</button>
-                <span class="hint grow" id="mcBridgeHint">正在加载…</span>
-              </div>
-              <div class="mcb-grid" style="margin-top: 10px">
-                <div class="field">
-                  <label for="mcBridgeEnabled"
-                    >群服互通总开关（全部服务器）</label
-                  >
+            <div class="card mcb-global">
+              <div class="mcb-global-row">
+                <h3>群服互通</h3>
+                <label
+                  class="mcb-inline"
+                  title="总开关关掉后插件会被拒绝连接（关闭码 4002），重新打开后插件会自动连回来"
+                >
+                  总开关
                   <select id="mcBridgeEnabled">
-                    <option value="1">开启（允许插件连接、正常转发）</option>
-                    <option value="0">关闭（插件一律连不上，也不转发）</option>
+                    <option value="1">开启</option>
+                    <option value="0">关闭</option>
                   </select>
-                </div>
-                <div class="field">
-                  <label for="mcBridgeHeartbeat">心跳间隔（秒，10~600）</label>
+                </label>
+                <label
+                  class="mcb-inline"
+                  title="写进握手 Hello 的 interval；插件本身另有心跳间隔配置"
+                >
+                  心跳
                   <input
                     id="mcBridgeHeartbeat"
                     type="number"
@@ -1405,12 +1400,18 @@
                     step="1"
                     value="120"
                   />
-                </div>
+                  秒
+                </label>
+                <span class="mcb-spacer"></span>
+                <span id="mcBridgeUrl" hidden></span>
+                <button class="btn sm" id="mcBridgeAdd">＋ 添加服务器</button>
+                <button class="btn sm primary" id="mcBridgeSave">
+                  保存全部
+                </button>
+                <button class="btn sm" id="mcBridgeReload">↻ 刷新状态</button>
               </div>
-              <div class="hint">
-                总开关关掉后插件会被拒绝连接（关闭码
-                4002），重新打开后插件会自动连回来。心跳间隔写进握手 Hello 的
-                interval。每台服务器的文案模板、屏蔽词、转发冷却、绑定关键词在下面各自的卡片里，改完点「保存全部」立即生效。
+              <div class="mcb-global-foot">
+                <span class="hint" id="mcBridgeHint">正在加载…</span>
               </div>
             </div>
             <div id="mcBridgeList"></div>

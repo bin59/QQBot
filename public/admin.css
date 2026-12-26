@@ -313,26 +313,58 @@
   .guild-acts button { padding: 3px 7px; font-size: 11px; }
 
   /* 群服互通 */
-  .mcb-card { margin-bottom: 14px; }
-  .mcb-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-  .mcb-head h3 { display: flex; align-items: center; gap: 8px; }
-  .mcb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+  .mcb-global { margin-bottom: 10px; padding: 12px 16px; }
+  .mcb-global-row { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+  .mcb-global-row h3 { margin: 0; font-size: 14px; color: var(--text); }
+  .mcb-inline { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 500; color: var(--muted); }
+  .mcb-inline select, .mcb-inline input { width: auto; padding: 5px 8px; font-size: 12px; }
+  .mcb-inline input { width: 66px; }
+  .mcb-spacer { flex: 1; }
+  .mcb-global-foot { margin-top: 4px; }
+  .mcb-global-foot .hint { margin: 0; }
+
+  .mcb-card { margin-bottom: 8px; padding: 0; overflow: hidden; }
+  .mcb-card.open { border-color: var(--accent); }
+  .mcb-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 14px; cursor: pointer; user-select: none; }
+  .mcb-head:hover { background: var(--surface-2); }
+  .mcb-head:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+  .mcb-caret { color: var(--muted); font-size: 11px; width: 10px; flex: none; text-align: center; }
+  .mcb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; opacity: .45; }
+  .mcb-dot.on { background: var(--accent); opacity: 1; box-shadow: var(--glow); }
+  .mcb-head .mcb-title { margin: 0; font-size: 13px; font-weight: 700; color: var(--text); display: inline-flex; align-items: baseline; gap: 6px; }
+  .mcb-id { font-size: 11px; font-weight: 400; color: var(--muted); }
+  .mcb-head .tag { font-size: 10px; padding: 1px 6px; }
+  .mcb-meta { font-size: 11px; color: var(--muted); white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+  .mcb-flag { font-size: 10px; line-height: 1.6; padding: 0 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--border); white-space: nowrap; }
+  .mcb-flag.warn { background: rgba(255, 181, 71, .12); color: var(--orange); border-color: rgba(255, 181, 71, .35); }
+  .mcb-flag.off { background: transparent; color: var(--muted); }
+
+  .mcb-body { padding: 10px 14px 12px; border-top: 1px solid var(--border); }
+  .mcb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
   .mcb-grid .field, .mcb-card .field { margin-bottom: 0; }
-  .mcb-card .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
-  .mcb-card .field input, .mcb-card .field select { width: 100%; }
-  .mcb-checks { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 10px 0; }
-  .mcb-checks label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+  .mcb-card .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+  .mcb-card .field input, .mcb-card .field select { width: 100%; padding: 6px 8px; font-size: 12px; }
+  .mcb-checks { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .mcb-body > .mcb-checks { margin: 10px 0; }
+  .mcb-checks label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); margin: 0; font-weight: 500; }
   .mcb-checks input { width: auto; }
-  .mcb-card .field .mcb-plats { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-  .mcb-card .field .mcb-plats label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text); margin: 0; }
+  .mcb-card .field .mcb-plats { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 5px 0; }
+  .mcb-card .field .mcb-plats label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text); margin: 0; font-weight: 500; }
   .mcb-card .field .mcb-plats input { width: auto; }
-  .mcb-kick { margin-top: 4px; }
-  .mcb-mccmd { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); }
-  .mcb-mccmd-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
-  .mcb-mccmd-head h4 { margin: 0; font-size: 13px; }
-  .mcb-mccmd .mcb-checks { margin: 6px 0 8px; }
+  .mcb-kick { margin-top: 10px; }
+
+  .mcb-fold { margin-top: 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2); }
+  .mcb-fold-btn { width: 100%; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 7px 10px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+  .mcb-fold-btn:hover { color: var(--accent); }
+  .mcb-fold-btn .mcb-caret { font-size: 10px; }
+  .mcb-fold-sum { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--muted); }
+  .mcb-fold-body { padding: 8px 10px 10px; border-top: 1px dashed var(--border); }
+  .mcb-tpl { margin-top: 10px; }
+  .mcb-fold-body .hint { margin-top: 6px; }
+  .mcb-mccmd .mcb-checks { margin: 0 0 8px; }
   .mcb-mccmd .mcb-grid { margin-bottom: 8px; }
   .mcb-mccmd .field { margin-bottom: 8px; }
+  .mcb-mccmd .mcb-admins-field, .mcb-mccmd .mcb-cmds-field { margin-bottom: 0; }
   .mcb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
   .mcb-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px 2px 9px; font-size: 11px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--border); }
   .mcb-chip-x { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 13px; line-height: 1; padding: 0 3px; }
@@ -343,7 +375,8 @@
   .mcb-cmds { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
   .mcb-cmd-row { display: grid; grid-template-columns: 1fr 1.6fr 92px auto; gap: 6px; align-items: center; }
   .mcb-cmd-row input, .mcb-cmd-row select { width: 100%; padding: 5px 8px; font-size: 12px; }
-  @media (max-width: 720px) { .mcb-cmd-row { grid-template-columns: 1fr 1fr; } }
+  .mcb-acts { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--border); }
+  @media (max-width: 720px) { .mcb-cmd-row { grid-template-columns: 1fr 1fr; } .mcb-fold-sum { margin-left: 16px; } }
 
   /* MCSM 内嵌面板 */
   .mcsm-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
