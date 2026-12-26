@@ -1,5 +1,54 @@
 # 变更记录
 
+## 2.85.3 (2026-12-26)
+
+- **皮肤墙与加入时间直接复用 BlockJournal 现成数据，不再需要手工配 `.env` 或拷皮肤文件**（用户：皮肤墙和加入时间都是空的，直接用现成的数据不就行了）：
+  - 数据库自动发现：`src/features/bjplayers.ts` 新增 `bjHomeDirs()` / `bjFileEnv()` / `bjDbConfig()`，在 `QQBOT_BJ_DB_*` 未配置时自动读取同机 BlockJournal 的 `.env.cloud`（或 `.env`，支持 `DB_MODE=cloud/local`）里的 `DB_CLOUD_*` / `DB_LOCAL_*` 连接 `postracker`；查找目录含 `QQBOT_BJ_HOME`/`QQBOT_BJ_ENV_FILE`、兄弟目录 `../blockjournal`、`/opt/blockjournal` 等。显式环境变量仍优先。
+  - 皮肤文件自动复用：新增 `resolveSkinFile()`，皮肤墙不再把 `file` 前缀剥错，URL 统一为 `/uploads/skins/<uuid>/<hash>.png`；静态路由 `/uploads/*`、`/skins/*` 依次在 QQBot `public/`、`server/uploads/` 与 BlockJournal 的 `server/uploads/`（`/opt/blockjournal/server/uploads/skins`）、`public/`、`dist/` 中查找，无需把皮肤拷进 QQBot。
+  - 加入时间快照自动发现：`joinSnapshotCandidates()` 增加 BlockJournal `server/data/join-times.json`、`data/join-times.json` 与 `QQBOT_BJ_JOIN_FILE` 兜底，QQBot 自带 `data/join-times.json` 缺失时也能读到。
+  - 验证（去掉全部 `QQBOT_BJ_DB_*`，只用自动发现）：`/api/bj/skins` 返回 `total: 337, real: 20, totalSkins: 26`；`/api/bj/join/overview` 返回 335 人 / 8 个月；实测 `/uploads/skins/...` 与 `/skins/default-steve.png` 均 200 image/png；check/build 通过。
+
+## 2.85.2 (2026-12-26)
+
+- **去掉玩家板块重复的左侧「玩家列表 / 皮肤墙 / 加入时间」子菜单**（用户截图反馈出现两套相同侧栏）：
+  - 根因：`QQBotPortal.vue` 外层渲染了一次 `PlayersSidebar`，而 `Players.vue` / `Skins.vue` / `JoinAnalysis.vue` 各自内部又渲染了一次。
+  - 修复：`QQBotPortal.vue` 只保留 `<main class="bj-portal-main"><router-view /></main>`，侧栏交给各视图自带的那一份（与 BlockJournal 原始版式一致），内容区最大宽度从 1180px 放宽到 BlockJournal 原版的 1380px。
+  - 重新构建 `public/bj-portal/{portal.js,assets/portal.css}`；深/浅色主题沿用 2.85.1 的 QQBot token 映射。
+  - 验证：本地真库预览，玩家列表/皮肤墙页面「玩家列表」导航文本均只出现 1 次；截图 `logs/shot-bjportal-list.png`（深色）、`logs/shot-bjportal-light.png`（浅色）。
+
+## 2.85.1 (2026-12-26)
+
+- **玩家板块主题色与 QQBot 后台统一并跟随深浅切换**（用户：主题色也要一样）：
+  - `public/js/server.js` 的 `svMountBjPortal` 新增 `bjPortalThemeCss()` / `bjApplyTheme()`：读取 QQBot 当前主题 token（`--bg / --surface / --surface-2 / --border / --text / --muted / --accent / --blue / --orange / --red / --purple / --bg-grid`），映射为 BlockJournal 面板的变量体系并注入 Shadow DOM 内 `<style id="bjThemeVars">`；用 `MutationObserver` 监听 `html[data-theme]`，点击顶栏「主题」时面板实时同步。
+  - 默认深色：面板底色 `#070b14`、纸卡 `#0e1626`、文字 `#d6e7f5`、强调色 `#00d9ff`，与后台深色科技风一致；切浅色则为 `#eaf1f8 / #ffffff / #102a42 / #0090c4`。主按钮文字颜色同步（深色用 `#04121b`，浅色用 `#ffffff`）。
+  - 验证：本地连真库预览，深色/浅色面板计算样式与截图均与 QQBot 后台一致；`npm run check` 通过。
+
+## 2.85.0 (2026-12-26)
+
+- **后台「服务器 → 玩家」改为 BlockJournal 一模一样的玩家板块界面**（用户：南瓜币曲线没看到，少了皮肤墙和加入时间，直接改成他一模一样的界面）：
+  - 在 BlockJournal 侧新增 `vite.qqbot.config.ts` / `src/qqbot-portal.ts` / `src/QQBotPortal.vue`，只打包玩家板块（`Players.vue` / `Skins.vue` / `JoinAnalysis.vue` / `PlayersSidebar.vue` / `SkinModal.vue` / `BalanceChart.vue` 与 `main.css`）到 `public/bj-portal/{portal.js,assets/portal.css}`；QQBot 后台用 Shadow DOM 挂载（`:root` 转 `:host` 隔离样式），无 iframe、不调用 BJ 站点，接口全部走 QQBot 自己的 `/api/bj/*`。
+  - 玩家板块左侧「玩家 / 玩家列表 / 皮肤墙 / 加入时间」三个入口齐全；玩家档案含皮肤卡（查看/下载皮肤、更新此玩家皮肤、全服皮肤墙）、南瓜币曲线（分时曲线 + 均价虚线）、南瓜币变化明细、世界时长分布、客户端与身份、最近会话、击杀、昵称、IP、MC 统计与 QQ 绑定。
+  - 后端 `src/features/bjplayers.ts` 补齐 `listSkinsWall()`（全服皮肤墙 337 人 / 20 张真实皮肤 / 26 次皮肤版本）、`getJoinOverview()` / `getJoinStats()`（与 BJ 同一份 `data/join-times.json` 快照，335 人 / 8 个月）、`publicKey()`；`src/http/bj.ts` 新增 `getBjPortalApi` 把 `/api/bj/*` 映射到 BJ 的 `/api/*` 契约（旧 `/api/bj/players`、`/api/bj/player` 兼容保留），`getBjPortalStatic` 提供前端静态资源；皮肤同步写操作只读降级。
+  - 线上如需显示南瓜币曲线与真实皮肤，在 `.env` 配 `QQBOT_BJ_DB_HOST/PORT/USER/PASSWORD/DB=postracker`，并把 `/opt/blockjournal/public/skins` 同步到 `/opt/qqbot/public/skins`（详见 UPDATE.md）。
+  - 验证：check / build 通过，全量测试 **553/553**；本地连云端只读库自检真实数据（1076 个南瓜币采样点、337 玩家、335 加入时间），无头 Edge 截图 `logs/shot-bjportal-{list,profile-top,profile-chart,skins,join}.png`。
+
+## 2.84.0 (2026-12-26)
+
+- **后台「服务器 → 玩家」融合 BlockJournal 的玩家查询逻辑，改为 QQBot 原生界面**（用户：不是硬搬，代码变成 qqbot 的、界面要适合 QQBot）：
+  - 后端新增 `src/features/bjplayers.ts`：把 BlockJournal `planDb.ts` / `joinData.ts` 的全量玩家聚合、玩家档案、加入时间快照、南瓜币历史/明细/全服走势、按名搜索与皮肤查询原样移植为 QQBot 的只读 CommonJS 模块；`src/http/bj.ts` + `src/http.ts` 暴露 QQBot 自己的 `/api/bj/players`、`/api/bj/player`（Token 鉴权，无 UUID 门禁）与 `/skins/*`、`/uploads/*` 材质路由。
+  - 数据源：Plan 库（档案 / 时长 / 世界 / 会话 / 击杀 / 昵称 / 扩展资料）+ `data/join-times.json`（真实首次进服时间与 `#编号`，从 BlockJournal 复制）+ `QQBOT_BJ_DB`（默认 `postracker`，南瓜币曲线 / 变化明细 / 皮肤记录，可用 `QQBOT_BJ_DB_HOST/PORT/USER/PASSWORD` 覆盖；不可用则降级）；`only_full_group_by` 下修正 `MAX(bal.balance)`。
+  - 前端：`public/index.html` 玩家表改为 # / 玩家（含加入编号）/ UUID / 加入时间 / 游玩时长 / 上线次数 / 最近上线 / 南瓜币 / 状态，支持搜索、6 种排序与分页；`public/js/server.js` 新详情弹窗为 QQBot 原生深色风格，融合 BJ 的皮肤头像与历史、世界时长分布条、南瓜币 SVG 曲线与变化明细、最近 12 次会话、最近击杀、历史昵称、权限组，以及原有 2.83.0 的登录 IP、地理位置、客户端版本、MC 原版统计、扩展表格、QQ 绑定。`public/admin.css` 补深色曲线/条形/皮肤样式。
+  - 原 `/api/server/players`、`/api/server/player`、`playerDetails.ts` 与群命令不受影响；`core.js` 顶层 `loadOverview` 加 typeof 保护。
+  - 验证：check / build 通过，全量测试 **553/553**；真库自检 337 玩家；无头 Edge 截图 `logs/shot-qqbot-players-{list,detail,detail-more}.png`。
+
+## 2.83.0 (2026-12-26)
+
+- **后台「服务器 → 玩家」全量资料与详情弹窗**（用户：要显示加入时间、游玩时间、IP 等等所有资料，点开可查看详情）：
+  - 列表新增「加入时间（`plan_users.registered`）、累计游玩、最近在线、最近登录 IP（`plan_user_info.join_address` / `plan_sessions.join_address_id → plan_join_address`）、登录次数」；点任意一行或搜「查详情」打开完整档案弹窗（Esc / 点遮罩 / 关闭按钮退出）。
+  - 详情：`src/playerDetails.ts` 只读汇总 Plan 库 20 组资料 —— 基础（UUID / 平台 / 首次加入 / 累计游玩 / AFK / 有效游玩 / 最长与平均单次 / 登录与被踢次数 / OP 与封禁）、战斗经济与延迟、登录 IP 与地理位置、Java/基岩账号与客户端版本/协议版本/权限组、扩展资料（前缀/家/监禁/禁言/余额等）、各世界各模式游玩时长、最近 20 次登录会话（含每次 IP / AFK / 击杀 / 死亡）、最近 15 次 PVP 击杀、历史昵称、MC 原版统计分类汇总与 Top 30（中文名映射）、扩展表格（任务等），以及本机器人 `bot_mc_bindings` 的 QQ 绑定记录。
+  - 不改 Plan 任何表，详情查询全部 SELECT 且并发执行（真库单次约 50ms）；`PlanLookup.playerDetails` 为可选方法，老调用方与群命令不受影响。
+  - 新增 `tests/playerDetails.test.ts`（3 条）；check / build 通过，全量测试 **553/553**。真库只读自检：337 玩家，详情返回 20 组字段 / 2 IP / 20 会话 / 30 统计。
+
 ## 2.82.0 (2026-12-26)
 
 - **消息记录：所有群 / 私聊都显示卡片，每张卡片各自分页**（用户：所有存在的群和聊天都要显示，不是没有消息就不显示；每次都要显示消息，并且上下页每个卡牌都有）：

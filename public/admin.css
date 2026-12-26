@@ -894,3 +894,68 @@
     border-radius: 4px; padding: 9px 10px; font: inherit;
   }
   .ui-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+  /* 玩家完整档案弹窗 */
+  .ui-detail-mask {
+    position: fixed; inset: 0; z-index: 9998;
+    background: rgba(3, 8, 18, .68); backdrop-filter: blur(3px);
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .ui-detail-mask.show { display: flex; }
+  .ui-detail {
+    width: min(1080px, 100%); max-height: 88vh;
+    display: flex; flex-direction: column;
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, .45);
+  }
+  .ui-detail-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    padding: 16px 20px; border-bottom: 1px solid var(--border);
+  }
+  .ui-detail-head h3 { margin: 0; font-size: 17px; }
+  .ui-detail-body { overflow: auto; padding: 16px 20px 22px; }
+  .sv-detail-sec { margin: 0 0 18px; }
+  .sv-detail-sec h4 {
+    margin: 0 0 8px; font-size: 13px; color: var(--accent); font-weight: 700;
+    border-left: 3px solid var(--accent); padding-left: 8px;
+  }
+  .sv-detail-kvs { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+  .sv-detail-kv {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px;
+    padding: 7px 10px; display: flex; flex-direction: column; gap: 3px;
+  }
+  .sv-detail-kv span { color: var(--muted); font-size: 11px; }
+  .sv-detail-kv b { font-size: 13px; color: var(--text); word-break: break-all; font-weight: 600; }
+  .sv-detail-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sv-detail-tag {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 3px; padding: 4px 8px; font-size: 12px;
+  }
+  tr.sv-player-row { cursor: pointer; }
+  tr.sv-player-row:hover { background: var(--accent-soft); }
+
+  /* 玩家档案：皮肤 / 南瓜币曲线 / 世界时长条 */
+  .sv-skin-hero {
+    display: flex; gap: 14px; align-items: center; padding: 12px 14px; margin-bottom: 16px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px;
+  }
+  .sv-skin-avatar {
+    width: 64px; height: 64px; flex: 0 0 64px; image-rendering: pixelated;
+    border: 1px solid var(--border); border-radius: 4px; background: var(--surface);
+  }
+  .sv-chart { display: block; width: 100%; height: 150px; }
+  .sv-bars { display: flex; flex-direction: column; gap: 8px; }
+  .sv-bar-row { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+  .sv-bar-name { width: 160px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sv-bar-track { flex: 1; height: 10px; background: var(--surface-2); border-radius: 5px; overflow: hidden; }
+  .sv-bar-fill { height: 100%; border-radius: 5px; }
+  .sv-bar-val { width: 100px; text-align: right; color: var(--text); }
+  .sv-skin-thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sv-skin-thumbs img {
+    width: 48px; height: 64px; object-fit: contain; image-rendering: pixelated;
+    border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2);
+  }
+
+/* BlockJournal 玩家板块内嵌容器（Shadow DOM 隔离样式） */
+.bj-portal-host { min-height: 620px; margin: -14px -16px -10px; }

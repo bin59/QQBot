@@ -255,8 +255,19 @@ export async function handleServerApi(input: ServerApiInput): Promise<ServerApiR
     if (!plan) return unavailable();
     const keyword = query.get('keyword')?.trim() ?? '';
     if (!keyword) return fail(400, '请填游戏 ID / 中文昵称 / UUID');
-    const profile = await plan.profile(keyword);
-    return ok({ available: true, profile });
+    const [profile, details, allBindings] = await Promise.all([
+      plan.profile(keyword),
+      typeof plan.playerDetails === 'function' ? plan.playerDetails(keyword).catch(() => null) : Promise.resolve(null),
+      typeof input.db.getMcBindings === 'function' ? input.db.getMcBindings(undefined, 500).catch(() => []) : Promise.resolve([]),
+    ]);
+    const bindings = profile ? (allBindings || [])
+      .filter((row) => row.playerName?.toLowerCase() === profile.name.toLowerCase()
+        || (profile.uuid && row.uuid && row.uuid.toLowerCase() === profile.uuid.toLowerCase()))
+      .map((row) => ({
+        qqOpenid: row.qqOpenid, memberName: row.memberName || '', platform: row.platform,
+        playerName: row.playerName, boundAt: row.boundAt || '', note: row.note || '',
+      })) : [];
+    return ok({ available: true, profile, details, bindings });
   }
 
   if (pathname === '/api/server/commands') {

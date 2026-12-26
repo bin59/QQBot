@@ -272,5 +272,5 @@
   };
   $('loginToken').onkeydown = function (event) { if (event.key === 'Enter') $('loginOk').click(); };
 
-  loadOverview();
+  if (typeof loadOverview === 'function') loadOverview();
   // 支持 ?tab=guild&wtab=roster 直接打开某一页 / 公会战某个子页（截图 / 收藏 / 分享都方便）

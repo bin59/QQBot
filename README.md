@@ -121,7 +121,7 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | 命令列表 | **命令控制台**：选场景/目标、输入 `/命令` 回车执行，回复显示在页面里（不发到群里）；下方列出全部命令的别名、说明、权限和冷却 |
 | 数据管理 | 查看积分榜和倒计时、删除倒计时、清空全部数据（需二次确认） |
 | MC 绑定 | **服务器 → MC 绑定**（子页）：查看/添加/解绑 Java 与基岩角色，按群友/角色名筛选，给任意 QQ 配置名额 |
-| **服务器** | **独立模块**：左侧导航有子菜单、页签在顶部，两边同步——概况（在线玩家 / 今日活跃 / 总玩家 三张独立卡 + TPS/MSPT/CPU/内存/实体/区块 + **🟢 群服互通 · 实时在线（EasyBot）** 每台服务器一张卡片：插件连接状态 / 在线玩家名单（**在线人数与名单优先走 EasyBot 插件 `PLAYER_LIST` 实时查询**，不支持就退回插件进退服事件，插件没连上才显示 Plan 采样）/ 服务器名与版本 / Geyser 互通标记 + **📊 Plan 数据 · 服务器** 每台一张卡：今日活跃 / 总玩家 / TPS / 活跃玩家名单 / 最近采样 + 当前在线玩家表（玩家 / 服务器 / 平台 / 在线时长 / 延迟，标「来自 EasyBot 实时查询」或「来自 Plan 采样」）；多服时同名服务器用 `名称 @ host` 区分）、玩家（搜索档案 + 列表翻页）、排行榜（南瓜币/时长/阵亡/击杀）、展示群、群内命令速查、**公会**、**MC 绑定**、**群服互通**、**MCSM 面板**；概况/玩家/排行榜/展示群/群内命令的数据来自 Plan 只读库，公会与绑定走本地 MySQL，群服互通走 `/bridge` WebSocket（自研 EasyBot 替代），MCSM 面板用 iframe 嵌入已有 MCSManager 网页。深链：`?tab=server&svtab=groups`（旧链 `?tab=guild`、`?tab=mcbind` 会自动跳到对应子页） |
+| **服务器** | **独立模块**：左侧导航有子菜单、页签在顶部，两边同步——概况（在线玩家 / 今日活跃 / 总玩家 三张独立卡 + TPS/MSPT/CPU/内存/实体/区块 + **🟢 群服互通 · 实时在线（EasyBot）** 每台服务器一张卡片：插件连接状态 / 在线玩家名单（**在线人数与名单优先走 EasyBot 插件 `PLAYER_LIST` 实时查询**，不支持就退回插件进退服事件，插件没连上才显示 Plan 采样）/ 服务器名与版本 / Geyser 互通标记 + **📊 Plan 数据 · 服务器** 每台一张卡：今日活跃 / 总玩家 / TPS / 活跃玩家名单 / 最近采样 + 当前在线玩家表（玩家 / 服务器 / 平台 / 在线时长 / 延迟，标「来自 EasyBot 实时查询」或「来自 Plan 采样」）；多服时同名服务器用 `名称 @ host` 区分）、玩家（QQBot 原生界面 + BlockJournal 查询逻辑：搜索/排序/分页、加入时间 `#编号`、游玩时长、上线次数、南瓜币；点行看皮肤头像与历史、世界时长分布条、南瓜币曲线与变化明细、最近会话、击杀、曾用名、登录 IP、客户端、MC 统计与 QQ 绑定）、排行榜（南瓜币/时长/阵亡/击杀）、展示群、群内命令速查、**公会**、**MC 绑定**、**群服互通**、**MCSM 面板**；概况/玩家/排行榜/展示群/群内命令的数据来自 Plan 只读库，公会与绑定走本地 MySQL，群服互通走 `/bridge` WebSocket（自研 EasyBot 替代），MCSM 面板用 iframe 嵌入已有 MCSManager 网页。深链：`?tab=server&svtab=groups`（旧链 `?tab=guild`、`?tab=mcbind` 会自动跳到对应子页） |
 | 公会 | **服务器 → 公会**（子页）：公会总览与详情：统计卡 + 列表搜索，点开看会长/加入方式/公告、成员贡献排行（发言 + 捐献分拆、进度条、游戏角色）、公告历史时间线（@全员标记）与待审批；**资料可直接改**（名字、介绍、公告、加入方式，公告可同时记进历史），成员可设/撤副会长、转让会长、移出，申请可一键同意/拒绝，公会可解散（要输全名确认）；**拉人进会**带一个可模糊搜索的群友下拉（群昵称 / 游戏角色 / OpenID 都认），能一键把官方群成员名单同步进本地库；详情下方是**公会战面板**（战况 / 阵容 / 战报 / 赛季排行 / 历史 五个子页，可开战、约战、换路、补分、提前结算，深链 `?tab=guild&wtab=roster`） |
 | 定时 | 定时任务面板：统计卡（总数 / 启用停用 / 24 小时内待执行）+ 按场景、类型、状态筛选与关键词搜索；列表每行显示**内容类型标签**（☀️ 早安 / 🌙 晚安 / 📅 活动提醒 / 💬 普通消息）、时间规则、下次与上次执行、OpenID，右侧可**立即发一条 / 停用启用 / 编辑 / 删除**；新建表单支持群聊或私聊、一次性 / 每天 / 每隔、「📋 从最近会话选」自动填 OpenID、「填早安 / 填晚安」一键套内置内容 |
 | 活动 | 活动面板：统计卡（报名中 / 进行中 / 已结束 / 报名与到场）+ 按群与状态筛选；左侧列表点开看详情（时间、名额、报名/候补/到场、@全体 标记），可**群发通知 / 改时间名额 / 结束 / 取消 / 删除 / 存为模板**；报名名单表格里能代签到、转正、记缺席、移除、补录；底部列未来提醒计划；「🧩 模板」页内置 6 个模板 + 本群自存，点一下就发起并群发 |
@@ -175,11 +175,14 @@ QQBOT_ACCOUNTS=[{"label":"主号","appId":"111","clientSecret":"xxx"},{"label":"
 | POST | `/api/guild/war/season` | 开启新赛季 `{"name":"第 2 赛季"}`，当前赛季结束 |
 | GET | `/api/settings` | 当前生效的玩法参数（闲聊 / 小游戏 / 自动禁言：重复刷屏 + 触发关键词 / 词云屏蔽词 / 服务器信息展示群）、`.env` 默认值、是否已自定义、最后修改时间 |
 | GET | `/api/server/overview` | 服务器概况：`bridge`（群服互通实时在线：每台 `source=live\|events\|none`、`players[]` 名字/UUID/基岩标记、`serverInfo` 名字版本是否 Geyser）、`onlineSource=bridge\|plan`、`onlineCount`（bridge 优先）、`planOnlineCount`、`online[]`（bridge 在线玩家带 `serverId/serverName/platform`；Plan 时带秒数/延迟）；`summary`（总玩家 / 在线 = 各服之和 / 今日活跃去重 / 7 天新增 / 主服务器 TPS/MSPT/CPU/内存/实体/区块 / `serverCount`）+ `servers[]`（每台 plan_servers 一条：`live`、`online`、`onlinePlayers[]`、`todayActive`、`todayPlayers[]`、`totalPlayers`、`tps/mspt/cpu/ramMb/entities/chunks`、`lastSampleAt`、`sampledOnline`）+ `online[]`（跨服在线名单，带 `serverId/serverName`）+ `onlineCount`；Plan 没连上时返回 `available:false` 和原因 |
-| GET | `/api/server/players?limit=&offset=` | 玩家列表（按最近在线）+ 注册总数 + 在线人数（`onlineCount` / `onlineSource` / `onlineNames[]`：群服互通连着时用 EasyBot 实时在线名单，玩家的「状态」列也会标在线） |
+| GET | `/api/server/players?limit=&offset=` | 玩家列表（按最近在线，每行含 `registered` 加入时间 / `totalSeconds` 累计游玩 / `afkSeconds` / `lastIp` 最近登录 IP / `sessions`）+ 注册总数 + 在线人数（`onlineCount` / `onlineSource` / `onlineNames[]`：群服互通连着时用 EasyBot 实时在线名单，玩家的「状态」列也会标在线） |
 | GET | `/api/server/ranks?kind=&limit=&offset=` | 排行榜：`balance` / `playtime` / `deaths` / `kills`，非法值回落南瓜币 |
-| GET | `/api/server/player?keyword=` | 按游戏 ID / 中文昵称 / UUID 查单个玩家档案 |
+| GET | `/api/server/player?keyword=` | 按游戏 ID / 中文昵称 / UUID 查单个玩家档案：`profile` 基础资料 + `details` Plan 全量详情（IP、地理位置、客户端版本、扩展资料、各世界游玩时长、最近 20 次会话、PVP 击杀、历史昵称、MC 原版统计 Top 30 与分类汇总、扩展表格）+ `bindings` QQ 绑定；后台点玩家行即弹窗展示 |
 | GET | `/api/server/psearch?q=` | 玩家候选（后台填「角色名」的输入框聚焦时用）：按游戏 ID / 中文昵称 / UUID 模糊找，最多 8 条；Plan 没开时 `available:false` |
 | GET | `/api/server/commands` | 群里 9 条服务器命令的名字、别名与用途（供后台速查） |
+| GET | `/api/bj/players` | 玩家全量列表（BlockJournal 聚合口径：游玩时长 / 上线次数 / 南瓜币 + `data/join-times.json` 的真实首次加入与 `#编号`） |
+| GET | `/api/bj/player?uuid=` | 玩家完整档案：`profile`（BJ 口径）+ `join` + `balanceHistory` / `balanceLedger` + `skin` / `skinVersions` + `details`（Plan 深度资料：IP / 客户端 / 统计）+ `bindings`（QQ 绑定） |
+| GET | `/skins/*`、`/uploads/*` | 皮肤材质静态图（指向 `public/skins/`） |
 | GET | `/api/mcbridge/state` | 群服互通实时状态：每台服务器的配置、插件是否在线/版本、在线玩家、待绑定验证码数；`config` 里是全局开关与心跳间隔 |
 | POST | `/api/mcbridge/settings` | body `{"servers":[...], "enabled":true, "heartbeatSec":120}` 保存群服互通配置（`servers` / `enabled` / `heartbeatSec` 都可单独传；校验 token/群/标识/模板/屏蔽词/关键词），立即生效 |
 | POST | `/api/mcbridge/send` | 向指定已连接服务器发一条测试消息 `{"serverId":"survival","text":"…"}` |
@@ -533,6 +536,7 @@ curl -X POST http://127.0.0.1:8788/send \
 **展示范围**：后台「服务器 → 展示群」勾选后，只有选中的群能用这 9 条服务器命令，其它群和私聊会被挡住；**一个都不勾 = 所有群都能看**（默认）。保存写进 `bot_settings.runtime.serverInfo.groups`，立即生效、不用重启。
 
 > 这几个命令的数据全部来自 **Plan 插件的只读库**（`QQBOT_PLAN_DB`，默认 `plan`），机器人不连服务器进程、不需要 RCON，也不写 Plan 的任何表。
+> 后台「玩家」页的查询逻辑移植自 BlockJournal，界面是 QQBot 原生深色风格：玩家档案来自同一 Plan 库，首次加入时间优先 `data/join-times.json` 快照；南瓜币曲线/明细与皮肤记录读 BlockJournal 主库（`QQBOT_BJ_DB`，默认 `postracker`，可用 `QQBOT_BJ_DB_HOST/PORT/USER/PASSWORD` 覆盖），主库不可用时对应区块自动降级，不影响其余资料。
 > 南瓜币余额取 `plan_extension_graph_economyvault_playerbalanceovertime` 里**每个玩家最新一条采样**（Plan 按自己的间隔记录，通常几分钟一次），所以和刚在游戏里花掉的钱可能差几分钟；
 > 从没被采样过的玩家会显示「还没有南瓜币采样数据」。`/在线` 用 `plan_sessions.session_end` 为空/0 判断，服务器崩溃没闭合的会话可能短暂多算，Plan 下次采样后自愈。
 > `/玩家列表` 按「在服 > 最近上线」排序，有多少人列多少页；玩家改过名或换过 UUID 会各占一行（Plan 按 UUID 记人），找具体的人用 `/玩家 <名字>`。

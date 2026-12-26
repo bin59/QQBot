@@ -1,6 +1,9 @@
 import { createPool, type Pool, type RowDataPacket } from 'mysql2/promise';
 import type { Config } from './config';
 import type { Logger } from './logger';
+import { queryPlayerDetails, type PlanPlayerDetails } from './playerDetails';
+
+export type { PlanPlayerDetails };
 
 export interface PlanPlayer {
   uuid: string;
@@ -19,6 +22,8 @@ export interface PlanBalance {
 
 /** 玩家档案：能查到的都塞进来，查不到的给 null，由命令层决定怎么显示。 */
 export interface PlanProfile {
+  /** plan_users.id，供详情查询关联 sessions / user_info 等表 */
+  userId?: number;
   uuid: string;
   name: string;
   nickname?: string;
@@ -60,17 +65,23 @@ export interface PlanRankRow {
   extra: number;
 }
 
-/** 玩家列表的一行：名字、最近在线、累计时长。 */
+/** 玩家列表的一行：名字、加入时间、最近在线、累计时长、最近登录 IP。 */
 export interface PlanPlayerRow {
   uuid: string;
   name: string;
   platform: 'java' | 'bedrock';
+  /** 首次加入（注册）时间，epoch 毫秒 */
+  registered?: number;
   /** 最近一次上线，epoch 毫秒；从没进过服是 0 */
   lastSeen: number;
   /** 当前是否在服里 */
   online: boolean;
   /** 累计在线秒数（含挂机，在线中的会话按现在算） */
   totalSeconds: number;
+  /** 累计 AFK 秒数 */
+  afkSeconds?: number;
+  /** 最近一次登录 IP（Plan 采集到的 join_address） */
+  lastIp?: string;
   sessions: number;
 }
 
@@ -143,6 +154,8 @@ export interface PlanLookup {
   balanceCount(): Promise<number>;
   /** 按游戏 ID / 中文昵称 / UUID 找一个人，附带他在服里的全部统计。 */
   profile(keyword: string): Promise<PlanProfile | null>;
+  /** 玩家全量档案详情（Plan 库里能查到的所有资料）；不支持时返回 null */
+  playerDetails?(keyword: string): Promise<PlanPlayerDetails | null>;
   /** 累计在线时长排行（含挂机，在线中的会话按当前时间算）。 */
   topPlaytime(limit: number, offset: number): Promise<PlanRankRow[]>;
   /** 阵亡次数排行。 */
@@ -370,6 +383,7 @@ export class PlanReader implements PlanLookup {
     }
 
     return {
+      userId,
       uuid,
       name: stripColors(name),
       nickname,
@@ -501,6 +515,13 @@ export class PlanReader implements PlanLookup {
     return Number(row?.n ?? 0);
   }
 
+  /** 玩家全量档案：基础资料 + 会话 / IP / 世界 / 扩展统计，供后台点开详情。 */
+  async playerDetails(keyword: string): Promise<PlanPlayerDetails | null> {
+    const profile = await this.profile(keyword);
+    if (!profile) return null;
+    return queryPlayerDetails((sql, args) => this.rows(sql, args), this.tbl, profile);
+  }
+
   /**
    * 玩家列表：在服的排最前，其次按最近上线时间倒序。
    * 用 LEFT JOIN，从没进过服（只有注册记录）的人也会出来，排在最后。
@@ -508,12 +529,23 @@ export class PlanReader implements PlanLookup {
   async listPlayers(limit = 15, offset = 0): Promise<PlanPlayerRow[]> {
     const now = Date.now();
     const rows = await this.rows<RowDataPacket>(
-      `SELECT t.uuid, t.name, t.ms, t.sessions, t.live, t.last_seen
+      `SELECT t.uuid, t.name, t.ms, t.afk_ms, t.sessions, t.live, t.last_seen, t.registered,
+              COALESCE(
+                (SELECT ui.join_address FROM ${this.tbl}.\`plan_user_info\` ui
+                 WHERE ui.user_id = t.id AND ui.join_address IS NOT NULL AND ui.join_address <> ''
+                 ORDER BY ui.id DESC LIMIT 1),
+                (SELECT ja.join_address FROM ${this.tbl}.\`plan_sessions\` s2
+                 LEFT JOIN ${this.tbl}.\`plan_join_address\` ja ON ja.id = s2.join_address_id
+                 WHERE s2.user_id = t.id AND ja.join_address IS NOT NULL AND ja.join_address <> ''
+                 ORDER BY s2.session_start DESC LIMIT 1),
+                ''
+              ) AS last_ip
        FROM (
-         SELECT u.id AS id, u.uuid AS uuid, u.name AS name,
+         SELECT u.id AS id, u.uuid AS uuid, u.name AS name, u.registered AS registered,
                 COALESCE(SUM(CASE WHEN COALESCE(NULLIF(s.session_end, 0), ?) > s.session_start
                                   THEN COALESCE(NULLIF(s.session_end, 0), ?) - s.session_start
                                   ELSE 0 END), 0) AS ms,
+                COALESCE(SUM(s.afk_time), 0) AS afk_ms,
                 COUNT(s.user_id) AS sessions,
                 COALESCE(SUM(CASE WHEN s.user_id IS NOT NULL
                                    AND (s.session_end IS NULL OR s.session_end = 0)
@@ -533,9 +565,12 @@ export class PlanReader implements PlanLookup {
         uuid: String(row.uuid ?? ''),
         name,
         platform: name.startsWith('.') ? 'bedrock' : 'java',
+        registered: Number(row.registered ?? 0),
         lastSeen: Number(row.last_seen ?? 0),
         online: Number(row.live ?? 0) > 0,
         totalSeconds: Math.max(0, Math.round(Number(row.ms ?? 0) / 1000)),
+        afkSeconds: Math.max(0, Math.round(Number(row.afk_ms ?? 0) / 1000)),
+        lastIp: String(row.last_ip ?? ''),
         sessions: Number(row.sessions ?? 0),
       };
     });
@@ -793,6 +828,9 @@ export class NullPlanReader implements PlanLookup {
   }
   async listPlayers(_limit = 15, _offset = 0): Promise<PlanPlayerRow[]> {
     return [];
+  }
+  async playerDetails(_keyword: string): Promise<PlanPlayerDetails | null> {
+    return null;
   }
   async playerCount(): Promise<number> {
     return 0;

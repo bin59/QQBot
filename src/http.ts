@@ -10,6 +10,7 @@ import * as routes_records from './http/records';
 import * as routes_members from './http/members';
 import * as routes_guild from './http/guild';
 import * as routes_misc from './http/misc';
+import * as routes_bj from './http/bj';
 import { json } from './http/common';
 import { verifyMediaSignature } from './http/sign';
 import { type Route, matchRoute } from './http/context';
@@ -33,6 +34,11 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: '/welcome-card.png', auth: 'public', handler: routes_static.getWelcomeCardpng },
   { method: 'GET', pattern: '/admin.css', auth: 'public', handler: routes_static.getAdmincss },
   { method: 'GET', pattern: '/js/*.js', auth: 'public', handler: routes_static.getAdmincss },
+  // 玩家档案：皮肤材质 + QQBot 原生接口（查询逻辑移植自 BlockJournal）
+  { method: 'GET', pattern: '/skins/*', auth: 'public', handler: routes_bj.getBjSkinStatic },
+  { method: 'GET', pattern: '/uploads/*', auth: 'public', handler: routes_bj.getBjSkinStatic },
+  { method: 'GET', pattern: '/bj-portal/*', auth: 'public', handler: routes_bj.getBjPortalStatic },
+  { method: '*', pattern: '/api/bj/*', auth: 'token', handler: routes_bj.getBjPortalApi },
   { method: 'GET', pattern: '/status', auth: 'token', handler: routes_core.getStatus },
   { method: 'GET', pattern: '/api/overview', auth: 'token', handler: routes_core.getApiOverview },
   { method: 'GET', pattern: '/api/mutes', auth: 'token', handler: routes_core.getApiMutes },
