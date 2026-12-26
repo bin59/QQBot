@@ -54,6 +54,13 @@ export async function getApiMcBindings(this: LocalHttpServer, ctx: RouteContext)
         return;
 }
 
+export async function getApiMcPlayers(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url, method } = ctx;
+        const limit = clampLimit(url.searchParams.get('limit'), 200, 500);
+        json(res, 200, { ok: true, players: await this.bot.db.getMcPlayers(limit) });
+        return;
+}
+
 export async function getApiMcQuota(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
   const { req, res, url, method } = ctx;
         const qq = url.searchParams.get('qq')?.trim();

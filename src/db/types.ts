@@ -657,6 +657,31 @@ export interface McBindingRow {
   memberName?: string;
 }
 
+export interface McPlayerRow {
+  platform: McPlatform;
+  playerName: string;
+  uuid: string;
+  /** 最近一次登录上报的 IP（插件 PLAYER_JOIN 携带） */
+  lastIp: string;
+  /** 最近一次登录所在服务器 id */
+  lastServer: string;
+  /** 绑定的 QQ OpenID（未绑定为空） */
+  qqOpenid: string;
+  loginCount: number;
+  firstSeen: string;
+  lastSeen: string;
+  /** 群友昵称：只在后台展示用，OpenID 不外显 */
+  memberName?: string;
+}
+
+/** 插件上报的玩家登录信息（名字/UUID/IP/所在服务器）。 */
+export interface McPlayerLoginInfo {
+  name: string;
+  uuid?: string;
+  ip?: string;
+  serverId?: string;
+}
+
 export interface McQuotaRow {
   qqOpenid: string;
   javaLimit: number;

@@ -110,6 +110,7 @@ const ROUTES: Route[] = [
   { method: 'POST', pattern: '/api/guild/war/season', auth: 'token', handler: routes_guild.postApiGuildWarSeason },
   { method: 'GET', pattern: '/api/usage', auth: 'token', handler: routes_misc.getApiUsage },
   { method: 'GET', pattern: '/api/mc/bindings', auth: 'token', handler: routes_misc.getApiMcBindings },
+  { method: 'GET', pattern: '/api/mc/players', auth: 'token', handler: routes_misc.getApiMcPlayers },
   { method: 'GET', pattern: '/api/mc/quota', auth: 'token', handler: routes_misc.getApiMcQuota },
   { method: 'POST', pattern: '/api/mc/binding/add', auth: 'token', handler: routes_misc.postApiMcBindingAdd },
   { method: 'POST', pattern: '/api/mc/binding/delete', auth: 'token', handler: routes_misc.postApiMcBindingDelete },

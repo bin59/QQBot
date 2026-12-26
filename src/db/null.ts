@@ -54,6 +54,7 @@ import {
   CommandUsageRow,
   McPlatform,
   McBindingRow,
+  McPlayerRow,
   McQuotaRow,
   McBindResult,
   GuildRole,
@@ -299,6 +300,10 @@ export class NullDatabase {
   async addMcBinding(): Promise<McBindResult> { return { ok: false, message: '数据库未启用' }; }
   async removeMcBinding(): Promise<number> { return 0; }
   async removeMcBindingById(): Promise<number> { return 0; }
+  async updateMcBindingUuid(): Promise<number> { return 0; }
+  async recordMcPlayer(): Promise<void> {}
+  async bindMcPlayerOwner(): Promise<void> {}
+  async getMcPlayers(): Promise<McPlayerRow[]> { return []; }
   async getGroupConfig(): Promise<GroupConfigRow | null> { return null; }
   async setGroupConfig(): Promise<GroupConfigRow> {
     return {

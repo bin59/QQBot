@@ -1,5 +1,22 @@
 # 变更记录
 
+## 2.85.5 (2026-12-26)
+
+- **群内绑定改用 4 位数字码（不用记角色名）；登录信息与绑定结果写进「玩家信息」**（用户：如何改成数字替换名字，名字太难记了；绑定后玩家名字 uuid、ip 等等更新到玩家信息里面）：
+  - 数字绑定码：`src/mcbridgehub.ts` 每次玩家尝试登录（含被强制绑定踢出）分配 4 位纯数字绑定码（同服最近登录内唯一、15 分钟有效）；踢出提示支持 `{code}`/`{player}` 占位符，提示里没写 `{code}` 会自动补一行「本次绑定码：【4821】，在 QQ 群发送『绑定 4821』即可绑定角色」。群里「绑定 4821」按码绑定，仍然兼容「绑定 游戏名」。
+  - 默认踢出提示改为 `请先在 QQ 群绑定账号后再进服：在群里发送「绑定 {code}」`，旧默认自动迁移；后台说明同步更新。
+  - 玩家信息：新增 `bot_mc_players` 表（platform + player_name、uuid、last_ip、last_server、qq_openid、login_count、first_seen、last_seen），`PLAYER_JOIN` 上报即 upsert（含被踢玩家），绑定成功/已绑定登录时回写 qq_openid 并补齐绑定表 uuid。`src/db/settings.ts` 新增 `recordMcPlayer` / `bindMcPlayerOwner` / `getMcPlayers` / `updateMcBindingUuid`，`deploy/schema.sql` 与启动建表同步；`GET /api/mc/players`（token）。
+  - 后台「角色绑定」页新增「玩家信息（登录上报）」表：玩家 / 平台 / UUID / 最近 IP / 服务器 / 登录次数 / 最近登录 / 绑定 QQ，和绑定列表共用筛选与刷新。
+  - 测试：新增数字码踢出提示、按码绑定、按名绑定、玩家信息入库与绑定归属断言；`check`/`build` 通过，测试 **553/553**。
+
+## 2.85.4 (2026-12-26)
+
+- **强制绑定不再卡死：群里直接「绑定 游戏名」即可完成绑定，不用先进游戏输入 `/easybot bind`**（用户：玩家都进不去游戏怎么输入 /easybot bind）：
+  - `src/mcbridgehub.ts`：`PLAYER_JOIN` 登录校验时记录最近 15 分钟内尝试登录的玩家名 + UUID（被强制绑定踢出的也记），新增 `findRecentLogin()` / `recentLoginNames()`。
+  - `src/features/mcbridge.ts`：新增 `parseBindTarget()`，群消息支持「绑定 #验证码」（原流程）与「绑定 游戏名」（直接绑定刚尝试进服的未绑定角色，忽略大小写）；找不到时回复最近尝试进服的玩家名提示。`/绑定 Steve`、`绑定Steve`、基岩版 `.名字` 都支持。
+  - 默认踢出提示改为「请先在 QQ 群绑定账号后再进服：在群里发送「绑定 你的游戏名」」，旧默认值自动迁移；后台群服互通页说明同步补充群内直绑用法。
+  - 测试：新增群内直绑 Alex、找不到玩家提示、`parseBindTarget` 解析断言；`npm run check`/`build` 通过，测试 **553/553**。
+
 ## 2.85.3 (2026-12-26)
 
 - **皮肤墙与加入时间直接复用 BlockJournal 现成数据，不再需要手工配 `.env` 或拷皮肤文件**（用户：皮肤墙和加入时间都是空的，直接用现成的数据不就行了）：

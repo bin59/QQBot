@@ -140,6 +140,21 @@ CREATE TABLE IF NOT EXISTS `bot_mc_bindings` (
   KEY `idx_mc_qq` (`qq_openid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `bot_mc_players` (
+  `platform` VARCHAR(10) NOT NULL,
+  `player_name` VARCHAR(64) NOT NULL,
+  `uuid` VARCHAR(64) NOT NULL DEFAULT '',
+  `last_ip` VARCHAR(64) NOT NULL DEFAULT '',
+  `last_server` VARCHAR(64) NOT NULL DEFAULT '',
+  `qq_openid` VARCHAR(255) NOT NULL DEFAULT '',
+  `login_count` INT NOT NULL DEFAULT 0,
+  `first_seen` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `last_seen` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (`platform`, `player_name`),
+  KEY `idx_mc_players_qq` (`qq_openid`),
+  KEY `idx_mc_players_seen` (`last_seen`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `bot_mc_quota` (
   `qq_openid` VARCHAR(255) NOT NULL,
   `java_limit` INT NOT NULL DEFAULT 1,

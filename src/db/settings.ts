@@ -57,6 +57,8 @@ import {
   CommandUsageRow,
   McPlatform,
   McBindingRow,
+  McPlayerRow,
+  McPlayerLoginInfo,
   McQuotaRow,
   McBindResult,
   GuildRole,
@@ -265,6 +267,76 @@ export async function removeMcBindingById(this: Database, id: number): Promise<n
       [id],
     );
     return result.affectedRows;
+  }
+
+/** 登录上报的 UUID 补进已有绑定记录（老绑定 uuid 为空 / 改名后更新）。 */
+export async function updateMcBindingUuid(this: Database, platform: McPlatform, playerName: string, uuid: string): Promise<number> {
+    const value = String(uuid ?? '').trim();
+    if (!value || !playerName) return 0;
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('mc_bindings')} SET \`uuid\` = ?
+       WHERE \`platform\` = ? AND \`player_name\` = ? AND (\`uuid\` = '' OR \`uuid\` <> ?)`,
+      [value, platform, playerName, value],
+    );
+    return result.affectedRows;
+  }
+
+/** 玩家登录（插件 PLAYER_JOIN，哪怕随后因未绑定被踢）→ 更新玩家信息：名字 / UUID / IP / 服务器 / 次数。 */
+export async function recordMcPlayer(this: Database, platform: McPlatform, info: McPlayerLoginInfo): Promise<void> {
+    const name = String(info?.name ?? '').trim();
+    if (!name) return;
+    const uuid = String(info?.uuid ?? '').trim();
+    const ip = String(info?.ip ?? '').trim().slice(0, 64);
+    const serverId = String(info?.serverId ?? '').trim().slice(0, 64);
+    await this.q(
+      `INSERT INTO ${this.t('mc_players')}
+         (\`platform\`, \`player_name\`, \`uuid\`, \`last_ip\`, \`last_server\`, \`login_count\`, \`last_seen\`)
+       VALUES (?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP(3))
+       ON DUPLICATE KEY UPDATE
+         \`uuid\` = IF(VALUES(\`uuid\`) <> '', VALUES(\`uuid\`), \`uuid\`),
+         \`last_ip\` = IF(VALUES(\`last_ip\`) <> '', VALUES(\`last_ip\`), \`last_ip\`),
+         \`last_server\` = IF(VALUES(\`last_server\`) <> '', VALUES(\`last_server\`), \`last_server\`),
+         \`login_count\` = \`login_count\` + 1,
+         \`last_seen\` = CURRENT_TIMESTAMP(3)`,
+      [platform, name.slice(0, 64), uuid.slice(0, 64), ip, serverId],
+    );
+  }
+
+/** 绑定成功后把玩家信息里的绑定 QQ 写上（没有这条玩家信息就补一条）。 */
+export async function bindMcPlayerOwner(
+    this: Database,
+    platform: McPlatform,
+    playerName: string,
+    qqOpenid: string,
+    uuid = '',
+  ): Promise<void> {
+    const name = String(playerName ?? '').trim();
+    if (!name || !qqOpenid) return;
+    await this.q(
+      `INSERT INTO ${this.t('mc_players')} (\`platform\`, \`player_name\`, \`uuid\`, \`qq_openid\`)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         \`qq_openid\` = VALUES(\`qq_openid\`),
+         \`uuid\` = IF(VALUES(\`uuid\`) <> '', VALUES(\`uuid\`), \`uuid\`)`,
+      [platform, name.slice(0, 64), String(uuid ?? '').trim().slice(0, 64), qqOpenid],
+    );
+  }
+
+/** 后台「玩家信息」列表：按最近登录倒序，带群友昵称。 */
+export async function getMcPlayers(this: Database, limit = 200): Promise<McPlayerRow[]> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT p.\`platform\`, p.\`player_name\` AS \`playerName\`, p.\`uuid\`,
+              p.\`last_ip\` AS \`lastIp\`, p.\`last_server\` AS \`lastServer\`,
+              p.\`qq_openid\` AS \`qqOpenid\`, p.\`login_count\` AS \`loginCount\`,
+              DATE_FORMAT(p.\`first_seen\`, '%Y-%m-%d %H:%i:%s') AS \`firstSeen\`,
+              DATE_FORMAT(p.\`last_seen\`, '%Y-%m-%d %H:%i:%s') AS \`lastSeen\`,
+              m.\`name\` AS \`memberName\`
+       FROM ${this.t('mc_players')} p
+       LEFT JOIN ${this.t('members')} m ON m.\`openid\` = p.\`qq_openid\`
+       ORDER BY p.\`last_seen\` DESC LIMIT ?`,
+      [Math.max(1, Math.min(500, Math.floor(limit)))],
+    );
+    return rows as unknown as McPlayerRow[];
   }
 
 /** 读取群级配置；未配置时返回 null，由调用方用全局默认值。 */

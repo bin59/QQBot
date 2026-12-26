@@ -41,6 +41,23 @@ export function parseBindCodeMessage(content: string, keyword = '绑定'): strin
   return match ? match[1]! : null;
 }
 
+/**
+ * 从群消息里解析绑定目标：验证码或游戏名，如「绑定 #123456」「绑定 Steve」「/绑定 Merry_1」。
+ * 关键词后可省略空格（绑定Steve），但目标只能是单个词，后面接句子不算。
+ */
+export function parseBindTarget(content: string, keyword = '绑定'): string | null {
+  const text = String(content ?? '')
+    .replace(/<@!?[^>]*>/g, ' ')
+    .replace(/＃/g, '#')
+    .replace(/　/g, ' ')
+    .trim();
+  const kw = String(keyword || '绑定').trim() || '绑定';
+  const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = text.match(new RegExp(`^\\/?${escaped}\\s*#?\\s*([A-Za-z0-9_.#]{2,20})$`));
+  if (!match) return null;
+  return match[1]!.replace(/^#/, '');
+}
+
 function platformLabel(platform: 'java' | 'bedrock'): string {
   return platform === 'java' ? 'Java' : '基岩';
 }
@@ -145,50 +162,83 @@ export function createMcBridgePlugin(hub: McBridgeHub, db: BotDatabase, logger: 
       const mapped = configs().filter((item) => item.groupOpenid === ctx.targetOpenid && item.enabled !== false);
       if (ctx.scene !== 'group' || mapped.length === 0) return false;
 
-      // 绑定验证码：每台服务器可配自己的绑定关键词（默认「绑定」）
-      let code: string | null = null;
+      // 绑定：每台服务器可配自己的绑定关键词（默认「绑定」）
+      //   ① 「绑定 #123456」：游戏内 /easybot bind 拿到的验证码
+      //   ② 「绑定 游戏名」：刚尝试进服（哪怕被强制绑定踢出）的玩家，可直接在群里绑
+      let target: string | null = null;
+      let targetServer: McBridgeServerConfig | null = null;
       for (const item of mapped) {
-        const parsed = parseBindCodeMessage(ctx.content, item.bindKeyword || '绑定');
+        const parsed = parseBindTarget(ctx.content, item.bindKeyword || '绑定');
         if (parsed) {
-          code = parsed;
+          target = parsed;
+          targetServer = item;
           break;
         }
       }
-      if (code) {
-        const pending = hub.takeBindCode(code);
-        if (!pending) {
-          await bot.reply(ctx, '验证码不存在或已过期，请在游戏内重新输入 /easybot bind 获取新的验证码。');
-          return true;
-        }
-        const cfg = configs().find((item) => item.id === pending.serverId);
-        if (!cfg) {
-          await bot.reply(ctx, '这个验证码对应的服务器已从后台移除，请找管理员处理。');
-          return true;
+      if (target) {
+        const pending = /^\d{4,12}$/.test(target) ? hub.takeBindCode(target) : null;
+        let cfg: McBridgeServerConfig | null = null;
+        let playerName = '';
+        let uuid = '';
+        if (pending) {
+          cfg = configs().find((item) => item.id === pending.serverId) ?? null;
+          if (!cfg) {
+            await bot.reply(ctx, '这个验证码对应的服务器已从后台移除，请找管理员处理。');
+            return true;
+          }
+          playerName = pending.playerName;
+          uuid = pending.uuid || hub.playerUuid(pending.serverId, pending.playerName);
+        } else {
+          let recent: { name: string; uuid: string; code: string } | null = null;
+          for (const item of mapped) {
+            recent = hub.findRecentLogin(item.id, target);
+            if (recent) {
+              cfg = item;
+              break;
+            }
+          }
+          if (!cfg || !recent) {
+            if (/^\d{4,12}$/.test(target)) {
+              await bot.reply(ctx, '验证码不存在或已过期，请在游戏内重新输入 /easybot bind 获取新的验证码。');
+              return true;
+            }
+            const entries = mapped.flatMap((item) => hub.recentLoginEntries(item.id).slice(0, 5));
+            const hint = entries.length
+              ? `最近尝试进服的玩家：${entries.map((e) => `「${e.name}」→ 绑定 ${e.code}`).join('、')}。`
+              : '';
+            await bot.reply(ctx, `没找到绑定码或最近尝试进服的玩家「${target}」。请先让角色进一次服务器（未绑定会被踢出，踢出提示里有 4 位数字绑定码），再到群里发送「绑定 数字」或「绑定 角色名」；${hint}`);
+            return true;
+          }
+          playerName = recent.name;
+          uuid = recent.uuid || hub.playerUuid(cfg.id, recent.name);
         }
         if (!cfg.allowBind) {
           await bot.reply(ctx, `【${cfg.name}】当前未开启游戏内绑定。`);
           return true;
         }
         if (cfg.groupOpenid !== ctx.targetOpenid) {
-          await bot.reply(ctx, `这个验证码要在【${cfg.name}】绑定的 QQ 群（不是本群）发送，请回对应的群再试。`);
+          await bot.reply(ctx, `这个绑定要在【${cfg.name}】绑定的 QQ 群（不是本群）发送，请回对应的群再试。`);
+          return true;
+        }
+        if (!playerName) {
+          await bot.reply(ctx, '没有解析出玩家名，请在群里发送「绑定 角色名」或「绑定 #验证码」。');
           return true;
         }
         const memberName = ctx.authorName || ctx.userOpenid;
-        const uuid = pending.uuid || hub.playerUuid(pending.serverId, pending.playerName);
         // 这台服务器勾了多个平台（Java 基岩互通服）时，按「已有绑定 → 名字前缀 → 第一个平台」自动认
         const existingPlatforms: Array<'java' | 'bedrock'> = [];
         if (typeof db.getMcBindingByPlayer === 'function') {
           for (const item of ['java', 'bedrock'] as const) {
             try {
-              if (await db.getMcBindingByPlayer(item, pending.playerName)) existingPlatforms.push(item);
+              if (await db.getMcBindingByPlayer(item, playerName)) existingPlatforms.push(item);
             } catch { /* 查不到就按没有处理 */ }
           }
         }
-        const bindPlatform = pickBindPlatform(cfg.platforms, pending.playerName, existingPlatforms);
+        const bindPlatform = pickBindPlatform(cfg.platforms, playerName, existingPlatforms);
         const result = await db.addMcBinding(
           ctx.userOpenid,
           bindPlatform,
-          pending.playerName,
+          playerName,
           uuid,
           ctx.userOpenid,
           `群服互通:${cfg.id}`,
@@ -197,16 +247,21 @@ export function createMcBridgePlugin(hub: McBridgeHub, db: BotDatabase, logger: 
           await bot.reply(ctx, `绑定失败：${result.message}`);
           return true;
         }
+        if (typeof db.bindMcPlayerOwner === 'function') {
+          await db.bindMcPlayerOwner(bindPlatform, playerName, ctx.userOpenid, uuid).catch((error: unknown) => {
+            logger.warn('群服互通：更新玩家绑定归属失败', { player: playerName, error: String(error) });
+          });
+        }
         const label = platformLabel(bindPlatform);
         const uuidNote = uuid ? `（UUID ${uuid}）` : '';
         const reply = fillBridgeTemplate(cfg.bindSuccessReply || DEFAULT_BRIDGE_TEMPLATES.bindSuccessReply, {
-          server: cfg.name, player: pending.playerName, member: memberName, platform: label, uuid, uuidNote,
+          server: cfg.name, player: playerName, member: memberName, platform: label, uuid, uuidNote,
         }).slice(0, 500);
-        await bot.reply(ctx, reply || `绑定成功：【${cfg.name}】${label} 角色「${pending.playerName}」已绑定到 ${memberName}。`);
-        hub.notifyBindSuccess(pending.serverId, pending.playerName, ctx.userOpenid, memberName);
+        await bot.reply(ctx, reply || `绑定成功：【${cfg.name}】${label} 角色「${playerName}」已绑定到 ${memberName}。`);
+        hub.notifyBindSuccess(cfg.id, playerName, ctx.userOpenid, memberName);
         logger.info('群服互通：绑定成功', {
           server: cfg.id,
-          player: pending.playerName,
+          player: playerName,
           platform: bindPlatform,
           openid: ctx.userOpenid,
         });

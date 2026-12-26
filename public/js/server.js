@@ -845,7 +845,7 @@
     mcBridgeState.servers.push({
       id: 'server' + n, name: '新服务器 ' + n, token: mcToken(), groupOpenid: '',
       relayGameToQQ: true, relayQQToGame: true, relayJoinLeave: true, relayDeath: true,
-      allowBind: true, forceBind: false, bindKickMessage: '请先在 QQ 群绑定账号后再进服：游戏内输入 /easybot bind',
+      allowBind: true, forceBind: false, bindKickMessage: '请先在 QQ 群绑定账号后再进服：在群里发送「绑定 {code}」',
       bindMinutes: 5, platforms: ['java'], enabled: true, relayGameFormat: '', relayQQFormat: '',
       joinFormat: '', leaveFormat: '', deathFormat: '', bindSuccessReply: '',
       qqBlockWords: [], gameBlockWords: [], qqCooldownSec: 0, bindKeyword: '绑定',

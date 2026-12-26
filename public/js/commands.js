@@ -350,6 +350,24 @@
         return '<tr><td>' + esc(item.memberName || '未命名群友') + '</td><td class="mono">' + item.javaLimit +
           '</td><td class="mono">' + item.bedrockLimit + '</td><td>' + esc(item.note || '—') + '</td></tr>';
       }).join('') || '<tr><td colspan="4">暂无单独配置（使用全局默认）</td></tr>';
+
+      var pdata = await api('/api/mc/players');
+      var plist = (pdata.players || []).filter(function (item) {
+        if (!q) return true;
+        return [item.playerName, item.uuid, item.memberName, item.lastServer, item.lastIp].some(function (field) {
+          return String(field || '').toLowerCase().indexOf(q) >= 0;
+        });
+      });
+      $('mcPlayerBody').innerHTML = plist.map(function (item) {
+        var platform = item.platform === 'java'
+          ? '<span class="tag green">Java</span>'
+          : '<span class="tag orange">基岩</span>';
+        var owner = item.qqOpenid ? esc(item.memberName || item.qqOpenid) : '—';
+        return '<tr><td>' + esc(item.playerName) + '</td><td>' + platform + '</td><td class="mono">' +
+          esc(item.uuid || '—') + '</td><td class="mono">' + esc(item.lastIp || '—') + '</td><td>' +
+          esc(item.lastServer || '—') + '</td><td class="mono">' + (item.loginCount || 0) + '</td><td class="mono">' +
+          esc(item.lastSeen || '—') + '</td><td>' + owner + '</td></tr>';
+      }).join('') || '<tr><td colspan="8">暂无玩家登录记录（等 EasyBot 插件上报）</td></tr>';
     } catch (error) { showAlert(error.message, 'err'); }
   }
 

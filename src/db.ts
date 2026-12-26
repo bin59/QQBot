@@ -230,6 +230,21 @@ export class Database {
           KEY \`idx_mc_qq\` (\`qq_openid\`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+        `CREATE TABLE IF NOT EXISTS ${this.t('mc_players')} (
+          \`platform\` VARCHAR(10) NOT NULL,
+          \`player_name\` VARCHAR(64) NOT NULL,
+          \`uuid\` VARCHAR(64) NOT NULL DEFAULT '',
+          \`last_ip\` VARCHAR(64) NOT NULL DEFAULT '',
+          \`last_server\` VARCHAR(64) NOT NULL DEFAULT '',
+          \`qq_openid\` VARCHAR(255) NOT NULL DEFAULT '',
+          \`login_count\` INT NOT NULL DEFAULT 0,
+          \`first_seen\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          \`last_seen\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          PRIMARY KEY (\`platform\`, \`player_name\`),
+          KEY \`idx_mc_players_qq\` (\`qq_openid\`),
+          KEY \`idx_mc_players_seen\` (\`last_seen\`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
         `CREATE TABLE IF NOT EXISTS ${this.t('mc_quota')} (
           \`qq_openid\` VARCHAR(255) NOT NULL,
           \`java_limit\` INT NOT NULL DEFAULT 1,
@@ -1055,6 +1070,10 @@ export class Database {
   declare addMcBinding: StripThis<typeof settings.addMcBinding>;
   declare removeMcBinding: StripThis<typeof settings.removeMcBinding>;
   declare removeMcBindingById: StripThis<typeof settings.removeMcBindingById>;
+  declare updateMcBindingUuid: StripThis<typeof settings.updateMcBindingUuid>;
+  declare recordMcPlayer: StripThis<typeof settings.recordMcPlayer>;
+  declare bindMcPlayerOwner: StripThis<typeof settings.bindMcPlayerOwner>;
+  declare getMcPlayers: StripThis<typeof settings.getMcPlayers>;
   declare getGroupConfig: StripThis<typeof settings.getGroupConfig>;
   declare setGroupConfig: StripThis<typeof settings.setGroupConfig>;
   declare getSendTargets: StripThis<typeof settings.getSendTargets>;
@@ -1254,7 +1273,7 @@ export class Database {
 
   // ---------- 统计与关闭 ----------
   async counts(): Promise<Record<string, number>> {
-    const names = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'member_groups', 'groups', 'command_usage', 'mc_bindings', 'mc_quota', 'group_config', 'send_targets', 'events', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'activities', 'activity_signups', 'activity_templates', 'greeting_images', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'guild_wars', 'settings', 'meta', 'favor_bot', 'favor_pairs', 'favor_logs', 'achievements', 'race_bets', 'wheel_logs', 'bombs', 'votes', 'vote_ballots', 'pets', 'bonds', 'love_saves', 'soup_games'];
+    const names = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'member_groups', 'groups', 'command_usage', 'mc_bindings', 'mc_players', 'mc_quota', 'group_config', 'send_targets', 'events', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'activities', 'activity_signups', 'activity_templates', 'greeting_images', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'guild_wars', 'settings', 'meta', 'favor_bot', 'favor_pairs', 'favor_logs', 'achievements', 'race_bets', 'wheel_logs', 'bombs', 'votes', 'vote_ballots', 'pets', 'bonds', 'love_saves', 'soup_games'];
     const output: Record<string, number> = {};
     for (const name of names) {
       const rows = await this.q<RowDataPacket[]>(`SELECT COUNT(*) AS \`n\` FROM ${this.t(name)}`);

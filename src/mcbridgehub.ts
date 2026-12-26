@@ -22,6 +22,19 @@ const OP = {
   CallBack: 5,
 } as const;
 
+const RECENT_LOGIN_TTL_MS = 15 * 60_000;
+
+/** 强制绑定踢出提示：支持 {code}（短数字绑定码）与 {player}；提示里没写 {code} 就自动补一行。 */
+function renderKickMessage(template: string, code: string, player: string): string {
+  const raw = String(template ?? '');
+  const hasCode = raw.includes('{code}');
+  let out = raw.replace(/\{code\}/g, code || '').replace(/\{player\}/g, player || '');
+  if (code && !hasCode) {
+    out = (out ? out + '\n' : '') + `本次绑定码：【${code}】，在 QQ 群发送「绑定 ${code}」即可绑定角色。`;
+  }
+  return out.slice(0, 300);
+}
+
 export type BridgeGameEvent =
   | { kind: 'chat'; serverId: string; player: string; message: string }
   | { kind: 'join'; serverId: string; player: string }
@@ -85,6 +98,8 @@ export class McBridgeHub {
   private readonly conns = new Map<string, BridgeConn>();
   private eventHandler: ((event: BridgeGameEvent) => void) | null = null;
   private readonly pending = new Map<string, PendingBind>();
+  /** 最近尝试登录的玩家（即使被强制绑定踢出也会记一笔），带短数字绑定码，供群里「绑定 4821 / 绑定 游戏名」。 */
+  private readonly recentLogins = new Map<string, Map<string, { name: string; uuid: string; ip: string; code: string; at: number }>>();
   private readonly pendingCalls = new Map<string, { resolve: (value: Record<string, unknown>) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
   private pingTimer: NodeJS.Timeout | null = null;
   private readonly now: () => number;
@@ -316,6 +331,87 @@ export class McBridgeHub {
     return null;
   }
 
+  /** 生成最近登录记录用的数字绑定码（4 位，避开当前所有有效的最近登录码），纯数字好记好打。 */
+  private allocateLoginCode(): string {
+    const used = new Set<string>();
+    for (const bucket of this.recentLogins.values()) {
+      for (const item of bucket.values()) used.add(item.code);
+    }
+    for (let i = 0; i < 200; i += 1) {
+      const code = String(1000 + Math.floor(Math.random() * 9000));
+      if (!used.has(code)) return code;
+    }
+    return String(1000 + Math.floor(Math.random() * 9000));
+  }
+
+  /** 记下玩家最近一次登录尝试（名字 / UUID / IP），分配或复用 4 位数字绑定码，15 分钟内有效。 */
+  private rememberLogin(serverId: string, playerName: string, uuid: string, ip = ''): string {
+    const now = this.now();
+    let bucket = this.recentLogins.get(serverId);
+    if (!bucket) {
+      bucket = new Map();
+      this.recentLogins.set(serverId, bucket);
+    }
+    for (const [key, item] of bucket) {
+      if (now - item.at > RECENT_LOGIN_TTL_MS) bucket.delete(key);
+    }
+    const key = playerName.toLowerCase();
+    const old = bucket.get(key);
+    const code = old?.code || this.allocateLoginCode();
+    bucket.set(key, {
+      name: playerName,
+      uuid: uuid || old?.uuid || '',
+      ip: ip || old?.ip || '',
+      code,
+      at: now,
+    });
+    if (bucket.size > 60) {
+      const oldest = [...bucket.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (oldest) bucket.delete(oldest[0]);
+    }
+    return code;
+  }
+
+  /**
+   * 查最近尝试登录的玩家：数字优先按 4 位绑定码匹配，否则按游戏名（不区分大小写）。
+   * 用于群内「绑定 4821」/「绑定 游戏名」。
+   */
+  findRecentLogin(serverId: string, target: string): { name: string; uuid: string; code: string; ip: string } | null {
+    const bucket = this.recentLogins.get(serverId);
+    if (!bucket) return null;
+    const raw = String(target ?? '').trim();
+    if (!raw) return null;
+    const now = this.now();
+    for (const [key, item] of bucket) {
+      if (now - item.at > RECENT_LOGIN_TTL_MS) bucket.delete(key);
+    }
+    if (/^\d{4}$/.test(raw)) {
+      const byCode = [...bucket.values()].find((item) => item.code === raw);
+      if (byCode) return { name: byCode.name, uuid: byCode.uuid, code: byCode.code, ip: byCode.ip };
+    }
+    const hit = bucket.get(raw.toLowerCase());
+    if (!hit) return null;
+    return { name: hit.name, uuid: hit.uuid, code: hit.code, ip: hit.ip };
+  }
+
+  /** 最近尝试登录的玩家名（新的在前），用于没找到时给提示。 */
+  recentLoginNames(serverId: string): string[] {
+    return this.recentLoginEntries(serverId).map((item) => item.name);
+  }
+
+  /** 最近尝试登录的玩家 + 绑定码（新的在前），用于错误提示里告诉玩家该发什么。 */
+  recentLoginEntries(serverId: string): Array<{ name: string; code: string }> {
+    const bucket = this.recentLogins.get(serverId);
+    if (!bucket) return [];
+    const now = this.now();
+    for (const [key, item] of bucket) {
+      if (now - item.at > RECENT_LOGIN_TTL_MS) bucket.delete(key);
+    }
+    return [...bucket.values()]
+      .sort((a, b) => b.at - a.at)
+      .map((item) => ({ name: item.name, code: item.code }));
+  }
+
   /** 服务器上玩家绑定的 UUID 缓存（只读，仅用于给机器人绑定记录补 UUID）。 */
   playerUuid(serverId: string, playerName: string): string {
     return this.conns.get(serverId)?.players.get(playerName) ?? '';
@@ -466,15 +562,32 @@ export class McBridgeHub {
         const player = (msg.player && typeof msg.player === 'object' ? msg.player : {}) as Record<string, unknown>;
         const name = String(player.player_name ?? '').trim();
         const uuid = String(player.player_uuid ?? '').trim();
+        const ip = String(player.ip ?? '').trim();
+        let code = '';
         if (name) {
           conn.players.set(name, uuid);
           if (uuid) conn.lastSeen = this.now();
+          code = this.rememberLogin(conn.serverId, name, uuid, ip);
+          const platform: 'java' | 'bedrock' = name.startsWith('.')
+            ? 'bedrock'
+            : (cfg.platforms.includes('java') || cfg.platforms.length === 0 ? 'java' : cfg.platforms[0]!);
+          if (typeof this.options.db.recordMcPlayer === 'function') {
+            void this.options.db.recordMcPlayer(platform, { name, uuid, ip, serverId: cfg.id }).catch((error: unknown) => {
+              this.options.log.warn('群服互通：玩家信息入库失败', { player: name, error: String(error) });
+            });
+          }
         }
         const bound = name ? await this.findBinding(cfg, name) : null;
+        if (bound && name && uuid && bound.uuid !== uuid && typeof this.options.db.updateMcBindingUuid === 'function') {
+          void this.options.db.updateMcBindingUuid(bound.platform, bound.playerName, uuid).catch(() => {});
+        }
+        if (bound && name && typeof this.options.db.bindMcPlayerOwner === 'function') {
+          void this.options.db.bindMcPlayerOwner(bound.platform, bound.playerName, bound.qqOpenid, uuid).catch(() => {});
+        }
         const kick = cfg.forceBind && !bound && cfg.enabled !== false && this.bridgeEnabled();
         this.replyCallback(conn, msg, {
           kick,
-          kick_message: kick ? cfg.bindKickMessage : '',
+          kick_message: kick ? renderKickMessage(cfg.bindKickMessage, code, name) : '',
         });
         return;
       }

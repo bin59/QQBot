@@ -9,7 +9,7 @@ import { LocalHttpServer } from '../src/http';
 import { SettingsStore, applySettingsPatch, defaultSettings } from '../src/settings';
 import { McBridgeHub } from '../src/mcbridgehub';
 import {
-  createMcBridgePlugin, parseBindCodeMessage, formatBridgeEvent, fillBridgeTemplate, hitsBlockWords,
+  createMcBridgePlugin, parseBindCodeMessage, parseBindTarget, formatBridgeEvent, fillBridgeTemplate, hitsBlockWords,
   pickBindPlatform,
 } from '../src/features/mcbridge';
 import { DEFAULT_BRIDGE_TEMPLATES } from '../src/settings';
@@ -52,6 +52,14 @@ test('解析群里的绑定验证码消息', () => {
   assert.equal(parseBindCodeMessage('<@!bot> 绑定 #123456'), '123456');
   assert.equal(parseBindCodeMessage('绑定 java Steve'), null);
   assert.equal(parseBindCodeMessage('今天绑定了吗'), null);
+  // 群内直接绑定：支持游戏名（含基岩版 . 前缀），仍拒绝句子
+  assert.equal(parseBindTarget('绑定 #123456'), '123456');
+  assert.equal(parseBindTarget('绑定 Steve'), 'Steve');
+  assert.equal(parseBindTarget('绑定Steve'), 'Steve');
+  assert.equal(parseBindTarget('  /绑定 .LananZzz9887  '), '.LananZzz9887');
+  assert.equal(parseBindTarget('<@!bot> 绑定 Merry_1'), 'Merry_1');
+  assert.equal(parseBindTarget('绑定 java Steve'), null);
+  assert.equal(parseBindTarget('绑定一下'), null);
 });
 
 test('群服互通设置：校验 token、群与服务器标识', () => {
@@ -103,6 +111,13 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
     return { ok: true, message: `已绑定 ${playerName}`, binding: row };
   };
   db.getMember = async (openid: string) => ({ openid, name: '南瓜', groupName: '南瓜' });
+  const playerLogins: any[] = [];
+  const playerOwners: any[] = [];
+  db.recordMcPlayer = async (platform: string, info: any) => { playerLogins.push({ platform, ...info }); };
+  db.bindMcPlayerOwner = async (platform: string, playerName: string, qqOpenid: string, uuid: string) => {
+    playerOwners.push({ platform, playerName, qqOpenid, uuid });
+  };
+  db.updateMcBindingUuid = async () => 0;
 
   const sent: Array<{ scene: string; openid: string; text: string }> = [];
   const replies: string[] = [];
@@ -202,11 +217,19 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
     assert.equal(sync.op, 4);
 
     // 登录校验：未绑定且强制绑定 → kick=true
-    send2({ op: 4, exec_op: 'PLAYER_JOIN', callback_id: 'cb-join', player: { player_name: 'Steve', player_uuid: '11111111-2222-3333-4444-555555555555', ip: '' } });
+    send2({ op: 4, exec_op: 'PLAYER_JOIN', callback_id: 'cb-join', player: { player_name: 'Steve', player_uuid: '11111111-2222-3333-4444-555555555555', ip: '10.0.0.8' } });
     const joinResult = await wait2((m) => m.op === 5 && m.callback_id === 'cb-join');
     assert.equal(joinResult.kick, true);
-    assert.equal(joinResult.kick_message, '先去绑定');
+    assert.ok(String(joinResult.kick_message).startsWith('先去绑定'));
+    const steveCode = String(joinResult.kick_message).match(/绑定 (\d{4})/)?.[1] ?? '';
+    assert.ok(/^\d{4}$/.test(steveCode), '踢出提示里应带 4 位数字绑定码');
     assert.deepEqual(hub.state()[0]!.players, ['Steve']);
+    // 登录上报：玩家信息入库（名字 / UUID / IP / 服务器）
+    assert.equal(playerLogins[0].platform, 'java');
+    assert.equal(playerLogins[0].name, 'Steve');
+    assert.equal(playerLogins[0].uuid, '11111111-2222-3333-4444-555555555555');
+    assert.equal(playerLogins[0].ip, '10.0.0.8');
+    assert.equal(playerLogins[0].serverId, 'survival');
 
     // 游戏内 /easybot bind → 拿验证码
     send2({ op: 4, exec_op: 'START_BIND', callback_id: 'cb-bind', player_name: 'Steve' });
@@ -224,6 +247,10 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
     assert.equal(bindings[0].uuid, '11111111-2222-3333-4444-555555555555');
     assert.equal(bindings[0].platform, 'java');
     assert.ok(replies.some((item) => item.includes('绑定成功')));
+    const owner = playerOwners.find((item) => item.playerName === 'Steve');
+    assert.ok(owner, '绑定成功后应更新玩家信息里的绑定 QQ');
+    assert.equal(owner.qqOpenid, 'U1');
+    assert.equal(owner.uuid, '11111111-2222-3333-4444-555555555555');
     const notify = await wait2((m) => m.exec_op === 'BIND_SUCCESS_NOTIFY');
     assert.equal(notify.player_name, 'Steve');
     assert.equal(notify.account_id, 'U1');
@@ -263,6 +290,37 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
     assert.equal(state.servers[0].connected, true);
     assert.equal(state.servers[0].id, 'survival');
     assert.equal(state.servers[0].players[0], 'Steve');
+
+    // 强制绑定踢出的玩家不用进游戏：踢出提示带 4 位数字码，群里直接「绑定 4821」即可
+    send2({ op: 4, exec_op: 'PLAYER_JOIN', callback_id: 'cb-join-alex', player: { player_name: 'Alex', player_uuid: '22222222-3333-4444-5555-666666666666', ip: '10.0.0.9' } });
+    const alexKick = await wait2((m) => m.op === 5 && m.callback_id === 'cb-join-alex');
+    assert.equal(alexKick.kick, true);
+    const alexCode = String(alexKick.kick_message).match(/绑定 (\d{4})/)?.[1] ?? '';
+    assert.ok(/^\d{4}$/.test(alexCode), 'Alex 的踢出提示应带 4 位数字绑定码');
+    const directByCode = await plugin.onMessage!(ctx(`绑定 ${alexCode}`, 'G1', 'U2', '小明'), bot);
+    assert.equal(directByCode, true);
+    const alexRow = bindings.find((item) => item.playerName === 'Alex');
+    assert.ok(alexRow, '群内输入绑定码应写入数据库');
+    assert.equal(alexRow.uuid, '22222222-3333-4444-5555-666666666666');
+    assert.equal(alexRow.qqOpenid, 'U2');
+    const alexNotify = await wait2((m) => m.exec_op === 'BIND_SUCCESS_NOTIFY' && m.player_name === 'Alex');
+    assert.equal(alexNotify.account_id, 'U2');
+    assert.equal(alexNotify.account_name, '小明');
+
+    // 兼容按游戏名直绑（新玩家 Bobby）
+    send2({ op: 4, exec_op: 'PLAYER_JOIN', callback_id: 'cb-join-bobby', player: { player_name: 'Bobby', player_uuid: '33333333-4444-5555-6666-777777777777', ip: '10.0.0.10' } });
+    await wait2((m) => m.op === 5 && m.callback_id === 'cb-join-bobby');
+    const direct = await plugin.onMessage!(ctx('绑定 Bobby', 'G1', 'U3', '路人甲'), bot);
+    assert.equal(direct, true);
+    assert.ok(bindings.find((item) => item.playerName === 'Bobby'), '按角色名直绑仍应可用');
+
+    // 不认识的玩家名 → 不绑，提示先尝试进服
+    const before = bindings.length;
+    const miss = await plugin.onMessage!(ctx('绑定 NobodyHere', 'G1', 'U3', '路人'), bot);
+    assert.equal(miss, true);
+    assert.equal(bindings.length, before);
+    assert.ok(replies.some((item) => item.includes('没找到绑定码或最近尝试进服的玩家')));
+
     ws2.close();
   } finally {
     ws.close();

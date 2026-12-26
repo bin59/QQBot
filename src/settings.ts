@@ -407,7 +407,11 @@ function asChatRules(value: unknown, errors: string[]): ChatRuleSetting[] | unde
   return out;
 }
 
-const DEFAULT_BIND_KICK = '请先在 QQ 群绑定账号后再进服：游戏内输入 /easybot bind';
+const DEFAULT_BIND_KICK = '请先在 QQ 群绑定账号后再进服：在群里发送「绑定 {code}」';
+const OLD_DEFAULT_BIND_KICKS = [
+  '请先在 QQ 群绑定账号后再进服：在群里发送「绑定 你的游戏名」',
+  '请先在 QQ 群绑定账号后再进服：游戏内输入 /easybot bind',
+];
 
 /**
  * 绑定平台解析：数组 / 逗号字符串，可多选（['java','bedrock']）；也兼容旧配置里单个 platform 字段。
@@ -498,7 +502,8 @@ function asMcBridgeServers(value: unknown, errors: string[]): McBridgeServerConf
       errors.push(`服务器「${id}」的绑定平台只能选 java / bedrock（可以两个都选，写法如 ["java","bedrock"]）`);
       continue;
     }
-    const bindKickMessage = (String(row.bindKickMessage ?? '').trim() || DEFAULT_BIND_KICK).slice(0, 200);
+    const rawKick = String(row.bindKickMessage ?? '').trim();
+    const bindKickMessage = ((!rawKick || OLD_DEFAULT_BIND_KICKS.includes(rawKick)) ? DEFAULT_BIND_KICK : rawKick).slice(0, 200);
     const qqCooldownRaw = Number(row.qqCooldownSec);
     const qqCooldownSec = Number.isFinite(qqCooldownRaw) && qqCooldownRaw >= 0 && qqCooldownRaw <= 600
       ? Math.floor(qqCooldownRaw) : 0;
