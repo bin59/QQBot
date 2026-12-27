@@ -117,7 +117,7 @@ export function activityCols(this: Database): string {
             COALESCE(DATE_FORMAT(\`end_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`endAt\`,
             COALESCE(DATE_FORMAT(\`signup_until\`, '%Y-%m-%d %H:%i:%s'), '') AS \`signupUntil\`,
             \`capacity\`, \`status\`, \`remind_before\` AS \`remindBefore\`,
-            \`mention_all\` AS \`mentionAll\`,
+            \`mention_all\` AS \`mentionAll\`, \`show_detail\` AS \`showDetail\`,
             \`created_by\` AS \`createdBy\`, \`notify_count\` AS \`notifyCount\`,
             DATE_FORMAT(\`created_at\`, '%Y-%m-%d %H:%i:%s') AS \`createdAt\``;
   }
@@ -132,18 +132,19 @@ export async function createActivity(this: Database, input: {
     capacity: number;
     remindBefore: string;
     mentionAll?: number;
+    showDetail?: string;
     createdBy: string;
   }): Promise<ActivityRow> {
     const result = await this.q<ResultSetHeader>(
       `INSERT INTO ${this.t('activities')}
        (\`group_openid\`, \`title\`, \`description\`, \`start_at\`, \`end_at\`, \`signup_until\`,
-        \`capacity\`, \`status\`, \`remind_before\`, \`mention_all\`, \`created_by\`)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
+        \`capacity\`, \`status\`, \`remind_before\`, \`mention_all\`, \`show_detail\`, \`created_by\`)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
       [
         input.groupOpenid, input.title.slice(0, 120), input.description.slice(0, 1000),
         input.startAt, input.endAt || null, input.signupUntil || null,
         Math.max(0, Math.trunc(input.capacity)), input.remindBefore,
-        input.mentionAll ? 1 : 0, input.createdBy,
+        input.mentionAll ? 1 : 0, String(input.showDetail ?? '111').slice(0, 16), input.createdBy,
       ],
     );
     const row = await this.getActivity(Number(result.insertId));
@@ -206,6 +207,7 @@ export async function updateActivity(this: Database, id: number, patch: {
     capacity?: number;
     remindBefore?: string;
     mentionAll?: number;
+    showDetail?: string;
     status?: ActivityStatus;
   }): Promise<number> {
     const sets: string[] = [];
@@ -222,6 +224,7 @@ export async function updateActivity(this: Database, id: number, patch: {
     if (patch.capacity !== undefined) put('capacity', Math.max(0, Math.trunc(patch.capacity)));
     if (patch.remindBefore !== undefined) put('remind_before', patch.remindBefore.slice(0, 64));
     if (patch.mentionAll !== undefined) put('mention_all', patch.mentionAll ? 1 : 0);
+    if (patch.showDetail !== undefined) put('show_detail', String(patch.showDetail).slice(0, 16));
     if (patch.status !== undefined) put('status', patch.status);
     if (sets.length === 0) return 0;
     params.push(Math.trunc(id));

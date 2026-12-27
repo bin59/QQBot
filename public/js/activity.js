@@ -35,6 +35,18 @@
       + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
   }
 
+  /** 3 位显隐码 → 文案，缺省 '111' */
+  function actShowDetailFlags(value) {
+    var text = String(value == null ? '' : value).trim();
+    return /^[01]{3}$/.test(text) ? text : '111';
+  }
+  function actShowDetailLabel(value) {
+    var flags = actShowDetailFlags(value);
+    var names = ['🕗 开始', '🏁 结束', '⏳ 截止'];
+    var shown = names.filter(function (name, i) { return flags[i] === '1'; });
+    return shown.length ? shown.join(' · ') : '全部隐藏';
+  }
+
   function actGroupLabel(openid) {
     var group = actState.groups.find(function (item) { return item.groupOpenid === openid; });
     if (!group) return openid ? String(openid).slice(0, 8) : '—';
@@ -150,6 +162,7 @@
       + '</div>'
       + (a.description ? '<div class="guild-intro">' + esc(a.description) + '</div>' : '')
       + '<div class="hint">提前提醒：' + (String(a.remindBefore || '').trim() || '未设置') + ' 分钟 · 已群发 ' + actNum(a.notifyCount) + ' 次</div>'
+      + '<div class="hint">通知卡片时间：' + actShowDetailLabel(a.showDetail) + '</div>'
       + '<div class="btn-row" style="margin-top:12px">'
       + '<button class="btn sm primary" data-act="notify" data-id="' + a.id + '">📣 群发通知</button>'
       + '<button class="btn sm" data-act="edit" data-id="' + a.id + '">✎ 修改</button>'
@@ -247,6 +260,14 @@
       + '<label class="check"><input type="checkbox" id="actFormAt"' + (editing && activity.mentionAll ? ' checked' : '') + '> 通知里 @全体成员</label>'
       + '<label class="check"><input type="checkbox" id="actFormNotify"' + (editing ? '' : ' checked') + '> ' + (editing ? '保存后群里再通知一次' : '创建后立刻群发') + '</label>'
       + '</div>'
+      + '<div class="field"><label>通知卡片显示时间（🕗 开始 / 🏁 结束 / ⏳ 截止）</label>'
+      + '<div class="act-show-times">'
+      + [['start', '🕗 开始'], ['end', '🏁 结束'], ['signup', '⏳ 截止']].map(function (pair, i) {
+        var checked = editing ? actShowDetailFlags(activity.showDetail)[i] === '1' : true;
+        return '<label class="check"><input type="checkbox" id="actFormShow' + pair[0][0].toUpperCase() + pair[0].slice(1)
+          + '"' + (checked ? ' checked' : '') + '> ' + pair[1] + '</label>';
+      }).join('')
+      + '</div></div>'
       + '<div class="btn-row">'
       + '<button class="btn sm primary" data-act="submit-form" data-id="' + (editing ? activity.id : 0) + '">' + (editing ? '保存' : '创建活动') + '</button>'
       + '<button class="btn sm" data-act="close-form" data-id="' + (editing ? activity.id : 0) + '">取消</button>'
@@ -263,6 +284,9 @@
       remindBefore: ($('actFormRemind').value || '').trim(),
       description: ($('actFormDesc').value || '').trim(),
       mentionAll: $('actFormAt').checked,
+      showDetail: ['start', 'end', 'signup'].map(function (key) {
+        return $('actFormShow' + key[0].toUpperCase() + key.slice(1)).checked ? '1' : '0';
+      }).join(''),
       notify: $('actFormNotify').checked,
       createdBy: 'web'
     };

@@ -281,6 +281,30 @@ export interface ActivityMessageOptions {
   mentionAll?: boolean;
 }
 
+/** 通知卡片时间行显隐：3 位依次对应 🕗 开始 / 🏁 结束 / ⏳ 截止，缺省 '111' 全显示。 */
+export function normalizeShowDetail(value: unknown): string {
+  const text = String(value ?? '').trim();
+  return /^[01]{3}$/.test(text) ? text : '111';
+}
+
+/** 把后台/群内配置解析成 3 位显隐码；无法识别时返回 null。 */
+export function parseShowDetail(value: unknown): string | null {
+  if (value == null) return null;
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    const obj = value as Record<string, unknown>;
+    if ('showStart' in obj || 'showEnd' in obj || 'showSignup' in obj) {
+      return [obj.showStart, obj.showEnd, obj.showSignup].map((flag) => (flag ? '1' : '0')).join('');
+    }
+    return null;
+  }
+  const text = Array.isArray(value) ? value.map(String).join(',') : String(value).trim();
+  if (/^[01]{3}$/.test(text)) return text;
+  if (/^(全部|全显|all)$/i.test(text)) return '111';
+  if (/^(无|隐藏|none)$/i.test(text)) return '000';
+  if (!/开始|结束|截止|start|end|signup/i.test(text)) return null;
+  return [/开始|start/i, /结束|end/i, /截止|signup/i].map((re) => (re.test(text) ? '1' : '0')).join('');
+}
+
 export function activityMessage(
   activity: ActivityRow,
   stats: ActivityStats | null,
@@ -323,10 +347,11 @@ export function activityMessage(
     activity.mentionAll ? '📣 通知会 @全体' : '',
   ].filter(Boolean).join(' · ');
 
+  const show = normalizeShowDetail(activity.showDetail);
   const detail: string[] = [];
-  detail.push(`**🕗 开始**　${humanTime(start)}`);
-  detail.push(`**🏁 结束**　${humanTime(end)}`);
-  if (activity.status !== 'ongoing') detail.push(`**⏳ 截止**　${humanTime(signup)}`);
+  if (show[0] === '1') detail.push(`**🕗 开始**　${humanTime(start)}`);
+  if (show[1] === '1') detail.push(`**🏁 结束**　${humanTime(end)}`);
+  if (show[2] === '1' && activity.status !== 'ongoing') detail.push(`**⏳ 截止**　${humanTime(signup)}`);
   if (remind.length > 0) detail.push(`**🔔 提醒**　开始前 ${remind.join(' / ')} 分钟`);
 
   const md: string[] = [];
@@ -345,9 +370,9 @@ export function activityMessage(
   if (notice) plain.push(notice);
   if (activity.description) plain.push(activity.description);
   plain.push(
-    `开始：${humanTime(start)}`,
-    `结束：${humanTime(end)}`,
-    `截止：${humanTime(signup)}`,
+    show[0] === '1' ? `开始：${humanTime(start)}` : '',
+    show[1] === '1' ? `结束：${humanTime(end)}` : '',
+    show[2] === '1' ? `截止：${humanTime(signup)}` : '',
     remind.length > 0 ? `提醒：开始前 ${remind.join(' / ')} 分钟` : '',
     '',
     '点按钮报名 / 看名单，到场记得签到',
@@ -621,7 +646,7 @@ function usage(): string {
     '/活动模板                      内置模板 + 本群模板，点按钮一键开',
     '/活动模板用 副本团 [时间]      用模板发起（默认今天/明天 20:00）',
     '/活动模板存 名字 [编号]        把这场活动存成模板',
-    '管理员：/活动通知 /活动提醒 /活动改 /活动结束 /活动取消 /活动模板删',
+    '管理员：/活动通知 /活动提醒 /活动改（含 显示 开始,结束,截止）/活动结束 /活动取消 /活动模板删',
     '',
     '时间写法：12-12 20:00、今天 20:00、明晚 8:00、+90（分钟后）',
     '提醒：/活动发起 标题 | 时间 | 名额 | 说明 | 提醒:60,10',
@@ -1003,7 +1028,7 @@ export function registerActivityCommands(router: Router, db: BotDatabase): void 
   router.register({
     name: '活动改',
     aliases: ['改活动'],
-    description: '改活动：/活动改 [编号] 标题|时间|名额|说明|截止 新值（管理员）',
+    description: '改活动：/活动改 [编号] 标题|时间|名额|说明|截止|显示 新值（管理员）',
     adminOnly: true,
     cooldownMs: 1000,
     handler: async ({ ctx, args }) => {
@@ -1013,11 +1038,11 @@ export function registerActivityCommands(router: Router, db: BotDatabase): void 
       if (!activity) return error!;
       const done = alreadyDone(activity);
       if (done) return done;
-      const match = /^(标题|时间|名额|说明|截止)\s*[:：]?\s*([\s\S]+)$/.exec(rest);
+      const match = /^(标题|时间|名额|说明|截止|显示)\s*[:：]?\s*([\s\S]+)$/.exec(rest);
       if (!match) {
         return [
           '用法：/活动改 ' + activity.id + ' 时间 12-12 21:00',
-          '可改：标题 / 时间 / 名额 / 说明 / 截止',
+          '可改：标题 / 时间 / 名额 / 说明 / 截止 / 显示（开始,结束,截止；全部 / 无 / 101）',
         ].join('\n');
       }
       const field = match[1]!;
@@ -1042,6 +1067,10 @@ export function registerActivityCommands(router: Router, db: BotDatabase): void 
         if (at === null) return `截止时间「${value}」看不懂`;
         patch.signupUntil = at ? toMysqlDate(at) : '';
         rebuilt = true;
+      } else if (field === '显示') {
+        const flags = parseShowDetail(value);
+        if (!flags) return '用法：/活动改 ' + activity.id + ' 显示 开始,结束,截止（也支持 全部 / 无 / 101）';
+        patch.showDetail = flags;
       }
 
       await db.updateActivity(activity.id, patch);

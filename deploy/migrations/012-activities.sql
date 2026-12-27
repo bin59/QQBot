@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS `bot_activities` (
   `status` VARCHAR(16) NOT NULL DEFAULT 'open',
   `remind_before` VARCHAR(64) NOT NULL DEFAULT '30,5',
   `mention_all` TINYINT NOT NULL DEFAULT 0,
+  `show_detail` VARCHAR(16) NOT NULL DEFAULT '111',
   `created_by` VARCHAR(255) NOT NULL DEFAULT '',
   `notify_count` INT NOT NULL DEFAULT 0,
   `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),

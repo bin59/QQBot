@@ -547,7 +547,7 @@
 
   // 事件绑定
   navGroupsInit();
-  document.querySelectorAll('.nav-item').forEach(function (btn) {
+  document.querySelectorAll('.nav-item[data-tab]').forEach(function (btn) {
     btn.onclick = function () {
       if (btn.dataset.tab === 'server' && currentTab === 'server') {
         var willOpen = !$('navSubServer').classList.contains('open');

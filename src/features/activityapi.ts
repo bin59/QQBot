@@ -21,6 +21,7 @@ import {
   clearActivitySchedules,
   findBuiltinTemplate,
   parseActivityTime,
+  parseShowDetail,
   planActivityReminders,
   scheduleActivityReminders,
   templateSummary,
@@ -178,6 +179,9 @@ export async function handleActivityApi(input: ActivityApiInput): Promise<Activi
       const capacity = Math.max(0, Math.min(10_000, Number(body.capacity ?? 0) || 0));
       const remind = parseRemindMinutes(String(body.remindBefore ?? '30,5'));
       const mentionAll = body.mentionAll ? 1 : 0;
+      const showDetail = parseShowDetail(body.showDetail)
+        ?? parseShowDetail({ showStart: body.showStart, showEnd: body.showEnd, showSignup: body.showSignup })
+        ?? '111';
 
       const activity = await db.createActivity({
         groupOpenid,
@@ -189,6 +193,7 @@ export async function handleActivityApi(input: ActivityApiInput): Promise<Activi
         capacity,
         remindBefore: (remind.length > 0 ? remind : [30, 5]).join(','),
         mentionAll,
+        showDetail,
         createdBy: String(body.createdBy ?? 'web'),
       });
       const scheduled = await scheduleActivityReminders(db, activity);
@@ -227,6 +232,9 @@ export async function handleActivityApi(input: ActivityApiInput): Promise<Activi
         }
       }
       if (body.mentionAll !== undefined) patch.mentionAll = body.mentionAll ? 1 : 0;
+      const showDetail = parseShowDetail(body.showDetail)
+        ?? parseShowDetail({ showStart: body.showStart, showEnd: body.showEnd, showSignup: body.showSignup });
+      if (showDetail !== null) patch.showDetail = showDetail;
       if (body.startAt !== undefined) {
         const startAt = sqlTime(body.startAt);
         if (!startAt) return fail(400, '开始时间看不懂');
@@ -262,7 +270,7 @@ export async function handleActivityApi(input: ActivityApiInput): Promise<Activi
       const notice = String(body.notice ?? '').trim().slice(0, 300);
       await db.bumpActivityNotify(id);
       const pushed = await pushActivity(bot, activity.groupOpenid, activity, await db.activityStats(activity), {
-        notice: notice ? `**📣 公告**：${notice}` : '> 由管理后台再通知一次',
+        notice: notice ? `**📣 公告**：${notice}` : undefined,
         mentionAll: body.mentionAll ? true : undefined,
       });
       return ok({ pushed });

@@ -43,10 +43,9 @@
       : name === 'guild' ? '公会数据存在本地 MySQL，不走 Plan'
       : name === 'mcbind' ? '绑定关系存在本地 MySQL，不走 Plan'
       : '数据来自 Plan 只读库，不连服务器进程';
-    var meta = SV_TITLES[name];
-    if (meta && currentTab === 'server') {
-      $('pageTitle').textContent = meta[0];
-      $('pageSub').textContent = meta[1];
+    if (currentTab === 'server' && typeof tabRender === 'function') {
+      tabSave();
+      tabRender();
     }
     svLoad(name);
   }

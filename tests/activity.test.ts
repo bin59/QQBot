@@ -16,6 +16,7 @@ import {
   parseActivityDraft,
   parseActivityRange,
   parseActivityTime,
+  parseShowDetail,
   planActivityReminders,
   registerActivityCommands,
   sendActivityReminder,
@@ -160,6 +161,27 @@ test('活动文案：markdown 带状态/时间/人数，纯文本没有 markdown
   assert.match(message.markdown, /带钻石剑/);
   assert.match(message.markdown, /点下面的按钮报名/);
   assert.doesNotMatch(message.plain, /[*#`]/);
+});
+
+test('活动文案：三项时间可独立配置显示/隐藏（markdown 与纯文本同步）', () => {
+  assert.equal(parseShowDetail('开始,截止'), '101');
+  assert.equal(parseShowDetail('全部'), '111');
+  assert.equal(parseShowDetail('无'), '000');
+  assert.equal(parseShowDetail({ showStart: true, showEnd: false, showSignup: true }), '101');
+  assert.equal(parseShowDetail('随便'), null);
+
+  const msg = activityMessage(activity({ showDetail: '101' }), null);
+  assert.match(msg.markdown, /\*\*🕗 开始\*\*/);
+  assert.doesNotMatch(msg.markdown, /\*\*🏁 结束\*\*/);
+  assert.match(msg.markdown, /\*\*⏳ 截止\*\*/);
+  assert.match(msg.plain, /开始：/);
+  assert.doesNotMatch(msg.plain, /结束：/);
+  assert.match(msg.plain, /截止：/);
+
+  const none = activityMessage(activity({ showDetail: '000' }), null);
+  assert.doesNotMatch(none.markdown, /🕗 开始|🏁 结束|⏳ 截止/);
+  assert.doesNotMatch(none.plain, /开始：|结束：|截止：/);
+  assert.match(none.markdown, /🔔 提醒/);
 });
 
 test('活动文案：开始/结束提醒的标题与文案', () => {

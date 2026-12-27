@@ -1,5 +1,7 @@
 'use strict';
 
+  // 所有模块加载完后初始化顶部页签（恢复上次打开状态 / 绑定右键菜单）
+  tabInit();
   var params = new URLSearchParams(location.search);
   var initialWarTab = params.get('wtab');
   if (initialWarTab) guildState.warTab = initialWarTab;

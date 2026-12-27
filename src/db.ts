@@ -404,6 +404,7 @@ export class Database {
           \`status\` VARCHAR(16) NOT NULL DEFAULT 'open',
           \`remind_before\` VARCHAR(64) NOT NULL DEFAULT '30,5',
           \`mention_all\` TINYINT NOT NULL DEFAULT 0,
+          \`show_detail\` VARCHAR(16) NOT NULL DEFAULT '111',
           \`created_by\` VARCHAR(255) NOT NULL DEFAULT '',
           \`notify_count\` INT NOT NULL DEFAULT 0,
           \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -891,6 +892,8 @@ export class Database {
       await this.ensureColumn(conn, 'guilds', 'description', "`description` VARCHAR(1000) NOT NULL DEFAULT ''");
       // 活动 @全体成员：老库补列，新库建表时已带
       await this.ensureColumn(conn, 'activities', 'mention_all', '`mention_all` TINYINT NOT NULL DEFAULT 0');
+      // 活动通知卡片时间行显隐：3 位依次为 开始 / 结束 / 截止，默认全显
+      await this.ensureColumn(conn, 'activities', 'show_detail', "`show_detail` VARCHAR(16) NOT NULL DEFAULT '111'");
       // 20261225：消息按群 / 场景检索 + 图库按用途分页与清理的索引（老库补索引）
       await this.ensureIndex(conn, 'messages', 'idx_messages_group', 'KEY `idx_messages_group` (`group_openid`, `received_at`)');
       await this.ensureIndex(conn, 'messages', 'idx_messages_scene', 'KEY `idx_messages_scene` (`scene`, `received_at`)');

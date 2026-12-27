@@ -2,8 +2,11 @@
 
   var KEY = 'qqbot-http-token';
   var THEME_KEY = 'qqbot-theme';
+  var TAB_KEY = 'qqbot.openTabs';
   var token = localStorage.getItem(KEY) || '';
   var currentTab = 'overview';
+  var openTabs = ['overview'];
+  var tabMenuKey = '';
   var logTimer = null;
   var overviewTimer = null;
 
@@ -308,10 +311,9 @@
 
 
   var NAV_GROUPS = {
-    messages: 'chat', events: 'chat', ai: 'chat',
-    activity: 'play', schedule: 'play', gallery: 'play', members: 'play', gacha: 'play', favor: 'play', fortune: 'play', fun: 'play', welcome: 'play', soup: 'play',
-    commands: 'cfg', custom: 'cfg', rules: 'cfg', usage: 'cfg',
-    data: 'sys', logs: 'sys', settings: 'sys'
+    send: 'chat', messages: 'chat', events: 'chat', ai: 'chat',
+    activity: 'play', schedule: 'play', members: 'play', gacha: 'play', favor: 'play', fortune: 'play', fun: 'play', welcome: 'play', soup: 'play',
+    commands: 'cfg', custom: 'cfg', rules: 'cfg', usage: 'cfg'
   };
   var NAV_COLLAPSED_KEY = 'qqbot.navCollapsed';
 
@@ -393,13 +395,149 @@
     navSetCollapsed(collapsedSaved);
   }
 
+  // ---- 顶部页签：可关闭、可右键菜单，打开过的页面常驻标签栏 ----
+  function tabTitle(name) {
+    if (name === 'server') {
+      var meta = SV_TITLES[svState && svState.tab];
+      if (meta) return meta[0];
+    }
+    return TITLES[name] ? TITLES[name][0] : name;
+  }
+  function tabHint(name) {
+    return TITLES[name] ? TITLES[name][1] : '';
+  }
+  function tabSave() {
+    try { localStorage.setItem(TAB_KEY, JSON.stringify({ list: openTabs, active: currentTab })); } catch (error) {}
+  }
+  function tabLoad() {
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(TAB_KEY) || 'null'); } catch (error) {}
+    if (saved && Array.isArray(saved.list)) {
+      var clean = saved.list.filter(function (key) { return !!TITLES[key]; });
+      if (clean.length) openTabs = clean;
+      if (saved.active && openTabs.indexOf(saved.active) >= 0) currentTab = saved.active;
+    }
+  }
+  function tabRender() {
+    var bar = $('tabbar');
+    if (!bar) return;
+    var list = openTabs.filter(function (key) { return !!TITLES[key]; });
+    openTabs = list;
+    bar.innerHTML = list.length
+      ? list.map(function (key) {
+        var active = key === currentTab;
+        return '<div class="tab-chip' + (active ? ' active' : '') + '" role="tab" tabindex="0" aria-selected="'
+          + (active ? 'true' : 'false') + '" data-tab-key="' + key + '" title="' + esc(tabTitle(key))
+          + (tabHint(key) ? ' · ' + esc(tabHint(key)) : '') + '（右键更多操作）">'
+          + '<span>' + esc(tabTitle(key)) + '</span>'
+          + '<button type="button" class="tab-x" data-tab-close="' + key + '" title="关闭此页签" aria-label="关闭 ' + esc(tabTitle(key)) + '">×</button></div>';
+      }).join('')
+      : '<span class="tab-empty">所有页签已关闭，从左侧菜单点开任意页面</span>';
+    var blank = $('tabAllClosed');
+    if (blank) blank.hidden = list.length > 0;
+  }
+  function tabHideMenu() {
+    var menu = $('tabMenu');
+    if (menu) menu.classList.remove('show');
+    tabMenuKey = '';
+  }
+  function tabShowMenu(event, key) {
+    event.preventDefault();
+    tabMenuKey = key;
+    var menu = $('tabMenu');
+    if (!menu) return;
+    menu.classList.add('show');
+    var w = menu.offsetWidth || 150, h = menu.offsetHeight || 130;
+    menu.style.left = Math.max(4, Math.min(event.clientX || 0, window.innerWidth - w - 6)) + 'px';
+    menu.style.top = Math.max(4, Math.min(event.clientY || 0, window.innerHeight - h - 6)) + 'px';
+  }
+  function tabClose(key) {
+    var idx = openTabs.indexOf(key);
+    if (idx < 0) return;
+    openTabs.splice(idx, 1);
+    if (key === currentTab) {
+      var next = openTabs[idx] || openTabs[idx - 1] || '';
+      if (next) { switchTab(next); return; }
+      tabClearAll();
+      return;
+    }
+    tabSave();
+    tabRender();
+  }
+  function tabClearAll() {
+    openTabs = [];
+    currentTab = '';
+    document.querySelectorAll('.nav-item[data-tab].active, .nav-sub-item.active').forEach(function (btn) {
+      btn.classList.remove('active');
+    });
+    document.querySelectorAll('.tab.active').forEach(function (el) { el.classList.remove('active'); });
+    stopLogTimer();
+    tabSave();
+    tabRender();
+  }
+  function tabMenuAction(action) {
+    var key = tabMenuKey;
+    tabHideMenu();
+    if (!key || openTabs.indexOf(key) < 0) return;
+    var idx = openTabs.indexOf(key);
+    if (action === 'close') tabClose(key);
+    else if (action === 'others') {
+      openTabs = [key];
+      if (currentTab !== key) switchTab(key); else { tabSave(); tabRender(); }
+    } else if (action === 'right') {
+      openTabs = openTabs.slice(0, idx + 1);
+      if (openTabs.indexOf(currentTab) < 0) switchTab(key); else { tabSave(); tabRender(); }
+    } else if (action === 'all') {
+      tabClearAll();
+    }
+  }
+  function tabInit() {
+    tabLoad();
+    tabRender();
+    var bar = $('tabbar');
+    if (bar) {
+      bar.addEventListener('click', function (event) {
+        var close = event.target.closest('[data-tab-close]');
+        if (close) { event.stopPropagation(); tabClose(close.getAttribute('data-tab-close')); return; }
+        var chip = event.target.closest('[data-tab-key]');
+        if (chip) switchTab(chip.getAttribute('data-tab-key'));
+      });
+      bar.addEventListener('keydown', function (event) {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        var chip = event.target.closest('[data-tab-key]');
+        if (!chip || event.target !== chip) return;
+        event.preventDefault();
+        switchTab(chip.getAttribute('data-tab-key'));
+      });
+      bar.addEventListener('contextmenu', function (event) {
+        var chip = event.target.closest('[data-tab-key]');
+        if (chip) tabShowMenu(event, chip.getAttribute('data-tab-key'));
+      });
+    }
+    var menu = $('tabMenu');
+    if (menu) {
+      menu.addEventListener('click', function (event) {
+        var btn = event.target.closest('[data-tm]');
+        if (btn) tabMenuAction(btn.getAttribute('data-tm'));
+      });
+    }
+    document.addEventListener('click', function (event) {
+      if (!event.target.closest('#tabMenu')) tabHideMenu();
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') tabHideMenu();
+    });
+    if (currentTab !== 'overview' && openTabs.indexOf(currentTab) >= 0) switchTab(currentTab);
+  }
+
   function switchTab(name) {
     if (name === 'mcbind' || name === 'guild') {
       pendingServerTab = name;
       name = 'server';
     }
+    if (openTabs.indexOf(name) < 0) openTabs.push(name);
     currentTab = name;
-    document.querySelectorAll('.nav-item').forEach(function (btn) {
+    document.querySelectorAll('.nav-item[data-tab]').forEach(function (btn) {
       btn.classList.toggle('active', btn.dataset.tab === name);
     });
     navRevealTab(name);
@@ -407,8 +545,8 @@
     document.querySelectorAll('.tab').forEach(function (tab) {
       tab.classList.toggle('active', tab.id === 'tab-' + name);
     });
-    $('pageTitle').textContent = TITLES[name][0];
-    $('pageSub').textContent = TITLES[name][1];
+    tabSave();
+    tabRender();
     if (name === 'commands') { loadCommands(); loadCmdTargets(); }
     if (name === 'custom') loadCustomCommands();
     if (name === 'rules') loadChatRules();

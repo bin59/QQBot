@@ -50,6 +50,7 @@
   .sidebar {
     width: 208px; flex: 0 0 208px; background: var(--surface-2);
     border-right: 1px solid var(--border); padding: 20px 14px; display: flex; flex-direction: column;
+    overflow-y: auto; scrollbar-width: thin;
   }
   .brand { display: flex; align-items: center; gap: 8px; padding: 0 4px 18px; }
   .cube {
@@ -74,7 +75,7 @@
     background: var(--accent-soft); color: var(--accent);
     box-shadow: inset 2px 0 0 var(--accent), var(--glow);
   }
-  .nav-item .ico { width: 16px; text-align: center; font-size: 14px; }
+  .nav-item .ico, .nav-sub-item .ico { width: 16px; text-align: center; font-size: 15px; flex: none; }
   .nav-caret { margin-left: auto; font-size: 10px; opacity: .65; transition: transform .15s; transform: rotate(-90deg); }
   .nav-item.sub-open .nav-caret { transform: rotate(0deg); }
   .nav-sub { display: none; flex-direction: column; gap: 2px; margin: -1px 0 6px 13px; padding-left: 11px; border-left: 1px solid var(--border); }
@@ -82,17 +83,13 @@
   .nav-sub-item {
     border: 0; background: transparent; color: var(--muted); text-align: left; padding: 6px 10px;
     border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: 600;
+    display: flex; align-items: center; gap: 7px;
   }
   .nav-sub-item:hover { background: var(--surface); color: var(--text); }
   .nav-sub-item.active { background: var(--accent-soft); color: var(--accent); box-shadow: inset 2px 0 0 var(--accent); }
-  .nav-group { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; padding-top: 6px; border-top: 1px dashed var(--border); }
-  .nav-group-head {
-    border: 0; background: transparent; color: var(--muted); text-align: left;
-    padding: 4px 12px 2px; cursor: pointer; font-size: 11px; font-weight: 700; letter-spacing: .5px;
-    display: flex; align-items: center; opacity: .8;
-  }
-  .nav-group-head:hover { color: var(--text); opacity: 1; }
-  .nav-group-head .nav-caret { transform: rotate(-90deg); }
+  .nav-sub-item .ico { font-size: 12px; }
+  .nav-group { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--border); }
+  .nav-group-head { width: 100%; }
   .nav-group.open .nav-group-head .nav-caret { transform: rotate(0deg); }
   .nav-group-body { display: none; flex-direction: column; gap: 4px; }
   .nav-group.open .nav-group-body { display: flex; }
@@ -118,17 +115,43 @@
     body.nav-collapsed .nav-sub,
     body.nav-collapsed .nav-group-body { display: none !important; }
     body.nav-collapsed .nav-group { margin-top: 4px; padding-top: 8px; }
-    body.nav-collapsed .nav-group-head { padding: 0; min-height: 6px; justify-content: center; }
-    body.nav-collapsed .nav-group-head .lbl { display: none; }
+    body.nav-collapsed .nav-group-head { justify-content: center; padding: 9px 0; }
     body.nav-collapsed .side-foot { display: none; }
   }
 
   /* 主区域 */
   .main { flex: 1; min-width: 0; padding: 22px 26px 40px; }
-  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-  .topbar h1 { margin: 0; font-size: 20px; font-weight: 700; text-shadow: 0 0 14px var(--accent-soft); }
-  .topbar .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  .top-actions { display: flex; align-items: center; gap: 10px; }
+  .topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .tabbar { display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0; overflow-x: auto; padding: 2px 1px 4px; scrollbar-width: thin; }
+  .tab-chip {
+    display: inline-flex; align-items: center; gap: 5px; flex: none;
+    padding: 5px 6px 5px 10px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600;
+    cursor: pointer; white-space: nowrap; user-select: none;
+  }
+  .tab-chip:hover { color: var(--text); border-color: var(--accent); }
+  .tab-chip.active {
+    background: var(--accent-soft); color: var(--accent); border-color: var(--accent);
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  .tab-chip .tab-x {
+    border: 0; background: transparent; color: inherit; opacity: .65; cursor: pointer;
+    font-size: 14px; line-height: 1; padding: 0 3px; border-radius: 3px;
+  }
+  .tab-chip .tab-x:hover { opacity: 1; background: var(--accent-soft); }
+  .tab-empty { color: var(--muted); font-size: 12px; }
+  .tab-menu {
+    position: fixed; z-index: 9998; min-width: 148px; padding: 4px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px;
+    box-shadow: var(--shadow); display: none;
+  }
+  .tab-menu.show { display: block; }
+  .tab-menu button {
+    display: block; width: 100%; border: 0; background: transparent; color: var(--text);
+    text-align: left; padding: 7px 10px; border-radius: 3px; font: inherit; font-size: 12px; cursor: pointer;
+  }
+  .tab-menu button:hover { background: var(--accent-soft); color: var(--accent); }
+  .top-actions { display: flex; align-items: center; gap: 10px; flex: none; }
   .pill {
     display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 3px;
     background: var(--surface); border: 1px solid var(--border); font-size: 12px; font-weight: 600;
@@ -537,6 +560,7 @@
   @media (max-width: 720px) { .act-form-row { grid-template-columns: 1fr; } }
   .act-form .check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-right: 14px; }
   .act-form .check input { width: auto; }
+  .act-show-times { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 0; }
   .act-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 12px 0; }
   .act-meta div { background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; padding: 7px 10px; }
   .act-meta span { display: block; font-size: 11px; color: var(--muted); }
@@ -1002,10 +1026,12 @@
     .nav-sub { flex-direction: row; margin: 0; padding-left: 0; border-left: 0; }
     .nav-sub-item { white-space: nowrap; }
     .nav-group { display: contents; }
-    .nav-group-head { white-space: nowrap; padding: 9px 10px; }
+    .nav-group-head { white-space: nowrap; padding: 9px 12px; }
     .nav-group-body { flex-direction: row; }
     .side-foot { display: none; }
     .main { padding: 16px 14px 30px; }
+    .topbar { flex-wrap: wrap; }
+    .tabbar { width: 100%; flex: 1 0 100%; }
   }
 
   /* 统一确认 / 输入对话框（替代原生 confirm / prompt） */

@@ -942,6 +942,8 @@ export interface ActivityRow {
   remindBefore: string;
   /** 1 = 通知与开始提醒带 @全体成员（需要 Markdown 能力） */
   mentionAll: number;
+  /** 通知卡片时间行显隐，3 位依次为 开始 / 结束 / 截止，缺省 '111' 全显示 */
+  showDetail?: string;
   createdBy: string;
   /** 已群发通知次数 */
   notifyCount: number;

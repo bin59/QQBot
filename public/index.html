@@ -30,56 +30,59 @@
           <button class="nav-item active" data-tab="overview" title="概览">
             <span class="ico">▦</span><span class="lbl">概览</span>
           </button>
-          <button class="nav-item" data-tab="send" title="发消息">
-            <span class="ico">➤</span><span class="lbl">发消息</span>
-          </button>
-          <button
-            class="nav-item"
-            data-tab="server"
-            id="navServer"
-            title="服务器"
-          >
+          <button class="nav-item" data-tab="server" id="navServer" title="服务器">
             <span class="ico">🖥</span><span class="lbl">服务器</span
             ><span class="nav-caret">▾</span>
           </button>
           <div class="nav-sub" id="navSubServer">
-            <button
-              class="nav-sub-item active"
-              data-sv-go="overview"
-              title="概况"
-            >
-              <span class="lbl">概况</span>
+            <button class="nav-sub-item active" data-sv-go="overview" title="概况">
+              <span class="ico">📊</span><span class="lbl">概况</span>
             </button>
             <button class="nav-sub-item" data-sv-go="players" title="玩家">
-              <span class="lbl">玩家</span>
+              <span class="ico">👤</span><span class="lbl">玩家</span>
             </button>
             <button class="nav-sub-item" data-sv-go="ranks" title="排行榜">
-              <span class="lbl">排行榜</span>
+              <span class="ico">🏆</span><span class="lbl">排行榜</span>
             </button>
             <button class="nav-sub-item" data-sv-go="groups" title="展示群">
-              <span class="lbl">展示群</span>
+              <span class="ico">👥</span><span class="lbl">展示群</span>
             </button>
             <button class="nav-sub-item" data-sv-go="commands" title="群内命令">
-              <span class="lbl">群内命令</span>
+              <span class="ico">⌨</span><span class="lbl">群内命令</span>
             </button>
             <button class="nav-sub-item" data-sv-go="guild" title="公会">
-              <span class="lbl">公会</span>
+              <span class="ico">🏰</span><span class="lbl">公会</span>
             </button>
             <button class="nav-sub-item" data-sv-go="mcbind" title="MC 绑定">
-              <span class="lbl">MC 绑定</span>
+              <span class="ico">🔗</span><span class="lbl">MC 绑定</span>
             </button>
             <button class="nav-sub-item" data-sv-go="bridge" title="群服互通">
-              <span class="lbl">群服互通</span>
+              <span class="ico">🌉</span><span class="lbl">群服互通</span>
             </button>
             <button class="nav-sub-item" data-sv-go="mcsm" title="MCSM 面板">
-              <span class="lbl">MCSM 面板</span>
+              <span class="ico">🖥</span><span class="lbl">MCSM 面板</span>
             </button>
           </div>
+          <button class="nav-item" data-tab="data" title="数据管理">
+            <span class="ico">▤</span><span class="lbl">数据管理</span>
+          </button>
+          <button class="nav-item" data-tab="logs" title="运行日志">
+            <span class="ico">☰</span><span class="lbl">运行日志</span>
+          </button>
+          <button class="nav-item" data-tab="settings" title="设置">
+            <span class="ico">⚙</span><span class="lbl">设置</span>
+          </button>
+          <button class="nav-item" data-tab="gallery" title="图库">
+            <span class="ico">🖼</span><span class="lbl">图库</span>
+          </button>
           <div class="nav-group" data-group="chat">
-            <button class="nav-group-head" type="button" title="消息互动">
-              <span class="lbl">消息互动</span><span class="nav-caret">▾</span>
+            <button class="nav-item nav-group-head" type="button" title="信息互动">
+              <span class="ico">💬</span><span class="lbl">信息互动</span><span class="nav-caret">▾</span>
             </button>
             <div class="nav-group-body">
+              <button class="nav-item" data-tab="send" title="发消息">
+                <span class="ico">➤</span><span class="lbl">发消息</span>
+              </button>
               <button class="nav-item" data-tab="messages" title="消息记录">
                 <span class="ico">✉</span><span class="lbl">消息记录</span>
               </button>
@@ -92,8 +95,8 @@
             </div>
           </div>
           <div class="nav-group" data-group="play">
-            <button class="nav-group-head" type="button" title="群玩法">
-              <span class="lbl">群玩法</span><span class="nav-caret">▾</span>
+            <button class="nav-item nav-group-head" type="button" title="群玩法">
+              <span class="ico">🎮</span><span class="lbl">群玩法</span><span class="nav-caret">▾</span>
             </button>
             <div class="nav-group-body">
               <button class="nav-item" data-tab="activity" title="活动">
@@ -101,9 +104,6 @@
               </button>
               <button class="nav-item" data-tab="schedule" title="定时">
                 <span class="ico">⏰</span><span class="lbl">定时</span>
-              </button>
-              <button class="nav-item" data-tab="gallery" title="图库">
-                <span class="ico">🖼</span><span class="lbl">图库</span>
               </button>
               <button class="nav-item" data-tab="members" title="群友档案">
                 <span class="ico">☺</span><span class="lbl">群友档案</span>
@@ -118,7 +118,7 @@
                 <span class="ico">🔮</span><span class="lbl">运势</span>
               </button>
               <button class="nav-item" data-tab="fun" title="趣味玩法">
-                <span class="ico">🎮</span><span class="lbl">趣味玩法</span>
+                <span class="ico">🎲</span><span class="lbl">趣味玩法</span>
               </button>
               <button class="nav-item" data-tab="love" title="心动物语">
                 <span class="ico">💞</span><span class="lbl">心动物语</span>
@@ -132,12 +132,12 @@
             </div>
           </div>
           <div class="nav-group" data-group="cfg">
-            <button class="nav-group-head" type="button" title="命令配置">
-              <span class="lbl">命令配置</span><span class="nav-caret">▾</span>
+            <button class="nav-item nav-group-head" type="button" title="命令配置">
+              <span class="ico">⌘</span><span class="lbl">命令配置</span><span class="nav-caret">▾</span>
             </button>
             <div class="nav-group-body">
               <button class="nav-item" data-tab="commands" title="命令列表">
-                <span class="ico">⌘</span><span class="lbl">命令列表</span>
+                <span class="ico">▷</span><span class="lbl">命令列表</span>
               </button>
               <button class="nav-item" data-tab="custom" title="自定义命令">
                 <span class="ico">✦</span><span class="lbl">自定义命令</span>
@@ -146,23 +146,7 @@
                 <span class="ico">❝</span><span class="lbl">本地台词</span>
               </button>
               <button class="nav-item" data-tab="usage" title="命令统计">
-                <span class="ico">▷</span><span class="lbl">命令统计</span>
-              </button>
-            </div>
-          </div>
-          <div class="nav-group" data-group="sys">
-            <button class="nav-group-head" type="button" title="系统">
-              <span class="lbl">系统</span><span class="nav-caret">▾</span>
-            </button>
-            <div class="nav-group-body">
-              <button class="nav-item" data-tab="data" title="数据管理">
-                <span class="ico">▤</span><span class="lbl">数据管理</span>
-              </button>
-              <button class="nav-item" data-tab="logs" title="运行日志">
-                <span class="ico">☰</span><span class="lbl">运行日志</span>
-              </button>
-              <button class="nav-item" data-tab="settings" title="设置">
-                <span class="ico">⚙</span><span class="lbl">设置</span>
+                <span class="ico">📈</span><span class="lbl">命令统计</span>
               </button>
             </div>
           </div>
@@ -174,10 +158,7 @@
 
       <main class="main">
         <div class="topbar">
-          <div>
-            <h1 id="pageTitle">概览</h1>
-            <div class="sub" id="pageSub">机器人运行状态一览</div>
-          </div>
+          <div class="tabbar" id="tabbar" role="tablist" aria-label="页面页签"></div>
           <div class="top-actions">
             <span class="pill"
               ><span class="dot" id="statusDot"></span
@@ -192,7 +173,17 @@
           </div>
         </div>
 
+        <div class="tab-menu" id="tabMenu" role="menu">
+          <button type="button" data-tm="close">关闭此页签</button>
+          <button type="button" data-tm="others">关闭其他页签</button>
+          <button type="button" data-tm="right">关闭右侧页签</button>
+          <button type="button" data-tm="all">关闭全部页签</button>
+        </div>
+
         <div id="alert" class="alert"></div>
+        <div id="tabAllClosed" class="card" hidden style="text-align: center; color: var(--muted)">
+          所有页签已关闭，从左侧菜单点开任意页面即可继续。
+        </div>
 
         <!-- 概览 -->
         <section class="tab active" id="tab-overview">
@@ -1934,8 +1925,7 @@
         <!-- 消息记录 -->
         <section class="tab" id="tab-messages">
           <div class="section">
-            <div class="btn-row" style="justify-content: space-between">
-              <h2 style="margin: 0">消息记录</h2>
+            <div class="btn-row" style="justify-content: flex-end">
               <div class="btn-row">
                 <button
                   class="btn sm"
