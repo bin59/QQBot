@@ -1,6 +1,6 @@
 {
   "name": "local-qqbot-bridge",
-  "version": "2.85.17",
+  "version": "2.85.18",
   "private": true,
   "description": "Local QQ bot bridge for the official QQ Bot Open Platform (WebSocket)",
   "scripts": {
@@ -10,6 +10,7 @@
     "check": "tsc --noEmit -p tsconfig.json && node scripts/check-frontend.mjs",
     "test": "tsx --test tests/*.test.ts",
     "dry-run": "tsx src/index.ts --dry-run",
+    "bench:http": "tsx scripts/bench-http.ts",
     "db:sync": "node scripts/sync-db.mjs",
     "cmd": "tsx src/cli.ts",
     "cmd:prod": "node dist/cli.js"

@@ -10,7 +10,7 @@
   if (initialTab && TITLES[initialTab]) switchTab(initialTab);
   // ?tab=members&qun=1 直接展开「从 Q群 导入」面板（截图 / 收藏都方便）
   if (params.get('qun') === '1') setTimeout(function () { openQunImport(); }, 600);
-  overviewTimer = setInterval(function () { if (currentTab === 'overview') loadOverview(); }, 10000);
+  overviewTimer = setInterval(function () { if (currentTab === 'overview' && !document.hidden) loadOverview(); }, 10000);
   // 全局右下角消息气泡：定时拉最新 20 条消息记录，有新的就亮角标
   if ($('msgBubbleToggle')) {
     $('msgBubbleToggle').onclick = function () { msgBubblePanelToggle(!msgBubbleOpen); };

@@ -154,6 +154,20 @@ export async function countGuildRequests(this: Database, guildId: number): Promi
     return Number(rows[0]?.n ?? 0);
   }
 
+/** 公会列表批量取各公会待审申请数：一次 GROUP BY 替代逐行 COUNT。 */
+export async function countGuildRequestsByGuild(this: Database, guildIds: number[]): Promise<Map<number, number>> {
+    const ids = [...new Set(guildIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))];
+    const map = new Map<number, number>();
+    if (ids.length === 0) return map;
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`guild_id\` AS \`id\`, COUNT(*) AS \`n\` FROM ${this.t('guild_requests')}
+       WHERE \`guild_id\` IN (${ids.map(() => '?').join(',')}) GROUP BY \`guild_id\``,
+      ids,
+    );
+    for (const row of rows) map.set(Number(row.id), Number(row.n ?? 0));
+    return map;
+}
+
 export async function removeGuildRequest(this: Database, guildId: number, openid: string): Promise<number> {
     const result = await this.q<ResultSetHeader>(
       `DELETE FROM ${this.t('guild_requests')} WHERE \`guild_id\` = ? AND \`user_openid\` = ?`,

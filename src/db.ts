@@ -42,6 +42,9 @@ type DomainMethods = {
     StripThis<DomainExports[K]>;
 };
 
+/** counts() 默认统计的全部表（按需传 only 时只查用到的那几张）。 */
+const ALL_TABLES = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'member_groups', 'groups', 'command_usage', 'mc_bindings', 'mc_players', 'mc_quota', 'group_config', 'send_targets', 'events', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'activities', 'activity_signups', 'activity_templates', 'greeting_images', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'guild_wars', 'settings', 'meta', 'favor_bot', 'favor_pairs', 'favor_logs', 'achievements', 'race_bets', 'wheel_logs', 'bombs', 'votes', 'vote_ballots', 'pets', 'bonds', 'love_saves', 'soup_games'] as const;
+
 /** MySQL 持久化层：建表、迁移、以及全部运行时数据的读写。 */
 export class Database {
   /** 真正落库；网页参数据此判断「改了会保留」还是「只在本次运行生效」。 */
@@ -51,6 +54,9 @@ export class Database {
   readonly log: Logger;
   readonly dbName: string;
   readonly prefix: string;
+  /** 短时结果缓存：概览计数 / 分页总数 / 会话列表等重复查询，按 key 去重并合并在途请求。 */
+  private readonly valueCache = new Map<string, { at: number; value: unknown }>();
+  private readonly valueInflight = new Map<string, Promise<unknown>>();
 
   constructor(readonly config: Config, logger: Logger) {
     this.log = logger.child('db');
@@ -64,7 +70,7 @@ export class Database {
       user: db.user,
       password: db.password,
       waitForConnections: true,
-      connectionLimit: 5,
+      connectionLimit: 10,
       dateStrings: true,
       charset: 'utf8mb4',
       connectTimeout: 10000,
@@ -92,15 +98,43 @@ export class Database {
     return initDatabase.call(this);
   }
 
+  // ---------- 短时缓存 ----------
+  /** 缓存任意查询结果：ttlMs 内直接复用，同 key 并发请求只真正执行一次。 */
+  async cachedValue<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
+    const hit = this.valueCache.get(key);
+    if (hit && Date.now() - hit.at < ttlMs) return hit.value as T;
+    const pending = this.valueInflight.get(key) as Promise<T> | undefined;
+    if (pending) return pending;
+    const task = loader().then((value) => {
+      this.valueCache.set(key, { at: Date.now(), value });
+      if (this.valueCache.size > 300) {
+        const oldest = this.valueCache.keys().next().value;
+        if (oldest !== undefined) this.valueCache.delete(oldest);
+      }
+      return value;
+    }).finally(() => {
+      this.valueInflight.delete(key);
+    });
+    this.valueInflight.set(key, task as Promise<unknown>);
+    return task;
+  }
+
+  /** 数值型查询（COUNT 等）的短时缓存包装。 */
+  cachedNumber(key: string, ttlMs: number, loader: () => Promise<number>): Promise<number> {
+    return this.cachedValue<number>(key, ttlMs, loader);
+  }
+
   // ---------- 统计与关闭 ----------
-  async counts(): Promise<Record<string, number>> {
-    const names = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'member_groups', 'groups', 'command_usage', 'mc_bindings', 'mc_players', 'mc_quota', 'group_config', 'send_targets', 'events', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'activities', 'activity_signups', 'activity_templates', 'greeting_images', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'guild_wars', 'settings', 'meta', 'favor_bot', 'favor_pairs', 'favor_logs', 'achievements', 'race_bets', 'wheel_logs', 'bombs', 'votes', 'vote_ballots', 'pets', 'bonds', 'love_saves', 'soup_games'];
-    const output: Record<string, number> = {};
-    for (const name of names) {
+  /** 概览 / 公会页用到的计数：并发查询 + 单表 10 秒缓存，避免每 10 秒轮询跑 50 次 COUNT(*)。 */
+  async counts(only?: string[]): Promise<Record<string, number>> {
+    const names = only?.length
+      ? only.filter((name) => (ALL_TABLES as readonly string[]).includes(name))
+      : [...ALL_TABLES];
+    const pairs = await Promise.all(names.map(async (name) => [name, await this.cachedNumber(`count:${name}`, 10_000, async () => {
       const rows = await this.q<RowDataPacket[]>(`SELECT COUNT(*) AS \`n\` FROM ${this.t(name)}`);
-      output[name] = Number(rows[0]?.n ?? 0);
-    }
-    return output;
+      return Number(rows[0]?.n ?? 0);
+    })] as const));
+    return Object.fromEntries(pairs);
   }
 
   async close(): Promise<void> {

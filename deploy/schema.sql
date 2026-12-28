@@ -58,7 +58,8 @@ CREATE TABLE IF NOT EXISTS `bot_messages` (
   KEY `idx_messages_received` (`received_at`),
   KEY `idx_messages_user` (`user_openid`),
   KEY `idx_messages_group` (`group_openid`, `received_at`),
-  KEY `idx_messages_scene` (`scene`, `received_at`)
+  KEY `idx_messages_scene` (`scene`, `received_at`),
+  KEY `idx_messages_event` (`event_type`, `received_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `bot_members` (

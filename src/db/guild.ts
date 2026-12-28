@@ -454,6 +454,34 @@ export async function countGuildAnnouncements(this: Database, guildId: number): 
     return Number(rows[0]?.n ?? 0);
   }
 
+/** 公会列表批量取会长显示名（群名片优先，其次昵称）：一次 IN 查询替代逐行 getMember。 */
+export async function getGuildOwnerNames(this: Database, openids: string[]): Promise<Map<string, string>> {
+    const ids = [...new Set(openids.map((id) => String(id ?? '').trim()).filter(Boolean))];
+    const map = new Map<string, string>();
+    if (ids.length === 0) return map;
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`openid\`, COALESCE(NULLIF(\`group_name\`, ''), NULLIF(\`name\`, ''), '') AS \`title\`
+       FROM ${this.t('members')} WHERE \`openid\` IN (${ids.map(() => '?').join(',')})`,
+      ids,
+    );
+    for (const row of rows) map.set(String(row.openid), String(row.title ?? ''));
+    return map;
+}
+
+/** 公会列表批量取各公会公告数：一次 GROUP BY 查询替代逐行 COUNT。 */
+export async function countGuildAnnouncementsByGuild(this: Database, guildIds: number[]): Promise<Map<number, number>> {
+    const ids = [...new Set(guildIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))];
+    const map = new Map<number, number>();
+    if (ids.length === 0) return map;
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`guild_id\` AS \`id\`, COUNT(*) AS \`n\` FROM ${this.t('guild_announcements')}
+       WHERE \`guild_id\` IN (${ids.map(() => '?').join(',')}) GROUP BY \`guild_id\``,
+      ids,
+    );
+    for (const row of rows) map.set(Number(row.id), Number(row.n ?? 0));
+    return map;
+}
+
 // ---- 公会战 ----
 export function warColumns(this: Database): string {
     return [

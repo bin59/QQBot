@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { LocalHttpServer } from '../http';
 import type { RouteContext } from './context';
+import { assetFromFile, sendTextAsset } from './assets';
 import { GACHA_CARDS } from '../features/games';
 import { invalidateCustomCommands } from '../features/customcommands';
 import { DEFAULT_MUTE_SECONDS, MAX_MUTE_SECONDS, clampMuteSeconds, describeMuteError, formatDateTime, parseMuteDuration } from '../features/mute';
@@ -47,7 +48,7 @@ export async function anyHealth(this: LocalHttpServer, ctx: RouteContext): Promi
 
 export async function getIndex(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
   const { req, res, url, method } = ctx;
-        this.renderPage(res);
+        this.renderPage(req, res);
         return;
 }
 
@@ -179,10 +180,16 @@ export async function getAdmincss(this: LocalHttpServer, ctx: RouteContext): Pro
           json(res, 404, { ok: false, error: '静态资源不存在' });
           return;
         }
-        res.writeHead(200, {
-          'Content-Type': asset.endsWith('.css') ? 'text/css; charset=utf-8' : 'application/javascript; charset=utf-8',
-          'Cache-Control': 'no-cache',
-        });
-        fs.createReadStream(file).pipe(res);
+        const cached = assetFromFile(file);
+        if (!cached) {
+          json(res, 404, { ok: false, error: '静态资源不存在' });
+          return;
+        }
+        const contentType = asset.endsWith('.css')
+          ? 'text/css; charset=utf-8'
+          : 'application/javascript; charset=utf-8';
+        // 带 ?v=<版本> 的链接可长期缓存；直接访问（无版本参数）仍走协商缓存
+        const cacheControl = url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache';
+        sendTextAsset(req, res, cached, contentType, cacheControl);
         return;
 }

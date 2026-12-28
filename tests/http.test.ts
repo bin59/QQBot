@@ -123,12 +123,11 @@ test('网页管理：公会总览与详情接口', async () => {
   let capturedSort = '';
   const db: any = new NullDatabase();
   db.listGuilds = async (_limit: number, _offset: number, sort: string) => { capturedSort = sort; return [guild]; };
-  db.counts = async () => ({ guild_announcements: 3 });
-  let memberScene = '';
-  db.getMember = async (_openid: string, scene: string) => {
-    memberScene = scene;
-    return { name: '狂笑南瓜切蔬菜', groupName: 'PumpkinVegetable' };
-  };
+  db.counts = async (_only?: string[]) => ({ guild_announcements: 3 });
+  db.getGuildOwnerNames = async (_openids: string[]) => new Map([['O1', 'PumpkinVegetable']]);
+  db.countGuildRequestsByGuild = async (_ids: number[]) => new Map([[7, 1]]);
+  db.countGuildAnnouncementsByGuild = async (_ids: number[]) => new Map([[7, 2]]);
+  db.getMember = async () => ({ name: '狂笑南瓜切蔬菜', groupName: 'PumpkinVegetable' });
   db.countGuildRequests = async () => 1;
   db.countGuildAnnouncements = async () => 2;
   db.getGuildById = async (id: number) => (id === 7 ? guild : null);
@@ -159,7 +158,6 @@ test('网页管理：公会总览与详情接口', async () => {
     assert.equal(list.guilds.length, 1);
     assert.equal(list.guilds[0].ownerName, 'PumpkinVegetable');
     assert.equal(list.guilds[0].description, '休闲公会，欢迎养老玩家');
-    assert.equal(memberScene, 'group');
     assert.equal(list.guilds[0].pending, 1);
     assert.equal(list.guilds[0].announcementCount, 2);
     assert.deepEqual(list.totals, { guilds: 1, members: 2, contribution: 120, announcements: 3, wars: 0, liveWars: 0 });

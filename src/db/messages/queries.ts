@@ -89,11 +89,16 @@ export async function queryMessages(this: Database, query: MessageQuery = {}): P
       params.push(since);
     }
     const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
-
-    const totals = await this.q<RowDataPacket[]>(
-      `SELECT COUNT(*) AS \`n\` FROM ${this.t('messages')} ${clause}`,
-      params,
-    );
+    const countKey = `messages:count:${clause}:${JSON.stringify(params)}`;
+    const runCount = async (): Promise<number> => {
+      const totals = await this.q<RowDataPacket[]>(
+        `SELECT COUNT(*) AS \`n\` FROM ${this.t('messages')} ${clause}`,
+        params,
+      );
+      return Number(totals[0]?.n ?? 0);
+    };
+    // 翻页时才需要先知道总数；第一页先取数据，不满一页就说明到头了，省掉一次 COUNT(*)
+    let total: number | null = offset > 0 ? await this.cachedNumber(countKey, 8000, runCount) : null;
     const rows = await this.q<RowDataPacket[]>(
       `SELECT \`id\`, \`scene\`, \`event_type\` AS \`eventType\`, \`group_openid\` AS \`groupOpenid\`,
               \`user_openid\` AS \`userOpenid\`, \`author_name\` AS \`authorName\`, \`content\`,
@@ -104,7 +109,10 @@ export async function queryMessages(this: Database, query: MessageQuery = {}): P
        ORDER BY \`received_at\` DESC, \`id\` DESC LIMIT ? OFFSET ?`,
       [...params, limit, offset],
     );
-    return { total: Number(totals[0]?.n ?? 0), rows: await this.decorateMessageMentions(rows as unknown as MessageRow[]) };
+    if (total === null) {
+      total = rows.length < limit ? offset + rows.length : await this.cachedNumber(countKey, 8000, runCount);
+    }
+    return { total, rows: await this.decorateMessageMentions(rows as unknown as MessageRow[]) };
   }
 
 export async function getMessages(this: Database, limit: number): Promise<MessageRow[]> {
@@ -125,6 +133,8 @@ export async function listMessageConversations(
   opts: { scene?: string } = {},
 ): Promise<MessageConversationRow[]> {
     const wantScene = opts.scene === 'group' || opts.scene === 'c2c' ? opts.scene : '';
+    // 会话统计要扫整张 messages 表做 GROUP BY；10 秒内重复打开 / 刷新直接复用
+    return this.cachedValue(`conversations:${wantScene}`, 10_000, async () => {
     const out: MessageConversationRow[] = [];
 
     if (wantScene !== 'c2c') {
@@ -231,6 +241,7 @@ export async function listMessageConversations(
       return a.title.localeCompare(b.title, 'zh-Hans-CN');
     });
     return out;
+    });
   }
 
 /** 消息附件保留策略设置键与默认值：超期消息只清 attachments / ark_data，正文永远保留。 */

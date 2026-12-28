@@ -12,8 +12,10 @@ import * as routes_guild from './http/guild';
 import * as routes_misc from './http/misc';
 import * as routes_bj from './http/bj';
 import { json } from './http/common';
+import { assetFromText, sendTextAsset } from './http/assets';
 import { verifyMediaSignature } from './http/sign';
 import { type Route, matchRoute } from './http/context';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
@@ -141,12 +143,43 @@ function resolvePage(): string {
   return candidates.find((file) => fs.existsSync(file)) ?? candidates[0]!;
 }
 
+/**
+ * 前端资源版本号：按 admin.css / js / bj-portal / index.html 的 mtime+size 计算，
+ * 只在文件变化或重启后改变。页面里的资源链接带 ?v=，可放心长缓存。
+ */
+function computeAssetVersion(pagePath: string): string {
+  const dir = path.dirname(pagePath);
+  const files: string[] = ['index.html', 'admin.css'];
+  const addDir = (sub: string, filter: (name: string) => boolean): void => {
+    try {
+      for (const name of fs.readdirSync(path.join(dir, sub))) {
+        if (filter(name)) files.push(`${sub}/${name}`);
+      }
+    } catch {
+      // 目录不存在就跳过（不影响启动）
+    }
+  };
+  addDir('js', (name) => name.endsWith('.js'));
+  addDir('bj-portal', (name) => name.endsWith('.js') || name.endsWith('.css'));
+  const hash = createHash('sha1');
+  for (const rel of files.sort()) {
+    try {
+      const st = fs.statSync(path.join(dir, rel));
+      hash.update(`${rel}:${st.size}:${Math.trunc(st.mtimeMs)}\n`);
+    } catch {
+      // 单个文件缺失不影响版本号
+    }
+  }
+  return hash.digest('hex').slice(0, 10);
+}
+
 /** 本机 HTTP 接口 + 网页管理后台，默认只监听 127.0.0.1。 */
 export class LocalHttpServer {
   readonly server: Server;
   readonly log: Logger;
   private readonly pagePath = resolvePage();
-  private pageCache?: string;
+  private readonly assetVersion = computeAssetVersion(this.pagePath);
+  private pageAsset?: ReturnType<typeof assetFromText>;
 
   constructor(
     readonly bot: QQBot,
@@ -188,17 +221,30 @@ export class LocalHttpServer {
     this.server.close();
   }
 
-  renderPage(res: ServerResponse): void {
+  renderPage(req: IncomingMessage, res: ServerResponse): void {
     try {
-      if (!this.pageCache) this.pageCache = fs.readFileSync(this.pagePath, 'utf8');
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-      res.end(this.pageCache);
+      if (!this.pageAsset) {
+        const v = this.assetVersion;
+        let html = fs.readFileSync(this.pagePath, 'utf8');
+        // 给本地资源链接加上版本参数，浏览器可长期缓存；文件没变时重启后 URL 也不变
+        html = html.replace(/(href|src)="(\/(?:admin\.css|js\/[A-Za-z0-9_-]+\.js))"/g, (_m, attr, href) => `${attr}="${href}?v=${v}"`);
+        html = html.replace(/(<meta\s+name="asset-version"\s+content=")[^"]*(")/i, `$1${v}$2`);
+        this.pageAsset = assetFromText(html);
+      }
+      sendTextAsset(req, res, this.pageAsset, 'text/html; charset=utf-8', 'no-cache');
     } catch (error) {
       json(res, 500, { ok: false, error: `管理页面读取失败: ${String(error)}` });
     }
   }
 
+  /** 当前前端资源版本号（页面与 /bj-portal 资源走同一版本）。 */
+  get frontendVersion(): string {
+    return this.assetVersion;
+  }
+
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    // json() 需要知道客户端是否支持 gzip：把请求挂在响应对象上（测试里直接调处理函数时没有，自动不压缩）
+    (res as ServerResponse & { __req?: IncomingMessage }).__req = req;
     try {
       const url = new URL(req.url ?? '/', 'http://localhost');
       const method = req.method ?? 'GET';

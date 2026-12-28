@@ -52,6 +52,8 @@ export async function initDatabase(this: Database): Promise<number> {
     await this.ensureIndex(conn, 'messages', 'idx_messages_group', 'KEY `idx_messages_group` (`group_openid`, `received_at`)');
     await this.ensureIndex(conn, 'messages', 'idx_messages_scene', 'KEY `idx_messages_scene` (`scene`, `received_at`)');
     await this.ensureIndex(conn, 'greeting_images', 'idx_greeting_kind_id', 'KEY `idx_greeting_kind_id` (`kind`, `id`)');
+    // 20261228：服务器转发消息统计 / 按事件类型检索（会话列表里 COUNT SERVER_RELAY 之前是全表扫）
+    await this.ensureIndex(conn, 'messages', 'idx_messages_event', 'KEY `idx_messages_event` (`event_type`, `received_at`)');
     // 20261226：附件自动登记同名去重（已经在图库的不再记录）+ 历史资源 inGallery 查 name
     await this.ensureIndex(conn, 'greeting_images', 'idx_greeting_name', 'KEY `idx_greeting_name` (`name`(191))');
     await this.migrateMemberGroupCards(conn);

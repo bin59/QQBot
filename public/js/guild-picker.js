@@ -495,7 +495,7 @@
     stopLogTimer();
     if (!$('logAuto').checked) return;
     logTimer = setInterval(function () {
-      if (recordPage.log === 0) loadLogs(0);
+      if (recordPage.log === 0 && !document.hidden) loadLogs(0);
     }, 3000);
   }
   function stopLogTimer() { if (logTimer) { clearInterval(logTimer); logTimer = null; } }

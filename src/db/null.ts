@@ -456,9 +456,12 @@ export class NullDatabase {
   async addGuildAnnouncement(): Promise<number> { return 0; }
   async listGuildAnnouncements(): Promise<GuildAnnouncementRow[]> { return []; }
   async countGuildAnnouncements(): Promise<number> { return 0; }
+  async countGuildAnnouncementsByGuild(): Promise<Map<number, number>> { return new Map(); }
+  async getGuildOwnerNames(): Promise<Map<string, string>> { return new Map(); }
   async addGuildRequest(): Promise<{ ok: boolean; message: string }> { return { ok: false, message: '数据库没启用' }; }
   async listGuildRequests(): Promise<GuildRequestRow[]> { return []; }
   async countGuildRequests(): Promise<number> { return 0; }
+  async countGuildRequestsByGuild(): Promise<Map<number, number>> { return new Map(); }
   async removeGuildRequest(): Promise<number> { return 0; }
   async addGuildDonation(): Promise<number> { return 0; }
   async addGuildChatPoints(): Promise<number> { return 0; }
@@ -566,7 +569,7 @@ export class NullDatabase {
   }> {
     return { total: 0, enabled: 0, morning: 0, night: 0, both: 0, used: 0 };
   }
-  async counts(): Promise<Record<string, number>> { return {}; }
+  async counts(_only?: string[]): Promise<Record<string, number>> { return {}; }
   async close(): Promise<void> {}
 }
 

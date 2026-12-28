@@ -19,20 +19,20 @@ export async function getApiGuilds(this: LocalHttpServer, ctx: RouteContext): Pr
           ? 'contribution' : 'members';
         const limit = clampLimit(url.searchParams.get('limit'), 100, 500);
         const rows = await this.bot.db.listGuilds(limit, 0, sort);
-        const guilds = await Promise.all(rows.map(async (guild) => {
-          const [owner, pending, announcements] = await Promise.all([
-            this.bot.db.getMember(guild.ownerOpenid, 'group'),
-            this.bot.db.countGuildRequests(guild.id),
-            this.bot.db.countGuildAnnouncements(guild.id),
-          ]);
-          return {
-            ...guild,
-            ownerName: owner?.groupName || owner?.name || '',
-            pending,
-            announcementCount: announcements,
-          };
+        // 批量取会长名 / 待审数 / 公告数：一次 IN / GROUP BY 替代每个公会 3 条查询（N+1）
+        const ids = rows.map((guild) => guild.id);
+        const [ownerNames, pendingCounts, announcementCounts] = await Promise.all([
+          this.bot.db.getGuildOwnerNames(rows.map((guild) => guild.ownerOpenid)),
+          this.bot.db.countGuildRequestsByGuild(ids),
+          this.bot.db.countGuildAnnouncementsByGuild(ids),
+        ]);
+        const guilds = rows.map((guild) => ({
+          ...guild,
+          ownerName: ownerNames.get(guild.ownerOpenid) || '',
+          pending: pendingCounts.get(guild.id) ?? 0,
+          announcementCount: announcementCounts.get(guild.id) ?? 0,
         }));
-        const counts = await this.bot.db.counts();
+        const counts = await this.bot.db.counts(['guild_announcements', 'guild_wars']);
         const liveWars = await this.bot.db.countLiveGuildWars();
         json(res, 200, {
           ok: true,

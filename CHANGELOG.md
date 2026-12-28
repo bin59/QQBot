@@ -1,5 +1,19 @@
 # 变更记录
 
+## 2.85.18 (2026-12-28)
+
+- **首屏与静态资源提速**：
+  - `index.html` / `admin.css` / `js/*.js` / `/bj-portal/*` 支持 gzip、ETag / 304 协商缓存；页面里的资源链接自动注入 `?v=<版本>`（由文件 mtime+size 计算），带版本参数时走 `immutable` 长缓存，改文件或重启后自动换 URL。
+  - 接口 JSON 响应超过 1KB 自动 gzip（小包不压）；`/bj-portal/portal.js`（约 900KB）压到 216KB。
+  - 实测：`/` 182.9KB→33.3KB、`admin.css` 70.2KB→13.2KB、首屏 HTML+CSS+JS 合计 711KB→165KB（省 77%）；重复访问返回 304；本机 20 并发吞吐约 1724→5400 req/s（`npm run bench:http`）。
+- **后台查询热点**：
+  - `/api/overview` 不再每次顺序执行 50 次 `COUNT(*)`：只统计页面用到的 9 张表，并发查询并缓存 10 秒；连接池 5→10。
+  - 消息 / 日志分页：第一页先取数据，不满一页直接得出总数，省掉 `COUNT(*)`；满页与翻页的总数缓存 8 秒。消息记录页的会话统计（整表 GROUP BY）缓存 10 秒。
+  - `/api/guilds` 消除 N+1：会长名、待审数、公告数由每个公会 3 条查询改为 3 条批量查询（IN / GROUP BY）。
+  - `bot_messages` 新增 `idx_messages_event (event_type, received_at)`，老库启动时自动补索引；同步 `deploy/schema.sql`。
+- **前端轮询**：概览 10 秒轮询与日志自动刷新在标签页不可见时暂停，切回来继续。
+- 新增 `scripts/bench-http.ts`（`npm run bench:http`），不连网关/数据库即可复测 HTML/CSS/JS/portal.js 的传输量、304 与吞吐。
+
 ## 2.85.17 (2026-12-28)
 
 - **后台左侧菜单重组 + 设置升级为分组**：

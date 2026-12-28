@@ -54,7 +54,11 @@ export async function getStatus(this: LocalHttpServer, ctx: RouteContext): Promi
 
 export async function getApiOverview(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
   const { req, res, url, method } = ctx;
-        const counts = await this.bot.db.counts();
+        // 概览页只用到这 9 张表，不再把 50 张表全部 COUNT 一遍（结果还会缓存 10 秒）
+        const counts = await this.bot.db.counts([
+          'checkins', 'countdowns', 'messages', 'members', 'events', 'logs',
+          'command_usage', 'mc_bindings', 'mc_quota',
+        ]);
         const config = this.bot.config;
         json(res, 200, {
           ok: true,

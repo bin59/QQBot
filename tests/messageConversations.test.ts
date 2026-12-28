@@ -42,18 +42,28 @@ test('消息检索：按群查 / 只要某事件类型 / 排除某事件类型�
     assert.deepEqual(page.params.slice(-2), [50, 100], '分页参数在最后');
 
     harness.calls.length = 0;
-    await harness.db.queryMessages({ scene: 'c2c', userOpenid: 'U1', limit: 50 });
+    const c2cPage = await harness.db.queryMessages({ scene: 'c2c', userOpenid: 'U1', limit: 50 });
     const c2c = harness.calls[0]!;
+    assert.ok(c2c.sql.includes('SELECT `id`'), '第一页先取数据');
     assert.ok(c2c.sql.includes('`scene` = ?') && c2c.sql.includes('`user_openid` = ?'));
     assert.ok(!c2c.sql.includes('`group_openid` = ?'), '私聊卡不带 group 条件');
+    assert.equal(harness.calls.length, 1, '不满一页就不用 COUNT，直接得出总数');
+    assert.equal(c2cPage.total, 0);
 
     harness.calls.length = 0;
     await harness.db.queryMessages({ eventType: 'SERVER_RELAY', limit: 50 });
     const srv = harness.calls[0]!;
     assert.ok(srv.sql.includes('`event_type` = ?'));
     assert.ok(!srv.sql.includes('`event_type` <> ?'), '只要 SERVER_RELAY 时不带排除条件');
-    assert.deepEqual(srv.params, ['SERVER_RELAY']);
-    assert.deepEqual(harness.calls[1]!.params.slice(-2), [50, 0]);
+    assert.deepEqual(srv.params, ['SERVER_RELAY', 50, 0]);
+
+    harness.calls.length = 0;
+    harness.setHandler((sql) => (sql.includes('SELECT `id`') ? [{ id: 'm1' }] : [{ n: 99 }]));
+    const fullPage = await harness.db.queryMessages({ limit: 1 });
+    assert.equal(harness.calls.length, 2, '满一页时仍要 COUNT 拿总数');
+    assert.ok(harness.calls[0]!.sql.includes('SELECT `id`'), '满页时先取这一页数据');
+    assert.ok(harness.calls[1]!.sql.includes('COUNT(*)'), '再补一次 COUNT 拿总数');
+    assert.equal(fullPage.total, 99);
   } finally {
     await harness.close();
   }

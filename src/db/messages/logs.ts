@@ -50,11 +50,16 @@ export async function queryLogs(this: Database, query: LogQuery = {}): Promise<P
       params.push(to);
     }
     const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
-
-    const totals = await this.q<RowDataPacket[]>(
-      `SELECT COUNT(*) AS \`n\` FROM ${this.t('logs')} ${clause}`,
-      params,
-    );
+    const countKey = `logs:count:${clause}:${JSON.stringify(params)}`;
+    const runCount = async (): Promise<number> => {
+      const totals = await this.q<RowDataPacket[]>(
+        `SELECT COUNT(*) AS \`n\` FROM ${this.t('logs')} ${clause}`,
+        params,
+      );
+      return Number(totals[0]?.n ?? 0);
+    };
+    // 第一页先取数据：不满一页直接得出总数；满页 / 翻页才查 COUNT（8 秒缓存，日志自动刷新不必每 3 秒扫全表）
+    let total: number | null = offset > 0 ? await this.cachedNumber(countKey, 8000, runCount) : null;
     const rows = await this.q<RowDataPacket[]>(
       `SELECT SUBSTRING(DATE_FORMAT(\`time\`, '%Y-%m-%d %H:%i:%s.%f'), 1, 23) AS \`time\`,
               \`level\`, \`scope\`, \`message\`, \`fields_json\`
@@ -62,8 +67,11 @@ export async function queryLogs(this: Database, query: LogQuery = {}): Promise<P
        ORDER BY \`time\` DESC, \`id\` DESC LIMIT ? OFFSET ?`,
       [...params, limit, offset],
     );
+    if (total === null) {
+      total = rows.length < limit ? offset + rows.length : await this.cachedNumber(countKey, 8000, runCount);
+    }
     return {
-      total: Number(totals[0]?.n ?? 0),
+      total,
       rows: rows.map((row) => {
         let fields: Record<string, unknown> | undefined;
         if (row.fields_json) {

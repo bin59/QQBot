@@ -1,14 +1,35 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Logger } from '../logger';
 import type { QQBot } from '../bot';
 import { normalizeCommandName, parseCommandAliases } from '../db';
 import type { RuntimeSettings } from '../settings';
 import type { Scene } from '../types';
+
+/** 接口响应压缩阈值：小响应压了反而更慢（gzip 头 + CPU）。 */
+const JSON_GZIP_MIN_BYTES = 1024;
+
 function json(res: ServerResponse, status: number, data: unknown): void {
+  const body = JSON.stringify(data);
+  const req = (res as ServerResponse & { __req?: IncomingMessage }).__req;
+  const wantsGzip = Boolean(req) && body.length >= JSON_GZIP_MIN_BYTES
+    && /\bgzip\b/i.test(String(req?.headers['accept-encoding'] ?? ''));
+  if (wantsGzip) {
+    const gz = zlib.gzipSync(body, { level: 6 });
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Encoding': 'gzip',
+      'Vary': 'Accept-Encoding',
+      'Content-Length': String(gz.length),
+    });
+    res.end(gz);
+    return;
+  }
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(data));
+  res.end(body);
 }
 
 /** 后台批量踢出：二次确认文字 + 单次请求上限（官方接口每批 20 人，自动分批）。 */

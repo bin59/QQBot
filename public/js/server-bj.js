@@ -59,9 +59,11 @@
     if (bjPortalLoading) return bjPortalLoading;
     var host = $('bjPortalHost');
     if (!host) return Promise.resolve();
+    var assetMeta = document.querySelector('meta[name="asset-version"]');
+    var assetQuery = assetMeta && assetMeta.content ? '?v=' + encodeURIComponent(assetMeta.content) : '';
     bjPortalLoading = Promise.all([
-      fetch('/bj-portal/assets/portal.css').then(function (r) { if (!r.ok) throw new Error('CSS 加载失败'); return r.text(); }),
-      import('/bj-portal/portal.js')
+      fetch('/bj-portal/assets/portal.css' + assetQuery).then(function (r) { if (!r.ok) throw new Error('CSS 加载失败'); return r.text(); }),
+      import('/bj-portal/portal.js' + assetQuery)
     ]).then(function (res) {
       var css = res[0].replace(/:root/g, ':host');
       var shadow = host.shadowRoot || host.attachShadow({ mode: 'open' });

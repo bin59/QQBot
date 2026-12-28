@@ -1,5 +1,6 @@
 import type { RouteContext } from './context';
 import { json } from './common';
+import { assetFromFile, sendTextAsset } from './assets';
 import {
   getAllPlayers, getPlayerProfile, getBalanceHistory, getBalanceLedger,
   getSkin, getSkinVersions, lookupJoin, bjAdminUuids, handleBjPlayersApi, resolveSkinFile,
@@ -62,11 +63,11 @@ export async function getBjPortalStatic(this: any, ctx: RouteContext): Promise<v
   const rootAlt = path.resolve(__dirname, '..', '..', 'public', 'bj-portal');
   const file = [root, rootAlt].map((r) => path.resolve(r, rel)).find((p) => p.startsWith(root) && fs.existsSync(p));
   if (!file) { json(ctx.res, 404, { ok: false, error: '资源不存在' }); return; }
-  ctx.res.writeHead(200, {
-    'Content-Type': rel.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8',
-    'Cache-Control': 'no-cache',
-  });
-  fs.createReadStream(file).pipe(ctx.res);
+  const cached = assetFromFile(file);
+  if (!cached) { json(ctx.res, 404, { ok: false, error: '资源不存在' }); return; }
+  const contentType = rel.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8';
+  const cacheControl = ctx.url.searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'no-cache';
+  sendTextAsset(ctx.req, ctx.res, cached, contentType, cacheControl);
 }
 
 /** QQBot 原生玩家列表：用 BlockJournal 的全量聚合 SQL + 加入时间快照 */
