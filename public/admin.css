@@ -120,7 +120,7 @@
   }
 
   /* 主区域 */
-  .main { flex: 1; min-width: 0; padding: 22px 26px 40px; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 22px 26px 40px; }
   .topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
   .tabbar { display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0; overflow-x: auto; padding: 2px 1px 4px; scrollbar-width: thin; }
   .tab-chip {
@@ -412,6 +412,13 @@
   .mcsm-wrap iframe[hidden], .mcsm-empty[hidden] { display: none; }
   .mcsm-empty { padding: 40px 18px; text-align: center; color: var(--muted); font-size: 13px; }
   .mcsm-wrap.full { position: fixed; inset: 0; z-index: 9999; height: auto; border: 0; border-radius: 0; }
+  /* 全物品查询：占满主区域剩余高度，iframe 底部不留空 */
+  .main:has(#tab-mcitems.active) { padding-bottom: 22px; }
+  #tab-mcitems.active { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  #tab-mcitems.active .mcsm-wrap {
+    flex: 1; height: auto; min-height: 280px; display: flex; flex-direction: column;
+  }
+  #tab-mcitems.active .mcsm-wrap iframe { flex: 1; height: auto; min-height: 0; }
   /* 群友选择器：输入即搜的下拉，公会「拉人进会」复用 */
   .guild-adder { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; flex-wrap: wrap; }
   .member-picker { position: relative; flex: 1 1 260px; min-width: 220px; }

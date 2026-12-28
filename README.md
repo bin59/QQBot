@@ -439,7 +439,7 @@ curl -X POST http://127.0.0.1:8788/send \
 
 「资源导航」旁边新增「全物品查询」，以 iframe 嵌入 **Minecraft 全物品查询**独立网页（Java Edition 26.4.1，1686 个原版物品、1247 张内联贴图、中英双语、分类筛选与属性速查，零依赖离线可用）：
 
-- **固定内置副本**：`public/mc-items/index.html` + `mc-item-search.js`（约 1.6 MB，数据与图标全部内联），走 `/mc-items/*` 公开静态路由，iframe 直接嵌入 `/mc-items/index.html?embed=1`，无需配置外部链接；支持刷新、新窗口打开、全屏。
+- **固定内置副本**：`public/mc-items/index.html` + `mc-item-search.js`（约 1.6 MB，数据与图标全部内联），走 `/mc-items/*` 公开静态路由，iframe 直接嵌入 `/mc-items/index.html?embed=1`，无需配置外部链接；iframe 自适应占满主区域剩余高度，底部不留空；支持刷新、新窗口打开、全屏。
 - **配套提示词**：`F:\game\pc\MC\知识科普\Minecraft_All_Items_Overview_Survival\云端服务器单独网页提示词.md`（如需单独部署，含静态托管配置、URL 参数与嵌入代码）。
 
 
