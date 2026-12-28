@@ -1,5 +1,5 @@
 /**
- * 网页后台「群服互通」接口：查看 EasyBot 插件连接状态、维护服务器/群映射、发测试消息。
+ * 网页后台「群服互通」接口：查看 MCQQBotBridge 插件连接状态、维护服务器/群映射、发测试消息。
  */
 import type { QQBot } from '../bot';
 import type { Logger } from '../logger';

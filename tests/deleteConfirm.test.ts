@@ -31,20 +31,27 @@ test('网页后台每个删除 / 移除 / 清理操作都有确认框', () => {
 });
 
 test('新补的三处确认框：活动移除报名、公会战取消报名、清理旧附件', () => {
-  const read = (name: string) => fs.readFileSync(path.resolve(process.cwd(), 'public', 'js', name), 'utf8');
-  const activity = read('activity.js');
+  const dir = path.resolve(process.cwd(), 'public', 'js');
+  const read = (prefix: string) => prefix.endsWith('.js')
+    ? fs.readFileSync(path.join(dir, prefix), 'utf8')
+    : fs.readdirSync(dir)
+      .filter((name) => name.startsWith(prefix + '-') && name.endsWith('.js'))
+      .sort()
+      .map((name) => fs.readFileSync(path.join(dir, name), 'utf8'))
+      .join('\n');
+  const activity = read('activity');
   const removeIdx = activity.indexOf('/api/activity/signup/remove');
   assert.ok(removeIdx > 0);
   assert.ok(activity.slice(removeIdx - 600, removeIdx).includes('uiConfirm')) &&
     assert.ok(activity.slice(removeIdx - 600, removeIdx).includes('移出这场活动的报名名单'));
 
-  const guild = read('guild.js');
+  const guild = read('guild');
   const cancelIdx = guild.indexOf('/api/guild/war/cancel');
   assert.ok(cancelIdx > 0);
   assert.ok(guild.slice(cancelIdx - 600, cancelIdx).includes('uiConfirm'));
   assert.ok(guild.slice(cancelIdx - 600, cancelIdx).includes('公会战报名名单'));
 
-  const gallery = read('gallery.js');
+  const gallery = read('gallery');
   const pruneIdx = gallery.indexOf('/api/messages/prune');
   assert.ok(pruneIdx > 0);
   assert.ok(gallery.slice(pruneIdx - 800, pruneIdx).includes('uiConfirm'));

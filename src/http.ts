@@ -156,7 +156,7 @@ export class LocalHttpServer {
     this.server = createServer((req, res) => {
       void this.handle(req, res);
     });
-    // 群服互通：EasyBot 插件通过 WebSocket 连到 /bridge
+    // 群服互通：MC 桥接插件通过 WebSocket 连到 /bridge
     this.bot.mcBridgeHub?.attach(this.server);
   }
 

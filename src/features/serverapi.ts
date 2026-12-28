@@ -53,7 +53,7 @@ function pageParams(query: URLSearchParams): { limit: number; offset: number } {
 }
 
 /**
- * 群服互通（EasyBot 插件）实时在线：
+ * 群服互通（MCQQBotBridge 插件）实时在线：
  *   - 在线名单：给插件发 PLAYER_LIST，插件回它自己看到的在线玩家（名字 / UUID / 基岩标记）；
  *   - 插件没回包（老版本不支持 / 超时）就退回 hub 从 PLAYER_JOIN / 进退服事件累积的名单；
  *   - 服务器名字与版本：GET_SERVER_INFO（没回包就不带）。
@@ -156,7 +156,7 @@ export async function handleServerApi(input: ServerApiInput): Promise<ServerApiR
   });
 
   if (pathname === '/api/server/overview') {
-    // 群服互通（EasyBot 插件）实时在线——先拿它，Plan 没连上也能出实时在线
+    // 群服互通（MCQQBotBridge 插件）实时在线——先拿它，Plan 没连上也能出实时在线
     const bridge = await bridgeOverview(bot);
     if (!plan) {
       const reason = 'Plan 只读库未启用（QQBOT_PLAN_ENABLED=false、未配置 Plan 数据库，或正在 dry-run）。';
@@ -178,7 +178,7 @@ export async function handleServerApi(input: ServerApiInput): Promise<ServerApiR
       const legacy = await plan.onlinePlayers().catch(() => []);
       for (const player of legacy) online.push({ ...player });
     }
-    // 在线口径：群服互通有已连接的服务器就用 EasyBot 的实时在线（Plan 的 session 采样滞后）；
+    // 在线口径：群服互通有已连接的服务器就用 MCQQBotBridge 的实时在线（Plan 的 session 采样滞后）；
     // 否则退回 Plan 汇总。
     const bridgeLive = bridge.connected > 0;
     const bridgeOnline: Array<Record<string, unknown>> = [];

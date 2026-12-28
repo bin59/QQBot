@@ -110,7 +110,7 @@ export class QQBot {
   plan?: import('./plan').PlanLookup;
   /** 网页后台可改的运行参数（闲聊/小游戏），改完即时生效。 */
   settings: SettingsStore;
-  /** 由入口注入，自研群服互通网关（EasyBot 插件连这里）。 */
+  /** 由入口注入，自研群服互通网关（MCQQBotBridge 插件连这里）。 */
   mcBridgeHub?: import('./mcbridgehub').McBridgeHub;
 
   private http?: LocalHttpServer;

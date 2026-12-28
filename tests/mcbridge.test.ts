@@ -355,7 +355,7 @@ test('群服互通：握手、绑定验证码、群消息双向转发与强制�
     assert.equal(playerLogins[0].ip, '10.0.0.8');
     assert.equal(playerLogins[0].serverId, 'survival');
 
-    // 游戏内 /easybot bind → 拿验证码
+    // 游戏内绑定指令 → 拿验证码
     send2({ op: 4, exec_op: 'START_BIND', callback_id: 'cb-bind', player_name: 'Steve' });
     const bindResult = await wait2((m) => m.op === 5 && m.callback_id === 'cb-bind');
     assert.ok(/^\d{6}$/.test(bindResult.code));

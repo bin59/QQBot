@@ -1,5 +1,5 @@
 /**
- * 自研群服互通插件：把 EasyBot 插件上报的游戏事件转发到对应 QQ 群，
+ * 自研群服互通插件：把 MCQQBotBridge 插件上报的游戏事件转发到对应 QQ 群，
  * 并把 QQ 群聊天发进游戏；群里的「绑定 #验证码」直接复用机器人自己的
  * bot_mc_bindings 完成绑定（不会改动玩家的 MC 账号或 UUID）。
  *
@@ -316,7 +316,7 @@ export function createMcBridgePlugin(hub: McBridgeHub, db: BotDatabase, logger: 
       if (ctx.scene !== 'group' || mapped.length === 0) return false;
 
       // 绑定：每台服务器可配自己的绑定关键词（默认「绑定」）
-      //   ① 「绑定 #123456」：游戏内 /easybot bind 拿到的验证码
+      //   ① 「绑定 #123456」：游戏内绑定指令拿到的验证码
       //   ② 「绑定 游戏名」：刚尝试进服（哪怕被强制绑定踢出）的玩家，可直接在群里绑
       let target: string | null = null;
       let targetServer: McBridgeServerConfig | null = null;
@@ -379,7 +379,7 @@ export function createMcBridgePlugin(hub: McBridgeHub, db: BotDatabase, logger: 
           return true;
         }
         const memberName = ctx.authorName || ctx.userOpenid;
-        // 群档案里存了 QQ 号就带给插件，绑定成功提示可以按旧 EasyBot 习惯显示「#account（QQ号）」而不是拿 openid
+        // 群档案里存了 QQ 号就带给插件，绑定成功提示可以按旧习惯显示「#account（QQ号）」而不是拿 openid
         let accountQq = '';
         try {
           if (typeof db.getMember === 'function') {

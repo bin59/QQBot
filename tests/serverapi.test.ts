@@ -198,7 +198,7 @@ test('概况：多服务器 —— 每台服务器一张卡（在线名单 / 今
   assert.equal(data.online[0].serverId, 1);
 });
 
-test('概况：群服互通（EasyBot）在线优先 —— 插件 PLAYER_LIST 实时名单顶替 Plan 采样', async () => {
+test('概况：群服互通（MCQQBotBridge）在线优先 —— 插件 PLAYER_LIST 实时名单顶替 Plan 采样', async () => {
   clearBridgeCache();
   const hub: any = {
     state: () => [
