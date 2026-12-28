@@ -62,7 +62,23 @@ test('toSilk：已是 SILK 原样返回；普通音频转成带 SILK 头的语�
   assert.equal(result.truncated, false);
   assert.equal(isSilk(result.data), true);
   assert.ok(result.data.length > 20);
+  // 结尾必须带 0xFF 0xFF 结束标记，QQ/微信客户端靠它判断语音结束
+  assert.equal(result.data[result.data.length - 2], 0xff);
+  assert.equal(result.data[result.data.length - 1], 0xff);
   // 转出来的数据再丢回去必须原样识别，不会二次转码
   const again = await toSilk(result.data);
   assert.equal(again.passthrough, true);
+});
+
+test('toSilk：超过 59 秒的音频自动截断，不顶到 60 秒上限', async (t) => {
+  if (!ffmpegAvailable()) {
+    t.skip('本机没有 ffmpeg，跳过转码用例');
+    return;
+  }
+  const result = await toSilk(tinyWav(61));
+  assert.equal(result.passthrough, false);
+  assert.equal(result.truncated, true);
+  assert.equal(isSilk(result.data), true);
+  assert.ok(result.durationMs <= 59020, `时长 ${result.durationMs}ms 应不超过 59 秒`);
+  assert.ok(result.durationMs >= 58000, `时长 ${result.durationMs}ms 不应被截得过短`);
 });

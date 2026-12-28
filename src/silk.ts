@@ -16,8 +16,12 @@ import { findFfmpeg } from './imagecompress';
 const run = promisify(execFile);
 
 const SILK_MARK = '#!SILK_V3';
-/** QQ 语音条上限约 60 秒：超出的部分截掉，免得被官方拒 */
-export const MAX_SILK_SECONDS = 60;
+/**
+ * QQ 语音条上限 60 秒；这里只取 59 秒，避免正好顶到 60.00 秒时客户端进度条卡在末尾不出声。
+ */
+export const MAX_SILK_SECONDS = 59;
+/** SILK 流结束标记：微信/QQ 客户端靠它判断语音结束，缺了会进度条卡住不出声（转文字仍可用）。 */
+const SILK_TAIL = Buffer.from([0xff, 0xff]);
 const SAMPLE_RATE = 24000;
 
 export interface SilkResult {
@@ -26,7 +30,7 @@ export interface SilkResult {
   durationMs: number;
   /** 入参本来就是 SILK，没转码 */
   passthrough: boolean;
-  /** 因超过 60 秒被截断 */
+  /** 因超过 59 秒上限被截断 */
   truncated: boolean;
 }
 
@@ -85,6 +89,9 @@ export async function toSilk(input: Buffer): Promise<SilkResult> {
     const encoded = await loadSilkWasm().encode(new Uint8Array(pcm), SAMPLE_RATE);
     let data = Buffer.from(encoded.data);
     if (!isSilk(data)) data = Buffer.concat([Buffer.from([0x02]), Buffer.from(SILK_MARK, 'latin1'), data]);
+    if (!(data.length >= 2 && data[data.length - 2] === 0xff && data[data.length - 1] === 0xff)) {
+      data = Buffer.concat([data, SILK_TAIL]);
+    }
     return { data, durationMs: encoded.duration, passthrough: false, truncated };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

@@ -334,7 +334,7 @@
     $('sendImage').required = isMedia && !pickedMedia && !pickedGallery;
     if ($('sendMediaHint')) {
       $('sendMediaHint').textContent = isAudio
-        ? '语音支持 mp3 / wav / ogg / m4a / aac / amr / flac / silk（本地文件 ≤5MB，建议 ≤60 秒）；非 SILK 会自动转成 QQ 语音条，超过 60 秒自动截断。点「从图库选择」只列图库里的语音。'
+        ? '语音支持 mp3 / wav / ogg / m4a / aac / amr / flac / silk（本地文件 ≤5MB，QQ 语音条上限 60 秒）；非 SILK 自动转成 QQ 语音条，超过 59 秒自动截断。点「从图库选择」只列图库里的语音。'
         : '支持 png/jpg/gif/webp/bmp 图片与 mp4/mov/webm/mkv 视频；选了文件就优先用文件，不填来源也行。点「从图库选择」可以直接挑图库里存好的图。';
     }
     if (!isMedia && $('sendGalleryPicker')) $('sendGalleryPicker').hidden = true;
