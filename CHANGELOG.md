@@ -1,5 +1,12 @@
 # 变更记录
 
+## 2.85.29 (2026-12-28)
+
+- **「兑换南瓜币」支持兑换后群推送**：
+  - 配置新增推送开关与推送群（多选，存 `bot_settings.pumpkin.exchange` 的 `pushEnabled` / `pushGroups`），后台页面可从群列表勾选、全选 / 清空。
+  - 兑换成功后在每个指定群推一条结果：单人成功用官方 `<qqbot-at-user>` 真 @ 本人（Markdown 失败退回 `@昵称` 纯文本），多人成功只发汇总不 @，附人数、发放总数与失败提示；推送失败不影响兑换。
+  - `/api/pumpkin/settings` 与 `NullDatabase` 同步支持新字段；补单元测试，同步更新 README 功能说明。
+
 ## 2.85.28 (2026-12-28)
 
 - **「服务器 → 兑换南瓜币」**：左侧服务器子菜单末位与顶部页签新增「🎃 兑换南瓜币」（`?tab=server&svtab=exchange`）。群内签到积分（`bot_checkins.points`）按 1 积分 = 2 南瓜币（比例可配）兑换游戏内南瓜币：展示玩家积分榜与折算、绑定状态；手动「立即转换」先原子扣积分再经 MCQQBotBridge 下发 `eco give`，失败自动退回积分；每笔写 `bot_pumpkin_exchanges` 流水并在网页展示。每日定时 / 周期定时默认关闭，可手动开启，由 Scheduler 扫描触发；同步更新 README 功能说明与接口表。

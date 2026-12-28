@@ -7,6 +7,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
   const config = {
     enabled: true, rate: 2, serverId: 'S1', minPoints: 1,
     dailyEnabled: false, dailyTime: '20:00', intervalEnabled: false, intervalMin: 60,
+    pushEnabled: true, pushGroups: ['G1'],
     lastAt: '', lastSummary: '',
     ...overrides,
   };
@@ -22,6 +23,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
   const balances = new Map<string, number>([['U1', 10], ['U2', 6], ['U3', 4]]);
   const commands: string[] = [];
   const records: Array<Record<string, unknown>> = [];
+  const pushes: Array<{ scene: string; openid: string; message: any }> = [];
   let failCommand = false;
 
   const db: any = {
@@ -54,9 +56,13 @@ function fixture(overrides: Record<string, unknown> = {}) {
         return { success: true, text: 'Gave coins' };
       },
     },
+    sendTo: async (scene: string, openid: string, message: any) => {
+      pushes.push({ scene, openid, message });
+      return { id: `m${pushes.length}` };
+    },
   };
   return {
-    config, db, bot, balances, commands, records,
+    config, db, bot, balances, commands, records, pushes,
     setFailCommand(value: boolean) { failCommand = value; },
   };
 }
@@ -125,6 +131,36 @@ test('每日定时与周期定时默认不触发，手动开启后到点执行',
   assert.equal(interval.mode, 'interval');
 });
 
+test('兑换后群推送：多人只发汇总不 @，单人 @ 本人', async () => {
+  const f = fixture();
+  const result = await runPumpkinExchange(f.bot, f.db, 'manual');
+  assert.equal(result.succeeded, 2);
+  assert.equal(f.pushes.length, 1);
+  assert.equal(f.pushes[0]!.scene, 'group');
+  assert.equal(f.pushes[0]!.openid, 'G1');
+  assert.equal(f.pushes[0]!.message.msg_type, 0);
+  assert.ok(!String(f.pushes[0]!.message.content).includes('qqbot-at-user'));
+  assert.ok(String(f.pushes[0]!.message.content).includes('2 人'));
+
+  const single = fixture();
+  single.db.getCheckins = async () => [{ key: 'U1', name: '南瓜', points: 10, streak: 3, total: 5 }];
+  await runPumpkinExchange(single.bot, single.db, 'manual');
+  assert.equal(single.pushes.length, 1);
+  assert.equal(single.pushes[0]!.message.msg_type, 2);
+  assert.ok(String(single.pushes[0]!.message.markdown.content).includes('<qqbot-at-user id="U1" />'));
+  assert.ok(String(single.pushes[0]!.message.markdown.content).includes('20 南瓜币'));
+});
+
+test('未配置推送群或关闭推送时不发群消息', async () => {
+  const noGroup = fixture({ pushGroups: [] });
+  await runPumpkinExchange(noGroup.bot, noGroup.db, 'manual');
+  assert.equal(noGroup.pushes.length, 0);
+
+  const disabled = fixture({ pushEnabled: false });
+  await runPumpkinExchange(disabled.bot, disabled.db, 'manual');
+  assert.equal(disabled.pushes.length, 0);
+});
+
 test('HTTP 接口：配置读写与概览', async () => {
   const f = fixture();
   const log: any = { warn() {}, info() {}, debug() {}, error() {} };
@@ -142,9 +178,11 @@ test('HTTP 接口：配置读写与概览', async () => {
 
   const saved = await handlePumpkinApi({
     method: 'POST', pathname: '/api/pumpkin/settings', query: new URLSearchParams(),
-    body: { rate: 3, dailyEnabled: true, dailyTime: '21:30' }, bot: f.bot, db: f.db, log,
+    body: { rate: 3, dailyEnabled: true, dailyTime: '21:30', pushEnabled: true, pushGroups: ['G1', 'G2'] },
+    bot: f.bot, db: f.db, log,
   });
   assert.equal(saved!.status, 200);
   assert.equal((saved!.data as any).config.rate, 3);
   assert.equal((saved!.data as any).config.dailyTime, '21:30');
+  assert.deepEqual((saved!.data as any).config.pushGroups, ['G1', 'G2']);
 });

@@ -26,6 +26,74 @@ export interface PumpkinBoardRow {
   reason: string;
 }
 
+export interface PumpkinWinner {
+  /** 群成员 openid（bot_checkins.key） */
+  key: string;
+  name: string;
+  playerName: string;
+  points: number;
+  coins: number;
+}
+
+export interface PumpkinPushMessage {
+  /** Markdown 版：单人会带上官方 <qqbot-at-user> 真 @ 标签 */
+  markdown: string;
+  /** 纯文本版：发送失败时兜底，单人为 @昵称 */
+  plain: string;
+}
+
+/** 组装兑换结果群推送：单人 @本人，多人只发汇总不 @。 */
+export function buildPumpkinPushMessage(winners: PumpkinWinner[], failed = 0): PumpkinPushMessage {
+  if (winners.length === 1) {
+    const w = winners[0]!;
+    const openid = String(w.key ?? '').replace(/"/g, '');
+    const at = openid ? `<qqbot-at-user id="${openid}" /> ` : '';
+    const body = `积分兑换南瓜币成功：消耗 ${w.points} 积分，获得 ${w.coins} 南瓜币，已发放到游戏账号「${w.playerName}」`;
+    return {
+      markdown: `${at}${body}`,
+      plain: `@${w.name || '群友'} ${body}`,
+    };
+  }
+  const coins = winners.reduce((sum, w) => sum + w.coins, 0);
+  const names = winners.slice(0, 10).map((w) => w.playerName || w.name || '群友');
+  const tail = names.length ? `（${names.join('、')}${winners.length > 10 ? ` 等 ${winners.length} 人` : ''}）` : '';
+  const body = `🎃 积分兑换南瓜币完成：本轮 ${winners.length} 人兑换成功，共发放 ${coins} 南瓜币${tail}`
+    + (failed ? `，${failed} 人发放失败已退回积分` : '');
+  return { markdown: body, plain: body };
+}
+
+/** 把兑换结果推送到后台配置的指定群（失败只记日志，不影响兑换本身）。 */
+export async function pushPumpkinResult(
+  bot: QQBot,
+  config: PumpkinExchangeConfig,
+  winners: PumpkinWinner[],
+  failed = 0,
+  log?: Logger,
+): Promise<number> {
+  if (!config.pushEnabled || !winners.length) return 0;
+  const groups = Array.from(new Set((config.pushGroups || []).map((id) => String(id ?? '').trim()).filter(Boolean)));
+  if (!groups.length) return 0;
+  const message = buildPumpkinPushMessage(winners, failed);
+  let sent = 0;
+  for (const groupOpenid of groups) {
+    try {
+      if (winners.length === 1) {
+        try {
+          await bot.sendTo('group', groupOpenid, { msg_type: 2, markdown: { content: message.markdown } });
+        } catch {
+          await bot.sendTo('group', groupOpenid, { msg_type: 0, content: message.plain });
+        }
+      } else {
+        await bot.sendTo('group', groupOpenid, { msg_type: 0, content: message.plain });
+      }
+      sent += 1;
+    } catch (error) {
+      log?.warn('兑换南瓜币群推送失败', { groupOpenid, error: String(error) });
+    }
+  }
+  return sent;
+}
+
 export interface PumpkinExchangeResult {
   ran: boolean;
   mode: PumpkinMode;
@@ -132,6 +200,7 @@ export async function runPumpkinExchange(
     const candidates = board.filter((row) => row.canExchange && row.points >= config.minPoints);
     base.total = candidates.length;
     base.ran = true;
+    const winners: PumpkinWinner[] = [];
 
     for (const row of candidates) {
       // 先原子扣积分：并发下只有一个请求能扣成功，避免重复发币。
@@ -163,6 +232,13 @@ export async function runPumpkinExchange(
       } else {
         base.succeeded += 1;
         base.coins += row.coins;
+        winners.push({
+          key: row.key,
+          name: row.name,
+          playerName: row.playerName,
+          points: row.points,
+          coins: row.coins,
+        });
       }
       base.details.push({
         name: row.name, playerName: row.playerName, points: row.points, coins: row.coins,
@@ -189,6 +265,9 @@ export async function runPumpkinExchange(
       lastAt: formatLocalTime(new Date(nowMs)),
       lastSummary: summary,
     }).catch(() => undefined);
+    if (winners.length) {
+      await pushPumpkinResult(bot, config, winners, base.failed, log);
+    }
     if (base.succeeded || base.failed) {
       log?.info('积分兑换南瓜币完成', {
         mode, serverId, succeeded: base.succeeded, failed: base.failed, coins: base.coins,

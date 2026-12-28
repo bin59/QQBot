@@ -67,6 +67,10 @@ export async function handlePumpkinApi(input: PumpkinApiInput): Promise<PumpkinA
         dailyTime: payload.dailyTime === undefined ? undefined : String(payload.dailyTime),
         intervalEnabled: payload.intervalEnabled === undefined ? undefined : payload.intervalEnabled === true || payload.intervalEnabled === '1',
         intervalMin: payload.intervalMin === undefined ? undefined : Number(payload.intervalMin),
+        pushEnabled: payload.pushEnabled === undefined ? undefined : payload.pushEnabled === true || payload.pushEnabled === '1',
+        pushGroups: payload.pushGroups === undefined || !Array.isArray(payload.pushGroups)
+          ? undefined
+          : payload.pushGroups.map((item) => String(item ?? '').trim()).filter(Boolean),
       });
       return ok({ config: saved });
     }

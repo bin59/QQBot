@@ -24,6 +24,10 @@ export interface PumpkinExchangeConfig {
   intervalEnabled: boolean;
   /** 周期定时间隔（分钟） */
   intervalMin: number;
+  /** 兑换完成后是否在群里推送结果 */
+  pushEnabled: boolean;
+  /** 推送目标群 openid 列表；空 = 不推送 */
+  pushGroups: string[];
   /** 上次自动/手动执行时间（本地时间 'YYYY-MM-DD HH:mm:ss'） */
   lastAt: string;
   /** 上次执行摘要 */
@@ -39,6 +43,8 @@ const DEFAULT_PUMPKIN_EXCHANGE: PumpkinExchangeConfig = {
   dailyTime: '20:00',
   intervalEnabled: false,
   intervalMin: 60,
+  pushEnabled: true,
+  pushGroups: [],
   lastAt: '',
   lastSummary: '',
 };
@@ -79,6 +85,14 @@ function normalizePumpkinConfig(raw: Record<string, unknown>): PumpkinExchangeCo
       : DEFAULT_PUMPKIN_EXCHANGE.dailyTime,
     intervalEnabled: raw.intervalEnabled === true || raw.intervalEnabled === '1' || raw.intervalEnabled === 'true',
     intervalMin: num(raw.intervalMin, DEFAULT_PUMPKIN_EXCHANGE.intervalMin, 5, 1440),
+    pushEnabled: raw.pushEnabled === undefined
+      ? DEFAULT_PUMPKIN_EXCHANGE.pushEnabled
+      : raw.pushEnabled === true || raw.pushEnabled === '1' || raw.pushEnabled === 'true',
+    pushGroups: Array.from(new Set(
+      (Array.isArray(raw.pushGroups) ? raw.pushGroups : [])
+        .map((item) => String(item ?? '').trim())
+        .filter((item) => item.length > 0 && item.length <= 128),
+    )).slice(0, 50),
     lastAt: String(raw.lastAt ?? '').slice(0, 19),
     lastSummary: String(raw.lastSummary ?? '').slice(0, 500),
   };

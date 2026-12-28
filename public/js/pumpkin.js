@@ -1,7 +1,7 @@
 'use strict';
 
   // ---- 服务器 · 兑换南瓜币：积分榜 + 比例与定时配置 + 手动转换 + 兑换记录 ----
-  var peState = { page: 1, size: 20, total: 0 };
+  var peState = { page: 1, size: 20, total: 0, groups: [] };
 
   function pe$(id) { return document.getElementById(id); }
   function peEsc(value) {
@@ -12,9 +12,43 @@
   function peSetVal(id, value) { var el = pe$(id); if (el) el.value = value == null ? '' : String(value); }
   function peText(id, text) { var el = pe$(id); if (el) el.textContent = text; }
 
+  function pePickedPushGroups() {
+    var box = pe$('pePushGroups');
+    return box ? Array.prototype.slice.call(box.querySelectorAll('input[type="checkbox"]:checked'))
+      .map(function (input) { return input.value; }) : [];
+  }
+
+  function peUpdatePushHint() {
+    var count = pePickedPushGroups().length;
+    peText('pePushHint', count ? '已选 ' + count + ' 个群' : '未勾选 = 不推送');
+  }
+
+  function peRenderPushGroups(picked) {
+    var box = pe$('pePushGroups');
+    if (!box) return;
+    var selected = new Set(picked || []);
+    var known = new Set((peState.groups || []).map(function (g) { return g.groupOpenid; }));
+    var extra = Array.from(selected).filter(function (id) { return !known.has(id); })
+      .map(function (id) { return { groupOpenid: id, displayName: '未知群 ' + id.slice(-6) }; });
+    var list = (peState.groups || []).concat(extra);
+    if (!list.length) {
+      box.innerHTML = '<span class="hint">还没见到任何群，去「消息记录 / 群目录」刷新一下再选</span>';
+    } else {
+      box.innerHTML = list.map(function (group) {
+        var id = group.groupOpenid;
+        var label = group.displayName || group.name || ('群 ' + id.slice(-6));
+        return '<label title="' + peEsc(id) + '"><input type="checkbox" value="' + peEsc(id) + '"' +
+          (selected.has(id) ? ' checked' : '') + '> ' + peEsc(label) + '</label>';
+      }).join('');
+    }
+    peUpdatePushHint();
+  }
+
   function peRenderConfig(data) {
     var c = data.config || {};
     var servers = data.servers || [];
+    peSetVal('pePushEnabled', c.pushEnabled === false ? '0' : '1');
+    peRenderPushGroups(c.pushGroups || []);
     peSetVal('peEnabled', c.enabled ? '1' : '0');
     peSetVal('peRate', c.rate == null ? 2 : c.rate);
     peSetVal('peMinPoints', c.minPoints == null ? 1 : c.minPoints);
@@ -93,6 +127,12 @@
     try {
       var params = new URLSearchParams({ limit: String(peState.size), offset: String((peState.page - 1) * peState.size) });
       var data = await api('/api/pumpkin/overview?' + params.toString());
+      if (!peState.groups.length) {
+        try {
+          var groupData = await api('/api/groups');
+          peState.groups = groupData.groups || [];
+        } catch (error) { /* 群列表拉取失败时保留已选群的兜底项 */ }
+      }
       peRenderConfig(data);
       peRenderBoard(data.board, data.config);
       peRenderRecords(data.records);
@@ -116,8 +156,25 @@
       dailyTime: pe$('peDailyTime') ? pe$('peDailyTime').value : '20:00',
       intervalEnabled: pe$('peIntervalEnabled') ? pe$('peIntervalEnabled').value === '1' : false,
       intervalMin: Number(pe$('peIntervalMin') ? pe$('peIntervalMin').value : 60),
+      pushEnabled: pe$('pePushEnabled') ? pe$('pePushEnabled').value === '1' : true,
+      pushGroups: Array.from(new Set(pePickedPushGroups())),
     };
   }
+
+  var pePushBox = pe$('pePushGroups');
+  if (pePushBox) pePushBox.onchange = peUpdatePushHint;
+  var pePushAll = pe$('pePushAll');
+  if (pePushAll) pePushAll.onclick = function () {
+    var box = pe$('pePushGroups');
+    if (box) box.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = true; });
+    peUpdatePushHint();
+  };
+  var pePushNone = pe$('pePushNone');
+  if (pePushNone) pePushNone.onclick = function () {
+    var box = pe$('pePushGroups');
+    if (box) box.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = false; });
+    peUpdatePushHint();
+  };
 
   var peSaveBtn = pe$('peSaveBtn');
   if (peSaveBtn) peSaveBtn.onclick = async function () {
