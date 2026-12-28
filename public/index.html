@@ -1775,235 +1775,134 @@
 
         <!-- 图库 -->
         <section class="tab" id="tab-gallery">
-          <div class="guild-hero">
-            <div class="crest">🖼</div>
-            <div class="grow">
-              <h2>图库</h2>
-              <p class="hint">
-                图库不只存图片：<b>图片 / 视频 / 语音 / 文件</b
-                >都能进（本地上传落盘，外链只记链接），来源可以是本地上传、外链、或者底部「历史资源」从消息记录里扫出来的；<b
-                  >消息里收到的图片 / 视频 / 语音 /
-                  文件也会自动登记成链接型条目</b
-                >（不下载，只显示预计过期时间），想留到本地就勾选后点「缓存到磁盘」。图片当早安
-                /
-                晚安配图池用，<b>每发一次换一张</b>（最少使用优先）；图片按真实宽高等比缩放（宽
-                ≤ 600、高 ≤ 800）且 <b>超过 500KB 自动压</b>（转
-                webp，动图缩宽度）；视频 / 语音 /
-                文件不压缩、原样保存，发消息时可以直接挑。
+          <div class="section">
+            <div class="gal-hero">
+              <div class="crest">🖼</div>
+              <div class="grow">
+                <h2>图库</h2>
+                <p class="hint">图片 / 视频 / 语音 / 文件都能存，消息附件自动登记；支持本地上传、外链和官方 <code>qqbot-media://</code> 素材。图片当早晚安配图池，每发一次换一张。</p>
+                <details class="gal-doc"><summary>详细说明</summary>
+                  <p class="hint">本地上传落盘并自动等比缩放（宽 ≤ 600、高 ≤ 800，超 500KB 转 webp 压缩）；视频 / 语音 / 文件原样保存。外链只记链接，勾选后可点「缓存到磁盘」。官方素材由 QQ 平台托管，无需公网基址，发送时自动转存。</p>
+                </details>
+              </div>
+              <button class="btn sm" id="galReloadBtn">↻ 刷新</button>
+            </div>
+
+            <div class="grid gal-stats">
+              <div class="card"><h3>媒体总数</h3><div class="stat" id="galStatTotal">—</div><div class="hint" id="galStatEnabled">启用 —</div><div class="hint" id="galStatMedia">—</div></div>
+              <div class="card"><h3>通用 / 早安 / 晚安</h3><div class="stat" id="galStatKind">—</div><div class="hint">通用 = 早晚都能用</div></div>
+              <div class="card"><h3>已用过</h3><div class="stat" id="galStatUsed">—</div><div class="hint" id="galStatRound">轮转中</div></div>
+              <div class="card"><h3>占用空间</h3><div class="stat" id="galStatBytes">—</div><div class="hint" id="galStatOver">—</div></div>
+            </div>
+
+            <div class="card gal-card-panel" id="galMatCard">
+              <div class="btn-row" style="justify-content: space-between">
+                <h3 style="margin: 0">📦 官方素材管理 · <code>qqbot-media://</code><span class="hint" id="galMatQuota" style="margin-left: 6px"></span></h3>
+                <div class="btn-row">
+                  <button class="btn sm primary" id="galMatUploadBtn">⬆ 上传图片到官方素材</button>
+                  <input type="file" id="galMatFile" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
+                  <button class="btn sm" id="galMatListBtn">🔄 拉取素材列表</button>
+                  <button class="btn sm" id="galMatImportAllBtn" title="把官方平台上的有效图片批量登记进图库（去重）">导入到图库</button>
+                  <span class="hint" id="galMatHint" style="margin: 0"></span>
+                </div>
+              </div>
+              <details class="gal-doc" id="galMatSteps">
+                <summary>使用流程与限制（QQ 官方 20261021）</summary>
+                <ol class="gal-steps">
+                  <li><code>POST /v2/media-images/prepare</code> 申请上传，获得预签名 URL</li>
+                  <li><code>PUT &lt;presigned_url&gt;</code> 使用返回的预签名 URL 直传图片二进制</li>
+                  <li><code>POST /v2/media-images/complete</code> 完成上传，获得图片引用与 <code>image_id</code></li>
+                  <li>在 Markdown 中引用：<code>![说明 #宽px #高px](qqbot-media://image/v1/&lt;token&gt;)</code></li>
+                </ol>
+                <p class="hint">开发者可将 Markdown 消息所需的图片预先上传到平台，获得 <code>qqbot-media://</code> 引用后写入 Markdown 消息，无需依赖网络资源；图片在有效期内可反复引用，发送时由平台自动转存。单张 ≤ 10MB · png / jpeg / gif / webp（扩展名与 Content-Type 须一致）· 单机器人最多 100 张（删除可释放）· 滑动过期：最后一次被消息引用起 90 天内未使用才失效，预签名 URL 以 prepare 的 <code>expires_in</code> 为准。</p>
+              </details>
+              <div id="galMatList" class="gal-mat-list" hidden></div>
+            </div>
+
+            <div class="card gal-card-panel">
+              <div class="gal-line">
+                <select id="galKind" title="这张图给谁用">
+                  <option value="both">通用（早晚都用）</option>
+                  <option value="morning">只早安</option>
+                  <option value="night">只晚安</option>
+                </select>
+                <label class="btn sm primary" id="galPickLabel">⬆ 上传本地媒体（图片 / 视频 / 语音 / 文件）
+                  <input type="file" id="galFile" multiple hidden />
+                </label>
+                <input id="galUrl" placeholder="或填外链 https://… / 官方 qqbot-media://…" style="min-width: 220px" />
+                <button class="btn sm" id="galUrlAdd">加外链</button>
+                <span class="hint" id="galUploadHint" style="margin: 0"></span>
+              </div>
+            </div>
+
+            <details class="card gal-card-panel gal-opt">
+              <summary>高级设置 · 过期链接自动清除 / 媒体基址</summary>
+              <div class="gal-line" style="margin-top: 8px">
+                <label class="hint" style="margin: 0">最多 <input id="galRetMaxRows" type="number" min="100" max="50000" step="100" style="width: 88px" /> 条</label>
+                <label class="hint" style="margin: 0">保留 <input id="galRetMaxDays" type="number" min="0" max="365" style="width: 68px" /> 天（0 = 不限）</label>
+                <label class="kick-check" style="margin: 0"><input type="checkbox" id="galRetAuto" /> 自动清除</label>
+                <label class="hint" style="margin: 0">每 <input id="galRetInterval" type="number" min="5" max="1440" style="width: 68px" /> 分钟检查</label>
+                <button class="btn sm primary" id="galRetSave">保存策略</button>
+              </div>
+              <p class="hint" id="galRetHint">…</p>
+              <div class="gal-line">
+                <input id="galBase" placeholder="https://bot.example.com" />
+                <button class="btn sm" id="galBaseFill" title="把当前浏览器地址的 origin 填进去">用当前地址</button>
+                <button class="btn sm primary" id="galBaseSave">保存</button>
+              </div>
+              <p class="hint" id="galBaseHint">
+                本地上传的图存相对路径，发消息时拼上这个基址；QQ 平台会自己去下载，所以必须是外网能打开的 https 地址。官方素材走 <code>qqbot-media://</code> 不受此限制。
               </p>
-            </div>
-            <button class="btn sm" id="galReloadBtn">↻ 刷新</button>
-          </div>
+            </details>
 
-          <div class="grid" style="margin-bottom: 14px">
-            <div class="card">
-              <h3>媒体总数</h3>
-              <div class="stat" id="galStatTotal">—</div>
-              <div class="hint" id="galStatEnabled">启用 —</div>
-              <div class="hint" id="galStatMedia">—</div>
-            </div>
-            <div class="card">
-              <h3>通用 / 早安 / 晚安</h3>
-              <div class="stat" id="galStatKind">—</div>
-              <div class="hint">通用 = 早晚都能用</div>
-            </div>
-            <div class="card">
-              <h3>已用过</h3>
-              <div class="stat" id="galStatUsed">—</div>
-              <div class="hint" id="galStatRound">轮转中</div>
-            </div>
-            <div class="card">
-              <h3>占用空间</h3>
-              <div class="stat" id="galStatBytes">—</div>
-              <div class="hint" id="galStatOver">—</div>
-            </div>
-          </div>
-
-          <div class="card" style="margin-bottom: 14px" id="galRetCard">
-            <h3>过期链接自动清除</h3>
-            <div class="gal-line">
-              <label class="hint" style="margin: 0"
-                >最多
-                <input
-                  id="galRetMaxRows"
-                  type="number"
-                  min="100"
-                  max="50000"
-                  step="100"
-                  style="width: 96px"
-                />
-                条</label
-              >
-              <label class="hint" style="margin: 0"
-                >保留
-                <input
-                  id="galRetMaxDays"
-                  type="number"
-                  min="0"
-                  max="365"
-                  style="width: 76px"
-                />
-                天（0 = 不限天数）</label
-              >
-              <label
-                class="kick-check"
-                style="margin: 0"
-                title="后台定时按上面的保留策略清理"
-                ><input type="checkbox" id="galRetAuto" /> 自动清除</label
-              >
-              <label class="hint" style="margin: 0"
-                >每
-                <input
-                  id="galRetInterval"
-                  type="number"
-                  min="5"
-                  max="1440"
-                  style="width: 76px"
-                />
-                分钟检查</label
-              >
-              <button class="btn sm primary" id="galRetSave">保存策略</button>
-            </div>
-            <p class="hint" id="galRetHint">…</p>
-          </div>
-
-          <div class="card" style="margin-bottom: 14px">
-            <h3>媒体基址</h3>
-            <div class="gal-line">
-              <input id="galBase" placeholder="https://bot.example.com" />
-              <button
-                class="btn sm"
-                id="galBaseFill"
-                title="把当前浏览器地址的 origin 填进去"
-              >
-                用当前地址
-              </button>
-              <button class="btn sm primary" id="galBaseSave">保存</button>
-            </div>
-            <p class="hint" id="galBaseHint">
-              本地上传的图存相对路径，发消息时拼上这个基址；QQ
-              平台会自己去下载，所以必须是外网能打开的 https 地址。
-            </p>
-          </div>
-
-          <div class="card" style="margin-bottom: 14px">
-            <div class="gal-line">
-              <select id="galKind" title="这张图给谁用">
-                <option value="both">通用（早晚都用）</option>
-                <option value="morning">只早安</option>
-                <option value="night">只晚安</option>
+            <div class="act-toolbar">
+              <select id="galTypeFilter" title="按媒体类型筛选">
+                <option value="">全部类型</option>
+                <option value="image">图片</option>
+                <option value="video">视频</option>
+                <option value="audio">语音</option>
+                <option value="file">文件</option>
               </select>
-              <label class="btn sm primary" id="galPickLabel"
-                >⬆ 上传本地媒体（图片 / 视频 / 语音 / 文件）
-                <input type="file" id="galFile" multiple hidden />
-              </label>
-              <input
-                id="galUrl"
-                placeholder="或填外链 https://…（图片 / 视频 / 文件都行）"
-                style="min-width: 220px"
-              />
-              <button class="btn sm" id="galUrlAdd">加外链</button>
-              <span class="hint" id="galUploadHint"></span>
-            </div>
-          </div>
-
-          <div class="act-toolbar">
-            <select id="galTypeFilter" title="按媒体类型筛选">
-              <option value="">全部类型</option>
-              <option value="image">图片</option>
-              <option value="video">视频</option>
-              <option value="audio">语音</option>
-              <option value="file">文件</option>
-            </select>
-            <select id="galFilter" title="按用途筛选">
-              <option value="">全部用途</option>
-              <option value="both">通用</option>
-              <option value="morning">早安</option>
-              <option value="night">晚安</option>
-              <option value="media">媒体库（消息附件）</option>
-            </select>
-            <span class="hint grow" id="galToolHint"></span>
-            <label
-              class="kick-check"
-              style="margin: 0"
-              title="全选 / 取消当前列表"
-              ><input type="checkbox" id="galPickAll" /> 全选</label
-            >
-            <span class="hint" id="galPickedCount">已选 0</span>
-            <button
-              class="btn sm primary"
-              id="galCachePicked"
-              title="把勾选的链接型条目下载缓存到磁盘（图片会压缩；视频/语音/文件原样保存）"
-            >
-              ⬇ 缓存到磁盘（选中）
-            </button>
-            <button
-              class="btn sm"
-              id="galCompress"
-              title="把超过 500KB 的图压到 500KB 以内（转 webp，动图缩宽度）"
-            >
-              🗜 压缩大图
-            </button>
-            <button
-              class="btn sm"
-              id="galPrune"
-              title="清理过期媒体链接：链接已过期的直接清，再按保留策略清（只删外链记录，不动本地文件）"
-            >
-              🧹 清理过期链接
-            </button>
-            <button
-              class="btn sm"
-              id="galReset"
-              title="把所有图的用量归零，下次从第一张重新轮"
-            >
-              用量清零
-            </button>
-          </div>
-
-          <div id="galGrid" class="gal-grid">
-            <div class="guild-empty">加载中…</div>
-          </div>
-          <div
-            id="galMoreBar"
-            class="act-toolbar"
-            style="margin-top: 8px; display: none"
-          >
-            <span class="hint grow" id="galMoreHint"></span>
-            <button class="btn sm" id="galMore">加载更多</button>
-          </div>
-
-          <div class="card" style="margin-top: 16px" id="galHistoryCard">
-            <h3>
-              历史资源（消息记录里的媒体）<span
-                class="hint"
-                id="galHistHint"
-                style="margin-left: 6px"
-                >点下面「扫描」把收过的图片 / 视频 / 语音 /
-                文件链接找出来；导入只记链接，之后可在图库勾选「缓存到磁盘」</span
-              >
-            </h3>
-            <div class="act-toolbar" style="margin-top: 0">
-              <button class="btn sm" id="galHistScan">
-                🔍 扫描消息里的媒体
-              </button>
-              <select id="galHistKind" title="导入后的用途">
-                <option value="both">通用（早晚都用）</option>
-                <option value="morning">只早安</option>
-                <option value="night">只晚安</option>
+              <select id="galFilter" title="按用途筛选">
+                <option value="">全部用途</option>
+                <option value="both">通用</option>
+                <option value="morning">早安</option>
+                <option value="night">晚安</option>
+                <option value="media">媒体库（消息附件）</option>
               </select>
-              <button class="btn sm primary" id="galHistImportAll" disabled>
-                全部导入图库（仅链接）
-              </button>
-              <span class="hint" id="galHistStatus"></span>
+              <span class="hint grow" id="galToolHint"></span>
+              <label class="kick-check" style="margin: 0" title="全选 / 取消当前列表"><input type="checkbox" id="galPickAll" /> 全选</label>
+              <span class="hint" id="galPickedCount">已选 0</span>
+              <button class="btn sm primary" id="galCachePicked" title="把勾选的链接型条目下载缓存到磁盘（图片会压缩；视频/语音/文件原样保存）">⬇ 缓存到磁盘（选中）</button>
+              <button class="btn sm" id="galCompress" title="把超过 500KB 的图压到 500KB 以内（转 webp，动图缩宽度）">🗜 压缩大图</button>
+              <button class="btn sm" id="galPrune" title="清理过期媒体链接：链接已过期的直接清，再按保留策略清（只删外链记录，不动本地文件）">🧹 清理过期链接</button>
+              <button class="btn sm" id="galReset" title="把所有图的用量归零，下次从第一张重新轮">用量清零</button>
             </div>
-            <div
-              id="galHistGrid"
-              class="gal-grid"
-              style="margin-top: 10px"
-            ></div>
+
+            <div id="galGrid" class="gal-grid"><div class="guild-empty">加载中…</div></div>
+            <div id="galMoreBar" class="act-toolbar" style="margin-top: 6px; display: none">
+              <span class="hint grow" id="galMoreHint"></span>
+              <button class="btn sm" id="galMore">加载更多</button>
+            </div>
+
+            <div class="card gal-card-panel" id="galHistoryCard" style="margin-top: 8px">
+              <div class="btn-row" style="justify-content: space-between">
+                <h3 style="margin: 0">历史资源（消息记录里的媒体）<span class="hint" id="galHistHint" style="margin-left: 6px">扫描收过的图片 / 视频 / 语音 / 文件链接；导入只记链接，之后可缓存到磁盘</span></h3>
+                <div class="btn-row">
+                  <button class="btn sm" id="galHistScan">🔍 扫描消息里的媒体</button>
+                  <select id="galHistKind" title="导入后的用途" style="width: auto">
+                    <option value="both">通用（早晚都用）</option>
+                    <option value="morning">只早安</option>
+                    <option value="night">只晚安</option>
+                  </select>
+                  <button class="btn sm primary" id="galHistImportAll" disabled>全部导入图库（仅链接）</button>
+                  <span class="hint" id="galHistStatus"></span>
+                </div>
+              </div>
+              <div id="galHistGrid" class="gal-grid" style="margin-top: 8px"></div>
+            </div>
           </div>
         </section>
-
 
         <!-- 消息记录 -->
         <section class="tab" id="tab-messages">
@@ -4595,6 +4494,7 @@
     <script src="/js/activity-core.js"></script>
     <script src="/js/activity-schedule.js"></script>
     <script src="/js/gallery-core.js"></script>
+    <script src="/js/gallery-material.js"></script>
     <script src="/js/gallery-history.js"></script>
     <script src="/js/gallery-memberadmin.js"></script>
     <script src="/js/gallery-qun.js"></script>

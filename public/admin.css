@@ -1164,3 +1164,66 @@
   }
   .mcres-meta { display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--muted); flex-wrap: wrap; margin-top: auto; }
   .mcres-check { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; white-space: nowrap; font-size: 12px; color: var(--muted); cursor: pointer; }
+
+  /* 紧凑排版：压掉卡片/栏目的多余留白，长说明收进 details */
+  .card { padding: 10px 12px; }
+  .card h3 { margin: 0 0 6px; }
+  .hint { margin-top: 3px; line-height: 1.45; }
+  .section { margin-bottom: 10px; }
+  .section > h2 { margin: 0 0 7px; }
+  .grid { gap: 9px; }
+  .stat { font-size: 20px; }
+  .stat.small { font-size: 16px; }
+  .guild-hero { padding: 10px 14px; margin-bottom: 10px; gap: 10px; align-items: flex-start; }
+  .guild-hero .crest { width: 36px; height: 36px; flex-basis: 36px; font-size: 19px; }
+  .guild-hero h2 { font-size: 14px; }
+  .guild-hero .hint { margin: 2px 0 0; line-height: 1.45; }
+  button.btn { padding: 5px 10px; }
+  button.btn.sm { padding: 3px 7px; font-size: 11px; }
+  input, textarea, select { padding: 6px 9px; }
+  .field { margin-bottom: 8px; }
+  .settings-grid .field { margin-bottom: 8px; }
+  textarea { min-height: 64px; }
+  .act-toolbar { gap: 6px; padding: 6px 0; }
+  .table-wrap th, .table-wrap td { padding: 6px 8px; }
+  .guild-empty { padding: 16px; }
+
+  /* 图库：紧凑卡片 + 折叠说明 + 官方素材管理 */
+  .gal-hero {
+    display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; margin-bottom: 9px;
+    background: linear-gradient(100deg, var(--accent-soft), transparent 68%);
+    border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 4px;
+  }
+  .gal-hero .crest {
+    width: 36px; height: 36px; flex: 0 0 36px; display: grid; place-items: center;
+    font-size: 19px; border: 1px solid var(--accent); border-radius: 6px;
+    background: var(--surface); box-shadow: var(--glow);
+  }
+  .gal-hero .grow { flex: 1; min-width: 0; }
+  .gal-hero h2 { margin: 0; font-size: 14px; }
+  .gal-hero .hint { margin: 2px 0 0; }
+  .gal-stats .card { padding: 8px 11px; }
+  .gal-stats .card h3 { font-size: 12px; }
+  .gal-stats .stat { font-size: 18px; }
+  .gal-stats .hint { font-size: 11px; margin-top: 2px; }
+  .gal-card-panel { margin-bottom: 8px; }
+  .gal-doc { margin-top: 5px; font-size: 11px; }
+  .gal-doc summary { cursor: pointer; color: var(--muted); user-select: none; }
+  .gal-doc summary:hover { color: var(--accent); }
+  .gal-doc .hint { margin-top: 5px; }
+  .gal-steps { margin: 6px 0; padding-left: 20px; color: var(--muted); font-size: 11px; line-height: 1.7; }
+  .gal-steps code, .gal-doc code { color: var(--accent); }
+  .gal-opt summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 600; user-select: none; }
+  .gal-opt[open] summary { margin-bottom: 4px; color: var(--text); }
+  .gal-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+  .gal-shot { height: 116px; }
+  .gal-meta { padding: 6px 8px 4px; line-height: 1.4; }
+  .gal-acts { padding: 0 8px 7px; }
+  .gal-mat-list { margin-top: 8px; display: grid; gap: 5px; max-height: 320px; overflow-y: auto; }
+  .gal-mat-row {
+    display: flex; align-items: center; gap: 8px; padding: 5px 8px;
+    border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2); font-size: 11px;
+  }
+  .gal-mat-row img { width: 38px; height: 30px; object-fit: cover; border-radius: 3px; flex: none; background: var(--surface); }
+  .gal-mat-row .grow { min-width: 0; flex: 1; }
+  .gal-mat-row .gal-link { display: inline; font-size: 11px; }

@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2.85.22 (2026-12-28)
+
+- **图库接入 QQ 官方「素材管理」（`qqbot-media://`）**（按官方 20261021 文档）：
+  - 新增「📦 官方素材管理」卡片：展示四步使用流程与限制，支持「⬆ 上传图片到官方素材」（`prepare` → `PUT <presigned_url>` → `complete`，自动登记进图库并复制 Markdown 引用）、「🔄 拉取素材列表」、「导入到图库」（按 URL 去重）、逐条复制引用 / 导入 / 删除释放配额（删除有确认框）。
+  - 后端：`src/materials.ts` 纯规则（格式 / MIME / 大小校验、哈希、Markdown 语法、列表解析），`QQApi` 新增 `prepareMediaImage` / `putMediaImage` / `completeMediaImage` / `listMediaImages` / `deleteMediaImage` / `uploadMediaImage`，图库 `/api/greeting/official-list|upload|import|delete` 与 `/api/greeting/add` 支持 `qqbot-media://` 引用；`preview_url` 仅内存缓存 10 分钟、不落库。
+  - `resolveMediaUrl` 直通 `qqbot-media://`，官方素材可参与早晚安配图轮转（平台自动转存，无需公网媒体基址、无需缓存到磁盘）；卡片显示「📦 官方」标与「复制引用」，隐藏查看/下载/缓存按钮。
+- **后台页面收紧留白**：全局压小卡片 padding / 间距 / 统计字号 / 输入框与按钮内边距，图库长说明与「过期链接自动清除 / 媒体基址」收进「详细说明 / 高级设置」折叠区，官方素材流程可展开查看；整体内容高度明显缩短。
+
 ## 2.85.21 (2026-12-28)
 
 - **新增「群玩法 → 👆 戳一戳」**（完整链路：群命令 + 官方 nudge 自动回应 + 网页配置 + 文档 + 测试）：

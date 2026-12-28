@@ -18,6 +18,7 @@ import { imageSize } from '../../imageSize';
 
 import { COMPRESS_LIMIT_BYTES, formatBytes } from '../../imagecompress';
 import { resolveMediaUrl } from '../greeting';
+import { isOfficialMaterialUrl } from '../../materials';
 
 export interface GreetingApiInput {
   method: string;
@@ -179,8 +180,30 @@ export async function downloadRemote(url: string, limit = MAX_UPLOAD_BYTES): Pro
   }
 }
 
+/** 官方素材的临时预览链接（短时效，仅内存缓存 10 分钟，绝不落库）。 */
+const officialPreviewCache = new Map<string, { previewUrl: string; expiresAt: number }>();
+
+export function rememberOfficialPreview(url: string, previewUrl: string): void {
+  if (!url || !previewUrl) return;
+  officialPreviewCache.set(url, { previewUrl, expiresAt: Date.now() + 10 * 60_000 });
+  if (officialPreviewCache.size > 300) {
+    for (const [key, value] of officialPreviewCache) if (value.expiresAt < Date.now()) officialPreviewCache.delete(key);
+  }
+}
+
+export function officialPreviewOf(url: string): string {
+  const hit = officialPreviewCache.get(url);
+  if (!hit || hit.expiresAt < Date.now()) return '';
+  return hit.previewUrl;
+}
+
+export function clearOfficialPreviews(): void {
+  officialPreviewCache.clear();
+}
+
 export function publicView(row: GreetingImageRow, base: string): Record<string, unknown> {
   const url = resolveMediaUrl(row.path, base);
+  const isOfficial = isOfficialMaterialUrl(row.path);
   const isLocal = String(row.path || '').startsWith('/greetings/');
   const expiresAt = String(row.expiresAt || '');
   const expired = Boolean(expiresAt) && Date.parse(expiresAt.replace(' ', 'T')) < Date.now();
@@ -190,6 +213,9 @@ export function publicView(row: GreetingImageRow, base: string): Record<string, 
     /** 链接型（只记链接、还没缓存到磁盘） vs 本地文件 */
     isLink: !isLocal,
     isLocal,
+    isOfficial,
+    /** 官方素材临时预览地址（仅内存、短时效），前端展示缩略图用 */
+    previewUrl: isOfficial ? officialPreviewOf(row.path) : '',
     expiresAt,
     /** 按估算的过期时间算，已过就是 true（过期后 QQ 链接会打不开，得在过期前缓存到磁盘） */
     linkExpired: expired,

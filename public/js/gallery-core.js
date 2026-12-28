@@ -21,7 +21,11 @@
   function galThumbHtml(row) {
     var src = esc(row.url || row.path || '');
     var mt = String(row.mediaType || 'image');
-    if (mt === 'image') return '<img src="' + src + '" alt="" loading="lazy" referrerpolicy="no-referrer">';
+    if (mt === 'image') {
+      var src = row.isOfficial && !row.previewUrl ? '' : esc(row.previewUrl || row.url || row.path || '');
+      if (!src) return '<span class="gal-media-ico">📦<em>官方素材</em></span>';
+      return '<img src="' + src + '" alt="" loading="lazy" referrerpolicy="no-referrer">';
+    }
     if (mt === 'video') return '<video src="' + src + '" muted preload="metadata" playsinline></video>';
     var ico = mt === 'audio' ? '🎵' : '📎';
     var name = String(row.name || '').split('/').pop();
@@ -119,6 +123,7 @@
   }
 
   function galExpiryText(row) {
+    if (row.isOfficial) return '<br><span class="gal-exp">📦 官方素材 · 滑动 90 天，每次引用顺延</span>';
     // 链接型条目（消息附件链接 / 外链）：显示预计过期时间；本地文件不用显示过期
     if (!row.isLink) return '';
     if (!row.expiresAt) return '<br><span class="gal-exp">链接型（未缓存到磁盘）</span>';
@@ -146,16 +151,17 @@
       + '<option value="night"' + (row.kind === 'night' ? ' selected' : '') + '>晚安</option>'
       + '<option value="media"' + (row.kind === 'media' ? ' selected' : '') + '>媒体库</option>'
       + '</select>';
-    var viewLink = '<a class="btn sm" href="' + esc(galViewUrl(row.id)) + '" target="_blank" rel="noopener noreferrer" title="新窗口打开查看（10 分钟短时签名，视频直接播放）">查看</a>';
-    var downLink = '<a class="btn sm" href="' + esc(galDownloadUrl(row.id)) + '" target="_blank" rel="noopener noreferrer" title="下载到本地（文件名带正确后缀，10 分钟有效）">⬇ 下载</a>';
-    var cacheBtn = row.isLink
+    var viewLink = row.isOfficial ? '' : '<a class="btn sm" href="' + esc(galViewUrl(row.id)) + '" target="_blank" rel="noopener noreferrer" title="新窗口打开查看（10 分钟短时签名，视频直接播放）">查看</a>';
+    var downLink = row.isOfficial ? '' : '<a class="btn sm" href="' + esc(galDownloadUrl(row.id)) + '" target="_blank" rel="noopener noreferrer" title="下载到本地（文件名带正确后缀，10 分钟有效）">⬇ 下载</a>';
+    var copyBtn = row.isOfficial ? '<button class="btn sm" data-act="copyref" data-id="' + row.id + '" title="复制 qqbot-media:// 引用，可直接写进 Markdown 消息">复制引用</button>' : '';
+    var cacheBtn = (row.isLink && !row.isOfficial)
       ? '<button class="btn sm" data-act="cache" data-id="' + row.id + '" title="下载到磁盘并压到 500KB 内（视频/语音/文件原样存）">缓存到磁盘</button>'
       : '';
     var picked = galPicked[row.id] ? ' checked' : '';
     return '<div class="gal-card' + (off ? ' off' : '') + (galPicked[row.id] ? ' picked' : '') + '" data-card-id="' + row.id + '">'
       + '<div class="gal-shot">' + galThumbHtml(row)
       + '<label class="gal-pick-box" title="勾选后可批量缓存到磁盘"><input type="checkbox" class="gal-pick" data-id="' + row.id + '"' + picked + '></label>'
-      + '<span class="gal-badge' + (off ? ' gone' : '') + '">' + (mtLabel !== '图片' ? mtLabel + ' · ' : '') + kindLabel + (off ? ' · 已停用' : '') + '</span></div>'
+      + '<span class="gal-badge' + (off ? ' gone' : '') + '">' + (row.isOfficial ? '📦 官方 · ' : '') + (mtLabel !== '图片' ? mtLabel + ' · ' : '') + kindLabel + (off ? ' · 已停用' : '') + '</span></div>'
       + '<div class="gal-meta"><b>' + dims + '</b>' + big + '<br>' + used
       + galExpiryText(row)
       + (row.lastUsedAt ? '<br>最近：' + esc(row.lastUsedAt.slice(5, 16)) : '')
@@ -163,7 +169,7 @@
       + (row.isLink ? '<br><span class="gal-link" title="' + esc(row.path || '') + '">' + esc(String(row.path || '').slice(0, 60)) + '</span>' : '')
       + '</div>'
       + '<div class="gal-acts">' + kindSel
-      + viewLink + downLink + cacheBtn
+      + viewLink + downLink + copyBtn + cacheBtn
       + '<button class="btn sm" data-act="toggle" data-id="' + row.id + '">' + (off ? '启用' : '停用') + '</button>'
       + '<button class="btn sm danger" data-act="del" data-id="' + row.id + '">删除</button>'
       + '</div></div>';
@@ -261,6 +267,14 @@
       }).then(loadGallery).catch(function (error) { showAlert(error.message, 'err'); });
       return;
     }
+    if (act === 'copyref') {
+      var refRow = galState.images.filter(function (item) { return item.id === id; })[0];
+      var ref = refRow ? (refRow.path || refRow.url || '') : '';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(ref).then(function () { showAlert('已复制官方素材引用'); }).catch(function () { uiPrompt('复制这条官方素材引用', ref); });
+      } else uiPrompt('复制这条官方素材引用', ref);
+      return;
+    }
     if (act === 'cache') {
       cacheGalleryRows([id], btn);
       return;
@@ -331,7 +345,7 @@
 
   $('galUrlAdd').onclick = function () {
     var url = $('galUrl').value.trim();
-    if (!/^https?:\/\//i.test(url)) { showAlert('外链要用 http:// 或 https:// 开头', 'err'); return; }
+    if (!/^https?:\/\//i.test(url) && !/^qqbot-media:\/\/image\/v1\//i.test(url)) { showAlert('外链要用 http:// 或 https:// 开头，或填官方 qqbot-media:// 引用', 'err'); return; }
     api('/api/greeting/add', {
       method: 'POST',
       body: JSON.stringify({ url: url, kind: $('galKind').value || 'both' }),

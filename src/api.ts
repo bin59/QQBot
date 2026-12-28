@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Config } from './config';
 import type { Logger } from './logger';
 import type { TokenManager } from './token';
@@ -26,6 +27,35 @@ export function rfc3339ToLocal(value: string): string {
   const ms = Date.parse(text);
   if (!Number.isFinite(ms)) return '';
   return toMysqlDate(ms);
+}
+
+/** 官方素材管理（POST /v2/media-images/prepare 返回） */
+export interface MediaImagePrepareResult {
+  upload_id: string;
+  presigned_url: string;
+  expires_in: number;
+}
+
+/** 官方素材管理（POST /v2/media-images/complete 返回） */
+export interface MediaImageCompleteResult {
+  image_id: string;
+  url: string;
+  ttl: number;
+  preview_url: string;
+}
+
+/** 官方素材管理（GET /v2/media-images 返回） */
+export interface MediaImageListResult {
+  images: Array<{
+    image_id: string;
+    url: string;
+    file_name: string;
+    preview_url: string;
+    created_at: number;
+    expires_at: number;
+  }>;
+  next_cursor: string;
+  total: number;
 }
 
 export interface FileUploadResult {
@@ -267,6 +297,52 @@ export class QQApi {
       `/v2/groups/${encodeURIComponent(groupOpenid)}/batch_remove_members`,
       { member_openids: memberOpenids.slice(0, 20) },
     );
+  }
+
+  /** 官方素材管理：申请上传（POST /v2/media-images/prepare） */
+  prepareMediaImage(input: { file_name: string; file_size: number; content_type: string; md5: string; sha1: string }): Promise<MediaImagePrepareResult> {
+    return this.request('POST', '/v2/media-images/prepare', input);
+  }
+
+  /** 官方素材管理：用预签名 URL PUT 直传图片二进制，返回 COS ETag（即文件 MD5） */
+  async putMediaImage(presignedUrl: string, buffer: Buffer, contentType: string): Promise<string> {
+    const response = await fetch(presignedUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': contentType },
+      body: new Uint8Array(buffer),
+      signal: AbortSignal.timeout(this.config.requestTimeoutMs),
+    });
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new ApiError(`预签名上传失败 code=${response.status}${text ? `: ${text.slice(0, 160)}` : ''}`, response.status);
+    }
+    return String(response.headers.get('etag') ?? '').replace(/^"|"$/g, '').trim();
+  }
+
+  /** 官方素材管理：完成上传（POST /v2/media-images/complete） */
+  completeMediaImage(uploadId: string, md5: string): Promise<MediaImageCompleteResult> {
+    return this.request('POST', '/v2/media-images/complete', { upload_id: uploadId, md5 });
+  }
+
+  /** 官方素材管理：查询有效图片（GET /v2/media-images） */
+  listMediaImages(cursor = ''): Promise<MediaImageListResult> {
+    return this.request('GET', `/v2/media-images${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`);
+  }
+
+  /** 官方素材管理：删除图片释放配额（DELETE /v2/media-images/{image_id}/delete） */
+  deleteMediaImage(imageId: string): Promise<Record<string, unknown>> {
+    return this.request('DELETE', `/v2/media-images/${encodeURIComponent(imageId)}/delete`);
+  }
+
+  /** 官方素材管理一站式上传：prepare → PUT → complete，返回 qqbot-media:// 引用。 */
+  async uploadMediaImage(fileName: string, contentType: string, buffer: Buffer): Promise<MediaImageCompleteResult> {
+    const md5 = createHash('md5').update(buffer).digest('hex');
+    const sha1 = createHash('sha1').update(buffer).digest('hex');
+    const prepared = await this.prepareMediaImage({
+      file_name: fileName, file_size: buffer.length, content_type: contentType, md5, sha1,
+    });
+    const etag = await this.putMediaImage(prepared.presigned_url, buffer, contentType);
+    return this.completeMediaImage(prepared.upload_id, etag || md5);
   }
 
   private async request<T>(method: string, endpoint: string, body?: unknown): Promise<T> {

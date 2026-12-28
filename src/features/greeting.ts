@@ -1,13 +1,15 @@
 import type { Router } from '../router';
 import type { BotDatabase, GreetingImageRow, GreetingKind } from '../db';
 import { fitImageSize } from '../imageSize';
+import { isOfficialMaterialUrl } from '../materials';
 
 /**
  * 图库（早安 / 晚安配图池）。
  *
  * 关键约束：QQ 的 markdown 插图是「平台自己去下载这个 URL」，
  * 所以图片必须能被公网访问 —— 本机 127.0.0.1 的地址发出去只会变成裂图。
- * 因此库里存的要么是外链（https://…），要么是本站相对路径（/greetings/xxx.webp），
+ * 因此库里存的要么是外链（https://…）、官方素材引用（qqbot-media://image/v1/…），
+ * 要么是本站相对路径（/greetings/xxx.webp），
  * 发送时拼上「媒体基址」（bot_settings 里的 media_base）。
  * 换域名、加反代都只改这一处设置，不用动图片记录。
  */
@@ -54,11 +56,11 @@ export async function setMediaBase(db: BotDatabase, base: string): Promise<strin
   return value;
 }
 
-/** 绝对 URL 直接用；相对路径拼基址；拼不出来返回空串（调用方回退纯文案）。 */
+/** 绝对 URL / 官方 qqbot-media:// 引用直接用；相对路径拼基址；拼不出来返回空串（调用方回退纯文案）。 */
 export function resolveMediaUrl(path: string, base: string): string {
   const raw = String(path ?? '').trim();
   if (!raw) return '';
-  if (/^https?:\/\//i.test(raw)) return raw;
+  if (/^https?:\/\//i.test(raw) || isOfficialMaterialUrl(raw)) return raw;
   const root = String(base ?? '').replace(/\/+$/, '');
   if (!root) return '';
   return `${root}/${raw.replace(/^\/+/, '')}`;
@@ -87,7 +89,7 @@ export async function pickGreeting(
   const row: GreetingImageRow | null = await db.pickGreetingImage(kind);
   if (!row) return null;
   const url = resolveMediaUrl(row.path, base);
-  if (!url || !/^https?:\/\//i.test(url)) return null;
+  if (!url || !/^(https?:\/\/|qqbot-media:\/\/)/i.test(url)) return null;
   const size = fitImageSize(row.width, row.height);
   return {
     id: row.id, url, width: row.width, height: row.height,
@@ -125,7 +127,7 @@ export async function peekGreeting(
   for (const row of rows) {
     if (!row.enabled) continue;
     const url = resolveMediaUrl(row.path, base);
-    if (!url || !/^https?:\/\//i.test(url)) continue;
+    if (!url || !/^(https?:\/\/|qqbot-media:\/\/)/i.test(url)) continue;
     const size = fitImageSize(row.width, row.height);
     usable.push({
       id: row.id, url, width: row.width, height: row.height,

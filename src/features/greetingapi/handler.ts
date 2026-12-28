@@ -18,7 +18,8 @@ import { historyMediaType } from '../../db';
 import { attachmentExpiresAt, msgMediaFilePath } from '../msgmedia';
 import { COMPRESS_LIMIT_BYTES, compressImage, ffmpegAvailable, formatBytes } from '../../imagecompress';
 import { MEDIA_BASE_SETTING, getMediaBase, setMediaBase } from '../greeting';
-import { FALLBACK_EXT, MAX_MEDIA_UPLOAD_BYTES, MAX_UPLOAD_BYTES, MEDIA_LABELS, asKind, decodeBase64, downloadRemote, fail, greetingDir, ok, probeRemote, publicView, readAutoPrune, storeImage, storeMediaFile } from './helpers';
+import { OFFICIAL_MATERIAL_MAX_BYTES, OFFICIAL_MATERIAL_MAX_COUNT, OFFICIAL_MATERIAL_STEPS, OFFICIAL_MATERIAL_TTL_SEC, isOfficialMaterialUrl, normalizeOfficialMaterialFile, officialExpiresAt, officialMaterialHashes, officialMaterialMarkdown, parseOfficialMaterialList } from '../../materials';
+import { FALLBACK_EXT, MAX_MEDIA_UPLOAD_BYTES, MAX_UPLOAD_BYTES, MEDIA_LABELS, asKind, decodeBase64, downloadRemote, fail, greetingDir, ok, probeRemote, publicView, readAutoPrune, rememberOfficialPreview, storeImage, storeMediaFile } from './helpers';
 import type { GreetingApiInput, GreetingApiResult } from './helpers';
 
 export async function handleGreetingApi(input: GreetingApiInput): Promise<GreetingApiResult | null> {
@@ -155,8 +156,15 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
 
   if (method === 'POST' && pathname === '/api/greeting/add') {
     const raw = String(body.url ?? '').trim();
-    if (!/^https?:\/\//i.test(raw)) return fail(400, '外链要用 http:// 或 https:// 开头');
+    if (!/^https?:\/\//i.test(raw) && !isOfficialMaterialUrl(raw)) return fail(400, '外链要用 http:// 或 https:// 开头，或填官方 qqbot-media:// 引用');
     const kind = asKind(body.kind, 'both');
+    if (isOfficialMaterialUrl(raw)) {
+      const row = await db.addGreetingImage({
+        kind, path: raw.slice(0, 500), width: 0, height: 0, bytes: 0,
+        createdBy: 'web:url', mediaType: 'image', name: String(body.name ?? '').slice(0, 255),
+      });
+      return ok({ image: publicView(row, base), extracted: false, stored: 'link', compressed: false, official: true, note: '已记下官方素材引用（qqbot-media://，无需公网基址）' });
+    }
     const fromHistory = String(body.from ?? '') === 'history';
     // 视频 / 语音 / 文件（非图片）只记链接，不下载
     const declaredAdd = String(body.mediaType ?? '').trim().toLowerCase();
@@ -474,6 +482,113 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
       return ok({ mediaBase: saved });
     } catch (error) {
       return fail(400, String((error as Error).message ?? error));
+    }
+  }
+
+  // ---- 官方素材管理（qqbot-media://）----
+  if (method === 'GET' && pathname === '/api/greeting/official-list') {
+    try {
+      const parsed = parseOfficialMaterialList(await input.bot.api.listMediaImages());
+      for (const item of parsed.images) rememberOfficialPreview(item.url, item.previewUrl);
+      const gallery = await db.listGreetingImages('', 2000);
+      const known = new Set(gallery.map((row) => row.path));
+      return ok({
+        images: parsed.images.map((item) => ({ ...item, inGallery: known.has(item.url), markdown: officialMaterialMarkdown(item.url, item.fileName.replace(/\.[^.]+$/, '')) })),
+        total: parsed.total,
+        maxCount: OFFICIAL_MATERIAL_MAX_COUNT,
+        maxBytes: OFFICIAL_MATERIAL_MAX_BYTES,
+        ttlSec: OFFICIAL_MATERIAL_TTL_SEC,
+        steps: OFFICIAL_MATERIAL_STEPS,
+      });
+    } catch (error) {
+      return fail(502, `官方素材列表读取失败：${String((error as Error).message ?? error)}`);
+    }
+  }
+
+  if (method === 'POST' && pathname === '/api/greeting/official-upload') {
+    const fileName = String(body.fileName ?? '').trim();
+    const decoded = decodeBase64(body.data, OFFICIAL_MATERIAL_MAX_BYTES);
+    if (!decoded) return fail(400, '数据不合法，或超过 10MB');
+    const checked = normalizeOfficialMaterialFile(fileName, String(body.contentType ?? ''), decoded.bytes);
+    if ('error' in checked) return fail(400, checked.error);
+    const raw = Buffer.from(decoded.base64, 'base64');
+    const size = imageSize(raw);
+    if (!size || !size.format) return fail(400, '认不出这张图，请上传 png / jpg / gif / webp 图片');
+    try {
+      const { md5, sha1 } = officialMaterialHashes(raw);
+      const prepared = await input.bot.api.prepareMediaImage({
+        file_name: checked.fileName, file_size: raw.length, content_type: checked.contentType, md5, sha1,
+      });
+      const etag = await input.bot.api.putMediaImage(prepared.presigned_url, raw, checked.contentType);
+      const result = await input.bot.api.completeMediaImage(prepared.upload_id, etag || md5);
+      const url = String(result.url ?? '').trim();
+      if (!isOfficialMaterialUrl(url)) return fail(502, '官方没有返回有效的 qqbot-media:// 引用');
+      rememberOfficialPreview(url, String(result.preview_url ?? ''));
+      const row = await db.addGreetingImage({
+        kind: asKind(body.kind, 'both'),
+        path: url,
+        width: size.width, height: size.height, bytes: raw.length,
+        createdBy: 'web:official', mediaType: 'image',
+        name: checked.fileName.slice(0, 255),
+        expiresAt: officialExpiresAt(Date.now() / 1000 + (Number(result.ttl) || OFFICIAL_MATERIAL_TTL_SEC)),
+      });
+      input.log.info('图库上传官方素材', { imageId: result.image_id, id: row.id, name: checked.fileName });
+      return ok({
+        image: publicView(row, base),
+        imageId: String(result.image_id ?? ''),
+        url,
+        ttl: Number(result.ttl) || OFFICIAL_MATERIAL_TTL_SEC,
+        previewUrl: String(result.preview_url ?? ''),
+        markdown: officialMaterialMarkdown(url, checked.fileName.replace(/\.[^.]+$/, ''), size.width, size.height),
+      });
+    } catch (error) {
+      return fail(502, `官方素材上传失败：${String((error as Error).message ?? error)}`);
+    }
+  }
+
+  if (method === 'POST' && pathname === '/api/greeting/official-import') {
+    const all = body.all === true;
+    const ids = Array.isArray(body.imageIds) ? body.imageIds.map((item) => String(item)) : (body.imageId ? [String(body.imageId)] : []);
+    if (!all && ids.length === 0) return fail(400, '缺少要导入的 image_id');
+    try {
+      const parsed = parseOfficialMaterialList(await input.bot.api.listMediaImages());
+      const targets = all ? parsed.images : parsed.images.filter((item) => ids.includes(item.imageId));
+      const kind = asKind(body.kind, 'both');
+      let added = 0;
+      let skipped = 0;
+      for (const item of targets) {
+        rememberOfficialPreview(item.url, item.previewUrl);
+        if (await db.getGreetingImageByPath(item.url)) { skipped += 1; continue; }
+        await db.addGreetingImage({
+          kind, path: item.url, width: 0, height: 0, bytes: 0,
+          createdBy: 'web:official', mediaType: 'image',
+          name: item.fileName.slice(0, 255), expiresAt: item.expiresAtText,
+        });
+        added += 1;
+      }
+      return ok({ added, skipped, total: parsed.total });
+    } catch (error) {
+      return fail(502, `官方素材导入失败：${String((error as Error).message ?? error)}`);
+    }
+  }
+
+  if (method === 'POST' && pathname === '/api/greeting/official-delete') {
+    const imageId = String(body.imageId ?? '').trim();
+    if (!imageId || !/^[A-Za-z0-9_-]+$/.test(imageId)) return fail(400, '缺少合法的 image_id');
+    try {
+      await input.bot.api.deleteMediaImage(imageId);
+      const url = String(body.url ?? '').trim();
+      let removedGallery = 0;
+      if (isOfficialMaterialUrl(url)) {
+        const row = await db.getGreetingImageByPath(url);
+        if (row && row.id) {
+          await db.deleteGreetingImage(row.id);
+          removedGallery = 1;
+        }
+      }
+      return ok({ deleted: true, removedGallery });
+    } catch (error) {
+      return fail(502, `官方素材删除失败：${String((error as Error).message ?? error)}`);
     }
   }
 
