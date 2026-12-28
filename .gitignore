@@ -12,7 +12,6 @@ deploy/sync/
 deploy/deploy.env
 .workbuddy/
 .history/
-scripts/package-patch.sh
 /preview/
 .loomy-skill-learned-*/
 public/mcres-icons/

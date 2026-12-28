@@ -10,14 +10,15 @@ import type { Router } from '../router';
 import type { MessageContext } from '../types';
 import type { Plugin } from '../plugins';
 import type { QQBot } from '../bot';
-import { DEFAULT_POKE_SETTINGS, PokeResponder, normalizePokeSettings, pokeStats, type PokeSettings } from '../poke';
+import { DEFAULT_POKE_SETTINGS, PokeResponder, normalizePokeSettings, pokeStats, type PokeReply, type PokeSettings } from '../poke';
 import { POKE_CATEGORIES } from '../poke-corpus';
+import { clampMuteSeconds, describeMuteError, formatDateTime } from './mute';
 
 export const POKE_HELP = [
   '👆 戳一戳玩法',
   '/戳一戳 —— 随机抽一条回应（也可直接在群里戳机器人）',
   '/戳一戳 测试 —— 跳过冷却抽一条，并显示当前状态',
-  '/戳一戳 状态 —— 查看语料数、冷却、连戳与生效群',
+  '/戳一戳 状态 —— 查看语料数、冷却、连戳禁言与生效群',
   '/戳一戳 列表 [分类] —— 查看启用分类及示例文案',
   '/戳一戳 开|关（管理员）—— 开关本玩法',
 ].join('\n');
@@ -45,6 +46,47 @@ function isNudgeToBot(ctx: MessageContext): boolean {
   return to.is_you === true || to.bot === true;
 }
 
+/**
+ * 连戳达标时真的调用官方禁言 API 禁言戳人者，并写禁言审计；
+ * 机器人不是管理员等失败情况会把「没禁成」如实写进回复，不假装禁言成功。
+ */
+async function applyStreakMute(
+  bot: QQBot,
+  ctx: MessageContext,
+  settings: PokeSettings,
+  reply: PokeReply,
+  fallbackOpenid: string,
+): Promise<string> {
+  if (!settings.streakMuteEnabled || !reply.ok || reply.streak !== settings.streakMuteCount) return reply.text;
+  if (ctx.scene !== 'group' || !ctx.targetOpenid) return reply.text;
+  const memberOpenid = ctx.nudge?.from?.member_openid ?? fallbackOpenid;
+  if (!memberOpenid) return reply.text;
+  const seconds = clampMuteSeconds(settings.streakMuteSeconds);
+  const expireMs = Date.now() + seconds * 1000;
+  try {
+    await bot.api.setGroupMemberMute(ctx.targetOpenid, [{
+      op: 'add',
+      member_openid: memberOpenid,
+      mute_expire_at: new Date(expireMs).toISOString(),
+    }]);
+    await bot.db?.insertMute?.({
+      groupOpenid: ctx.targetOpenid,
+      memberOpenid,
+      memberName: ctx.authorName,
+      action: 'mute',
+      seconds,
+      reason: `戳一戳连戳 ${reply.streak} 下`,
+      operatorOpenid: 'system',
+      operatorName: '戳一戳',
+      expireAt: formatDateTime(expireMs),
+    }).catch?.(() => {});
+    return reply.text;
+  } catch (error) {
+    bot.logger?.warn('戳一戳连戳禁言失败', { error: String(error) });
+    return `${reply.text}\n（没禁成：${describeMuteError(error)}）`;
+  }
+}
+
 /** 官方戳一戳事件插件：只回戳机器人的，返回 true 吃掉消息，避免被当成普通文本闲聊。 */
 export function createPokePlugin(): Plugin {
   return {
@@ -54,15 +96,17 @@ export function createPokePlugin(): Plugin {
       if (!isNudgeToBot(ctx)) return true;
       const settings = pokeSettingsOf(bot);
       const from = ctx.nudge?.from;
+      const userOpenid = from?.member_openid ?? from?.user_openid ?? from?.id ?? ctx.userOpenid;
       const name = from?.member_nickname ?? from?.username ?? ctx.authorName;
       const reply = responder.react({
-        userOpenid: from?.member_openid ?? from?.user_openid ?? from?.id ?? ctx.userOpenid,
+        userOpenid,
         groupOpenid: ctx.scene === 'group' ? ctx.targetOpenid : undefined,
         name,
       });
       if (reply.ok) {
         try {
-          await bot.reply(ctx, reply.text);
+          const text = await applyStreakMute(bot, ctx, settings, reply, userOpenid);
+          await bot.reply(ctx, text);
         } catch (error) {
           bot.logger?.warn('戳一戳回应发送失败', { error: String(error) });
         }
@@ -80,6 +124,7 @@ function statusText(settings: PokeSettings): string {
     `内置文案：${stats.total} 条（启用 ${stats.active} / 屏蔽 ${stats.blocked} / 自定义 ${stats.custom}）· 连戳彩蛋 ${stats.streak} 条`,
     `同人冷却：${settings.cooldownSec} 秒 · 连戳窗口：${settings.streakWindowSec} 秒 · 每群每分钟上限：${settings.groupRateLimit || '不限'}`,
     `连戳递进：${settings.streakEnabled ? '开' : '关'} · 稀有彩蛋：${settings.rareEnabled ? '开' : '关'}`,
+    `连戳禁言：${settings.streakMuteEnabled ? `第 ${settings.streakMuteCount} 下禁言 ${settings.streakMuteSeconds} 秒` : '关'}`,
     '分类：' + stats.byCategory.map((item) => `${item.enabled ? '✅' : '⬜'}${item.label}(${item.count})`).join(' '),
     '后台「群玩法 → 👆 戳一戳」可改文案、屏蔽、冷却与连戳配置。',
   ].join('\n');
@@ -131,10 +176,11 @@ export function registerPokeCommands(router: Router): void {
         if (reply.reason === 'disabled') return '👆 戳一戳暂时关闭了（管理员可在网页后台「群玩法 → 戳一戳」打开）';
         if (reply.reason === 'cooldown') return `……刚回过你啦，歇 ${settings.cooldownSec} 秒再戳～`;
         if (reply.reason === 'rate') return '群里戳得太热闹啦，缓一会儿再回你哦';
-        if (reply.reason === 'group') return '本群还没开启戳一戳（网页后台「群玩法 → 戳一戳」可配生效群）';
+        if (reply.reason === 'group') return '本群还没开启戳一戳（网页后台「群玩法 → 戳一戳」可勾选生效群）';
         return '当前可用文案池是空的，去网页后台打开几个分类或加几条自定义文案吧';
       }
-      return force ? `${reply.text}\n\n（测试模式 · 连戳第 ${reply.streak} 下 · 分类 ${reply.category}）` : reply.text;
+      const text = await applyStreakMute(bot, ctx, settings, reply, ctx.userOpenid);
+      return force ? `${text}\n\n（测试模式 · 连戳第 ${reply.streak} 下 · 分类 ${reply.category}）` : text;
     },
   });
 }

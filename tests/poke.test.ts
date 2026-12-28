@@ -8,7 +8,6 @@ import { POKE_BUILTIN_LINES, POKE_CATEGORIES, POKE_STREAK_LINES } from '../src/p
 import { Router } from '../src/router';
 import { createPokePlugin, registerPokeCommands } from '../src/features/poke';
 import { createMcBridgePlugin } from '../src/features/mcbridge';
-import { DEFAULT_POKE_SETTINGS, normalizePokeSettings } from '../src/poke';
 
 test('内置语料规模与分类：334 条常规 + 20 条连戳彩蛋，12 个分类', () => {
   assert.equal(POKE_BUILTIN_LINES.length, 334);
@@ -182,4 +181,69 @@ test('真实 nudge 不被群服互通误判成 .前缀群指令（基岩昵称 .
   assert.equal(await poke.onMessage!(ctx, bot), true);
   assert.equal(sent.length, 1);
   assert.ok(!sent[0]!.includes('没有自定义指令'));
+});
+
+test('十连戳真的调用官方禁言 API 并写审计，失败时如实提示', async () => {
+  const settings = {
+    ...DEFAULT_POKE_SETTINGS,
+    cooldownSec: 0,
+    groupRateLimit: 0,
+    streakWindowSec: 60,
+    streakMuteEnabled: true,
+    streakMuteCount: 10,
+    streakMuteSeconds: 180,
+  };
+  const mutes: any[] = [];
+  const audits: any[] = [];
+  const sent: string[] = [];
+  const bot: any = {
+    settings: { get: () => ({ poke: settings }), update: async () => ({ ok: true, errors: [], value: {} }) },
+    isAdmin: () => false,
+    logger: { warn() {}, info() {}, debug() {}, error() {} },
+    api: {
+      setGroupMemberMute: async (groupOpenid: string, members: any[]) => {
+        mutes.push({ groupOpenid, members });
+      },
+    },
+    db: { insertMute: async (entry: any) => { audits.push(entry); } },
+    reply: async (_ctx: any, text: string) => { sent.push(text); return { ok: true }; },
+  };
+  const plugin = createPokePlugin();
+  const ctx = (ms: number): any => ({
+    scene: 'group', targetOpenid: 'GMUTE', userOpenid: 'UMUTE', authorName: '德·黎喵',
+    payload: { d: { message_type: 104, nudge: { from: { member_openid: 'UMUTE', member_nickname: '德·黎喵' }, to: { is_you: true, bot: true } } } },
+    nudge: { from: { member_openid: 'UMUTE', member_nickname: '德·黎喵' }, to: { is_you: true, bot: true } },
+    now: ms,
+  });
+  for (let i = 0; i < 9; i += 1) {
+    assert.equal(await plugin.onMessage!(ctx(0), bot), true);
+  }
+  assert.equal(mutes.length, 0, '前 9 下不禁言');
+  assert.equal(await plugin.onMessage!(ctx(0), bot), true);
+  assert.equal(mutes.length, 1, '第 10 下真的禁言');
+  assert.equal(mutes[0].groupOpenid, 'GMUTE');
+  assert.equal(mutes[0].members[0].op, 'add');
+  assert.equal(mutes[0].members[0].member_openid, 'UMUTE');
+  const expireMs = Date.parse(mutes[0].members[0].mute_expire_at);
+  assert.ok(expireMs > Date.now() + 170_000 && expireMs <= Date.now() + 185_000, '禁言约 3 分钟');
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].seconds, 180);
+  assert.ok(sent.at(-1)!.includes('德·黎喵 安静三分钟'));
+
+  // 禁言失败时不能假装成功（换个人让连戳从 1 开始，阈值设为最小 2）
+  bot.api.setGroupMemberMute = async () => { throw new Error('code=11243'); };
+  bot.settings.get = () => ({ poke: { ...settings, streakMuteCount: 2 } });
+  const failCtx = ctx(0);
+  failCtx.targetOpenid = 'G2';
+  failCtx.userOpenid = 'U2';
+  failCtx.authorName = '鱼片';
+  failCtx.nudge.from.member_openid = 'U2';
+  failCtx.nudge.from.member_nickname = '鱼片';
+  failCtx.payload.d.nudge.from.member_openid = 'U2';
+  failCtx.payload.d.nudge.from.member_nickname = '鱼片';
+  await plugin.onMessage!(failCtx, bot);
+  assert.ok(!sent.at(-1)!.includes('没禁成'), '未达标时不提示禁言失败');
+  await plugin.onMessage!(failCtx, bot);
+  assert.equal(mutes.length, 1, '失败不新增成功调用');
+  assert.ok(sent.at(-1)!.includes('没禁成'));
 });

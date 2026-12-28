@@ -383,7 +383,7 @@ export const POKE_STREAK_LINES: PokeStreakSeed[] = [
   { count: 5, text: "Stop！再戳我就要开始记仇了" },
   { count: 6, text: "第六下，手速挺稳啊，练过？" },
   { count: 7, text: "第七下，授予你「手痒王」称号" },
-  { count: 10, text: "十连戳达成，奖励：我安静三分钟" },
+  { count: 10, text: "十连戳达成，奖励：{name} 安静三分钟" },
   { count: 12, text: "十二连，这已经不是问候了，是打卡吧" },
   { count: 15, text: "你是不是把我当戳戳乐了……" },
   { count: 20, text: "行，我认输，你戳赢我了，歇会儿吧" },

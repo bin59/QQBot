@@ -3784,9 +3784,20 @@
                 <div class="field"><label for="pokeGroupRateLimit">每群每分钟上限（条）</label><input id="pokeGroupRateLimit" type="number" min="1" max="100" /></div>
                 <div class="field"><label for="pokeStreakEnabled">连戳递进彩蛋</label><select id="pokeStreakEnabled"><option value="1">开启</option><option value="0">关闭</option></select></div>
                 <div class="field"><label for="pokeRareEnabled">稀有彩蛋（低概率）</label><select id="pokeRareEnabled"><option value="1">开启</option><option value="0">关闭</option></select></div>
+                <div class="field"><label for="pokeStreakMuteEnabled">连戳达标禁言</label><select id="pokeStreakMuteEnabled"><option value="1">开启（真实禁言）</option><option value="0">关闭</option></select></div>
+                <div class="field"><label for="pokeStreakMuteCount">触发连戳次数</label><input id="pokeStreakMuteCount" type="number" min="2" max="1000" /></div>
+                <div class="field"><label for="pokeStreakMuteSeconds">禁言时长（秒，180 = 3 分钟）</label><input id="pokeStreakMuteSeconds" type="number" min="1" max="86400" /></div>
               </div>
               <div class="field"><label>分类启停（权重池）</label><div class="chip-list" id="pokeCatChips"></div></div>
-              <div class="field"><label for="pokeGroups">生效群（一行一个群 OpenID，留空 = 所有群）</label><textarea id="pokeGroups" rows="2"></textarea></div>
+              <div class="field">
+                <label>生效群（勾选生效，一个都不选 = 所有群）</label>
+                <div class="si-groups" id="pokeGroups"><span class="hint">加载中…</span></div>
+                <div class="btn-row" style="margin-top: 4px">
+                  <button class="btn sm" type="button" id="pokeGroupsAll">全选</button>
+                  <button class="btn sm" type="button" id="pokeGroupsNone">清空（所有群）</button>
+                  <span class="hint" id="pokeGroupsHint"></span>
+                </div>
+              </div>
               <div class="btn-row"><button class="btn sm primary" id="pokeSaveBtn" type="button">保存配置</button><button class="btn sm" id="pokeResetBtn" type="button">恢复默认</button><span class="hint" id="pokeSaveHint"></span></div>
             </div>
 

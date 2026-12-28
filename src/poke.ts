@@ -9,7 +9,8 @@
  *   - 分类权重 + 确定性可注入随机；
  *   - 一次抽最多 10 个候选，优先挑最近没发过的，避免连着重复同一句；
  *   - 同一人连戳窗口内累计次数，命中 2/3/5/7/10… 档位切递进文案；
- *   - 同人冷却 + 每群每分钟上限，防刷屏（不拉黑、不禁言）。
+ *   - 同人冷却 + 每群每分钟上限，防刷屏；
+ *   - 连戳达到阈值时由 features/poke.ts 调官方禁言 API 真禁言（默认第 10 下 3 分钟）。
  */
 import {
   POKE_BUILTIN_LINES, POKE_CATEGORIES, POKE_STREAK_LINES,
@@ -29,6 +30,12 @@ export interface PokeSettings {
   streakWindowSec: number;
   /** 是否启用连戳递进彩蛋 */
   streakEnabled: boolean;
+  /** 连戳达标是否真的调用官方 API 禁言戳人者 */
+  streakMuteEnabled: boolean;
+  /** 触发禁言的连戳次数（默认第 10 下） */
+  streakMuteCount: number;
+  /** 禁言时长（秒，默认 180 = 3 分钟） */
+  streakMuteSeconds: number;
   /** 是否启用低概率稀有彩蛋 */
   rareEnabled: boolean;
   /** 每个群每分钟最多回应多少条（0 = 不限） */
@@ -47,6 +54,9 @@ export const DEFAULT_POKE_SETTINGS: PokeSettings = {
   cooldownSec: 5,
   streakWindowSec: 30,
   streakEnabled: true,
+  streakMuteEnabled: true,
+  streakMuteCount: 10,
+  streakMuteSeconds: 180,
   rareEnabled: true,
   groupRateLimit: 12,
   disabledCategories: [],
@@ -106,6 +116,9 @@ export function normalizePokeSettings(raw?: Partial<PokeSettings> | null): PokeS
     cooldownSec: clampInt(input.cooldownSec, DEFAULT_POKE_SETTINGS.cooldownSec, 0, 600),
     streakWindowSec: clampInt(input.streakWindowSec, DEFAULT_POKE_SETTINGS.streakWindowSec, 1, 600),
     streakEnabled: input.streakEnabled === undefined ? DEFAULT_POKE_SETTINGS.streakEnabled : Boolean(input.streakEnabled),
+    streakMuteEnabled: input.streakMuteEnabled === undefined ? DEFAULT_POKE_SETTINGS.streakMuteEnabled : Boolean(input.streakMuteEnabled),
+    streakMuteCount: clampInt(input.streakMuteCount, DEFAULT_POKE_SETTINGS.streakMuteCount, 2, 1000),
+    streakMuteSeconds: clampInt(input.streakMuteSeconds, DEFAULT_POKE_SETTINGS.streakMuteSeconds, 1, 86400),
     rareEnabled: input.rareEnabled === undefined ? DEFAULT_POKE_SETTINGS.rareEnabled : Boolean(input.rareEnabled),
     groupRateLimit: clampInt(input.groupRateLimit, DEFAULT_POKE_SETTINGS.groupRateLimit, 0, 120),
     disabledCategories: asStringList(input.disabledCategories, 20).filter((key): key is PokeCategory => CATEGORY_KEYS.has(key)),

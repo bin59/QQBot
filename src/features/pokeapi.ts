@@ -48,6 +48,7 @@ const POST_PATHS = new Set([
 
 const SETTINGS_KEYS = [
   'enabled', 'groups', 'cooldownSec', 'streakWindowSec', 'streakEnabled',
+  'streakMuteEnabled', 'streakMuteCount', 'streakMuteSeconds',
   'rareEnabled', 'groupRateLimit', 'disabledCategories', 'customLines', 'blockedLines',
 ] as const;
 

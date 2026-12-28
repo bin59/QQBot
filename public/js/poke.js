@@ -6,6 +6,7 @@ var pokeState = {
   stats: null,
   categories: [],
   streaks: [],
+  groups: [],
   disabledCategories: [],
   libPage: 1,
   libSize: 20,
@@ -43,6 +44,27 @@ function renderPokeCategories() {
   });
 }
 
+function renderPokeGroups() {
+  var box = $('pokeGroups');
+  if (!box) return;
+  var picked = new Set((pokeState.settings && pokeState.settings.groups) || []);
+  var known = new Set((pokeState.groups || []).map(function (g) { return g.groupOpenid; }));
+  var extra = Array.from(picked).filter(function (id) { return !known.has(id); })
+    .map(function (id) { return { groupOpenid: id, displayName: '未知群 ' + id.slice(-6) }; });
+  var list = (pokeState.groups || []).concat(extra);
+  if (!list.length) {
+    box.innerHTML = '<span class="hint">还没见到任何群，去「消息记录 / 群目录」刷新一下再选</span>';
+  } else {
+    box.innerHTML = list.map(function (group) {
+      var id = group.groupOpenid;
+      var label = group.displayName || group.name || ('群 ' + id.slice(-6));
+      return '<label title="' + esc(id) + '"><input type="checkbox" value="' + esc(id) + '"' +
+        (picked.has(id) ? ' checked' : '') + '> ' + esc(label) + '</label>';
+    }).join('');
+  }
+  setText('pokeGroupsHint', picked.size ? '已选 ' + picked.size + ' 个群' : '未勾选 = 所有群生效');
+}
+
 function renderPokeConfig() {
   var s = pokeState.settings;
   if (!s) return;
@@ -52,9 +74,26 @@ function renderPokeConfig() {
   setVal('pokeGroupRateLimit', String(s.groupRateLimit));
   setVal('pokeStreakEnabled', s.streakEnabled ? '1' : '0');
   setVal('pokeRareEnabled', s.rareEnabled ? '1' : '0');
-  setVal('pokeGroups', (s.groups || []).join('\n'));
+  setVal('pokeStreakMuteEnabled', s.streakMuteEnabled ? '1' : '0');
+  setVal('pokeStreakMuteCount', String(s.streakMuteCount));
+  setVal('pokeStreakMuteSeconds', String(s.streakMuteSeconds));
   pokeState.disabledCategories = (s.disabledCategories || []).slice();
   renderPokeCategories();
+  renderPokeGroups();
+}
+
+function pokePickedGroups() {
+  var box = $('pokeGroups');
+  return box ? Array.prototype.slice.call(box.querySelectorAll('input[type="checkbox"]:checked'))
+    .map(function (input) { return input.value; }) : [];
+}
+
+async function ensurePokeGroups() {
+  try {
+    var data = await api('/api/groups');
+    pokeState.groups = data.groups || [];
+    renderPokeGroups();
+  } catch (error) { /* 群列表拉取失败时保留已有勾选 */ }
 }
 
 function renderPokeStats() {
@@ -92,6 +131,7 @@ async function loadPoke() {
     pokeState.stats = data.stats;
     pokeState.categories = data.categories || [];
     pokeState.streaks = data.streaks || [];
+    await ensurePokeGroups();
     renderPokeConfig();
     renderPokeStats();
     renderPokeLibCategories();
@@ -177,9 +217,21 @@ async function loadPokeBlocked() {
 
 window.addEventListener('DOMContentLoaded', function () {
   bind('pokeReloadBtn', loadPoke);
+  bind('pokeGroupsAll', function () {
+    var box = $('pokeGroups');
+    if (box) box.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = true; });
+    setText('pokeGroupsHint', box ? '已选 ' + box.querySelectorAll('input[type="checkbox"]:checked').length + ' 个群' : '');
+  });
+  bind('pokeGroupsNone', function () {
+    var box = $('pokeGroups');
+    if (box) box.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = false; });
+    setText('pokeGroupsHint', '未勾选 = 所有群生效');
+  });
+  var groupsBox = $('pokeGroups');
+  if (groupsBox) groupsBox.onchange = function () {
+    setText('pokeGroupsHint', pokePickedGroups().length ? '已选 ' + pokePickedGroups().length + ' 个群' : '未勾选 = 所有群生效');
+  };
   bind('pokeSaveBtn', async function () {
-    var groupsEl = $('pokeGroups');
-    var groups = groupsEl ? groupsEl.value.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean) : [];
     var body = {
       enabled: $('pokeEnabled') ? $('pokeEnabled').value === '1' : true,
       cooldownSec: Number($('pokeCooldownSec') ? $('pokeCooldownSec').value : 5),
@@ -187,7 +239,10 @@ window.addEventListener('DOMContentLoaded', function () {
       groupRateLimit: Number($('pokeGroupRateLimit') ? $('pokeGroupRateLimit').value : 12),
       streakEnabled: $('pokeStreakEnabled') ? $('pokeStreakEnabled').value === '1' : true,
       rareEnabled: $('pokeRareEnabled') ? $('pokeRareEnabled').value === '1' : true,
-      groups: Array.from(new Set(groups)),
+      streakMuteEnabled: $('pokeStreakMuteEnabled') ? $('pokeStreakMuteEnabled').value === '1' : true,
+      streakMuteCount: Number($('pokeStreakMuteCount') ? $('pokeStreakMuteCount').value : 10),
+      streakMuteSeconds: Number($('pokeStreakMuteSeconds') ? $('pokeStreakMuteSeconds').value : 180),
+      groups: Array.from(new Set(pokePickedGroups())),
       disabledCategories: pokeState.disabledCategories.slice(),
     };
     try {
@@ -196,6 +251,7 @@ window.addEventListener('DOMContentLoaded', function () {
       pokeState.stats = data.stats;
       pokeState.categories = data.categories || pokeState.categories;
       renderPokeStats();
+      renderPokeGroups();
       setText('pokeSaveHint', '已保存，立即生效');
       showAlert('戳一戳配置已保存');
       await Promise.all([loadPokeLibrary(), loadPokeBlocked()]);
