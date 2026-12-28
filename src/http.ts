@@ -35,6 +35,7 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: '/mcres-icons/*', auth: 'public', handler: routes_static.getMcresIconWildcard },
   { method: 'GET', pattern: '/bot-card.png', auth: 'public', handler: routes_static.getBotCardpng },
   { method: 'GET', pattern: '/welcome-card.png', auth: 'public', handler: routes_static.getWelcomeCardpng },
+  { method: 'GET', pattern: '/mc-items/*', auth: 'public', handler: routes_static.getMcItemsWildcard },
   { method: 'GET', pattern: '/admin.css', auth: 'public', handler: routes_static.getAdmincss },
   { method: 'GET', pattern: '/js/*.js', auth: 'public', handler: routes_static.getAdmincss },
   // 玩家档案：皮肤材质 + QQBot 原生接口（查询逻辑移植自 BlockJournal）

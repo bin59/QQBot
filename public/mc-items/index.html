@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minecraft 全物品查询 · Java 26.4.1</title>
+<style>
+  :root {
+    --bg: #f2eee4; --surface: #fffdf8; --border: #e2dac8;
+    --text: #2f2d27; --muted: #7a7568; --accent: #5c9e52; --wood: #c88a3b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 7px; display: grid; place-items: center;
+    background: linear-gradient(180deg, #79be5d 0 36%, #7b5635 36% 100%);
+    border: 1px solid #5f8f4a; box-shadow: inset 0 2px 0 rgba(255,255,255,.25);
+    image-rendering: pixelated;
+  }
+  .logo svg { width: 24px; height: 24px; image-rendering: pixelated; }
+  h1 { margin: 0; font-size: 16px; letter-spacing: .01em; }
+  .sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+  .badge {
+    font-size: 11px; padding: 3px 9px; border-radius: 999px;
+    background: #e6f1e2; color: #437a3b; font-weight: 600; white-space: nowrap;
+  }
+  .spacer { flex: 1; }
+  .head-btn {
+    padding: 7px 12px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface); font-size: 12px; color: var(--text); cursor: pointer; white-space: nowrap;
+  }
+  .head-btn:hover { border-color: var(--accent); }
+  main { flex: 1; min-height: 0; padding: 14px 20px 20px; display: flex; }
+  mc-item-search { flex: 1; min-height: 0; }
+  body.embed header { display: none; }
+  body.embed main { padding: 0; }
+  dialog {
+    border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+    background: var(--surface); color: var(--text); width: min(560px, 92vw);
+    box-shadow: 0 12px 40px rgba(50,40,25,.18);
+  }
+  dialog::backdrop { background: rgba(35,32,26,.35); }
+  dialog h2 { margin: 0 0 4px; font-size: 15px; }
+  dialog p { margin: 0 0 14px; font-size: 12px; color: var(--muted); }
+  .code-label { font-size: 12px; font-weight: 600; margin: 12px 0 5px; }
+  pre {
+    margin: 0; padding: 10px 12px; border-radius: 8px; background: #f0ebdf;
+    border: 1px solid var(--border); font: 12px/1.55 ui-monospace, Consolas, monospace;
+    white-space: pre-wrap; word-break: break-all;
+  }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges">
+          <rect x="0" y="0" width="16" height="5" fill="#89c964"/>
+          <rect x="0" y="5" width="16" height="11" fill="#8a623c"/>
+          <rect x="2" y="7" width="3" height="3" fill="#73502f"/><rect x="10" y="9" width="3" height="3" fill="#73502f"/>
+          <rect x="3" y="0" width="2" height="2" fill="#a3dc7e"/><rect x="11" y="1" width="2" height="2" fill="#a3dc7e"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Minecraft 全物品查询</h1>
+        <div class="sub">原版物品属性速查 · 离线可用 · 零依赖</div>
+      </div>
+    </div>
+    <span class="badge">Java Edition 26.4.1 · 1686 物品</span>
+    <span class="spacer"></span>
+    <button class="head-btn" id="embedBtn" type="button">嵌入代码</button>
+  </header>
+  <main><mc-item-search id="search"></mc-item-search></main>
+
+  <dialog id="dlg">
+    <h2>嵌入到你的网页</h2>
+    <p>以下两种方式都无需服务器、无需构建，直接复制即可。</p>
+    <div class="code-label">方式一 · iframe 嵌入（最省事，样式完全隔离）</div>
+    <pre id="codeIframe"></pre>
+    <div class="code-label">方式二 · Web Component（可监听选中事件，需与 js 同目录或改绝对路径）</div>
+    <pre id="codeScript"></pre>
+    <div class="dialog-actions">
+      <button class="head-btn" id="copyIframe" type="button">复制 iframe</button>
+      <button class="head-btn" id="copyScript" type="button">复制组件代码</button>
+      <button class="head-btn" id="closeDlg" type="button">关闭</button>
+    </div>
+  </dialog>
+
+  <script src="./mc-item-search.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const el = document.getElementById('search');
+    if (params.get('embed') === '1') {
+      document.body.classList.add('embed');
+      el.setAttribute('embed', '');
+    }
+    for (const k of ['lang', 'category', 'query', 'theme', 'compact']) {
+      const v = params.get(k);
+      if (v) el.setAttribute(k, v);
+    }
+    el.addEventListener('mc-item-select', e => {
+      // 宿主页面可在此接收选中物品：console.log(e.detail.item)
+    });
+
+    const origin = location.href.split('#')[0].split('?')[0];
+    document.getElementById('codeIframe').textContent =
+      `<iframe src="${origin}?embed=1" style="width:100%;height:680px;border:0;border-radius:10px" loading="lazy"></iframe>`;
+    document.getElementById('codeScript').textContent =
+      `<script src="./mc-item-search.js"><\/script>\n<mc-item-search lang="zh"></mc-item-search>\n<script>\n  document.querySelector('mc-item-search')\n    .addEventListener('mc-item-select', e => console.log(e.detail.item));\n<\/script>`;
+    const copy = text => {
+      if (navigator.clipboard) navigator.clipboard.writeText(text);
+      else { const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+    };
+    const dlg = document.getElementById('dlg');
+    document.getElementById('embedBtn').onclick = () => dlg.showModal();
+    document.getElementById('closeDlg').onclick = () => dlg.close();
+    document.getElementById('copyIframe').onclick = () => copy(document.getElementById('codeIframe').textContent);
+    document.getElementById('copyScript').onclick = () => copy(document.getElementById('codeScript').textContent);
+  </script>
+</body>
+</html>

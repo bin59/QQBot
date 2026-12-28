@@ -137,6 +137,9 @@
               <button class="nav-item" data-tab="mcres" title="资源导航">
                 <span class="ico">🔗</span><span class="lbl">资源导航</span>
               </button>
+              <button class="nav-item" data-tab="mcitems" title="全物品查询">
+                <span class="ico">🔎</span><span class="lbl">全物品查询</span>
+              </button>
             </div>
           </div>
           <button class="nav-item" data-tab="gallery" title="图库">
@@ -3975,6 +3978,54 @@
           </div>
         </section>
 
+        <!-- MC工具与资源 · 全物品查询 -->
+        <section class="tab" id="tab-mcitems">
+          <div class="section">
+            <h2>MC工具与资源 · 全物品查询</h2>
+            <div class="card">
+              <p class="hint" style="margin: 0 0 8px">
+                Minecraft Java 26.4.1 原版全物品查询：1686 个物品、1247 张贴图、中英双语、分类筛选与属性速查；页面零依赖、离线可用。
+              </p>
+              <p class="hint" style="margin: 0 0 10px">
+                默认嵌入数据服内置的独立网页 <span class="mono">/mc-items/index.html?embed=1</span>；也可以填云端服务器上的单独网页地址（例如 <span class="mono">https://mc-items.你的域名/?embed=1</span>）。后台是 HTTPS 时只能嵌 <span class="mono">https://</span> 地址，<span class="mono">http://</span> 会被浏览器按混合内容拦下。
+              </p>
+              <div class="mcsm-bar">
+                <input
+                  id="mcitemsUrlInput"
+                  type="text"
+                  placeholder="留空用内置副本，或填 https://mc-items.你的域名/?embed=1"
+                  spellcheck="false"
+                  autocomplete="off"
+                />
+                <button class="btn sm primary" id="mcitemsSave">保存并加载</button>
+                <button class="btn sm" id="mcitemsReload">↻ 刷新</button>
+                <button class="btn sm" id="mcitemsOpen">↗ 新窗口打开</button>
+                <button class="btn sm" id="mcitemsFull">⛶ 全屏</button>
+                <span class="hint" id="mcitemsHint" style="margin: 0"></span>
+              </div>
+            </div>
+          </div>
+          <div class="mcsm-wrap" id="mcitemsWrap">
+            <button
+              class="btn sm"
+              id="mcitemsExit"
+              hidden
+              style="position: absolute; top: 10px; right: 10px; z-index: 2"
+            >
+              退出全屏（Esc）
+            </button>
+            <iframe
+              id="mcitemsFrame"
+              title="Minecraft 全物品查询"
+              src="about:blank"
+              referrerpolicy="no-referrer"
+              allow="fullscreen; clipboard-read; clipboard-write"
+              hidden
+            ></iframe>
+            <div class="mcsm-empty" id="mcitemsEmpty">加载中…</div>
+          </div>
+        </section>
+
         <!-- 命令统计 -->
         <section class="tab" id="tab-usage">
           <div class="section">
@@ -4503,6 +4554,7 @@
     <script src="/js/poke.js"></script>
     <script src="/js/send.js"></script>
     <script src="/js/mcres.js"></script>
+    <script src="/js/mcitems.js"></script>
     <script src="/js/main.js"></script>
   </body>
 </html>

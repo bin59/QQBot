@@ -68,6 +68,8 @@ export interface ServerInfoSettings {
   groups: string[];
   /** 后台「服务器 → MCSM 面板」要内嵌的 MCSManager 地址，空串表示不嵌。 */
   mcsmUrl: string;
+  /** 后台「MC工具与资源 → 全物品查询」要内嵌的云端网页地址，空串表示用内置静态副本。 */
+  mcItemsUrl: string;
 }
 
 /** 群服互通模板默认值：`{server}` `{player}` `{message}` 等占位符在发消息时替换。 */
@@ -272,7 +274,7 @@ export function defaultSettings(config: Config): RuntimeSettings {
     games: defaultGameSettings(),
     repeat: { ...DEFAULT_REPEAT_SETTINGS },
     wordcloud: { blocked: [...DEFAULT_WORDCLOUD_BLOCKED] },
-    serverInfo: { groups: [], mcsmUrl: '' },
+    serverInfo: { groups: [], mcsmUrl: '', mcItemsUrl: '' },
     mcBridge: { enabled: true, heartbeatSec: DEFAULT_BRIDGE_HEARTBEAT, servers: [] },
     funDigest: { enabled: false, time: DEFAULT_FUN_DIGEST_TIME, groups: [] },
     guide: { title: DEFAULT_GUIDE_TITLE, intro: DEFAULT_GUIDE_INTRO },

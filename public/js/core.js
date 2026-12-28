@@ -297,7 +297,8 @@
     usage: ['命令统计', '每条命令的调用记录'],
     logs: ['运行日志', 'MySQL + 按天文件双存档，可按级别、关键词、时间检索'],
     settings: ['参数设置', '闲聊 / 大模型 / 小游戏 / 自动禁言 / 词云屏蔽词参数（可改，即时生效）'],
-    mcres: ['MC工具与资源', 'MC 工具 / 文档 / 社区导航：分类小卡片，可搜索、可后台增删改']
+    mcres: ['MC工具与资源', 'MC 工具 / 文档 / 社区导航：分类小卡片，可搜索、可后台增删改'],
+    mcitems: ['全物品查询', 'Minecraft 全物品查询：1686 个原版物品 / 1247 张图标，搜索筛选与属性速查']
   };
 
   var SV_TITLES = {
@@ -318,7 +319,7 @@
     send: 'chat', messages: 'chat', events: 'chat', ai: 'chat',
     activity: 'play', schedule: 'play', members: 'play', gacha: 'play', favor: 'play', fortune: 'play', fun: 'play', welcome: 'play', soup: 'play', poke: 'play',
     settings: 'settings', runtime: 'settings', commands: 'settings', custom: 'settings', rules: 'settings', usage: 'settings', countdown: 'settings', datareset: 'settings',
-    mcres: 'mctools'
+    mcres: 'mctools', mcitems: 'mctools'
   };
   var NAV_COLLAPSED_KEY = 'qqbot.navCollapsed';
 
@@ -578,6 +579,7 @@
     if (name === 'settings') { loadOverview(); loadSettings(); }
     if (name === 'runtime') loadOverview();
     if (name === 'mcres') loadMcres();
+    if (name === 'mcitems') loadMcItems();
   }
 
 

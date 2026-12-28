@@ -190,6 +190,35 @@ export async function getWelcomeCardpng(this: LocalHttpServer, ctx: RouteContext
         return;
 }
 
+export async function getMcItemsWildcard(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url } = ctx;
+        const name = decodeURIComponent(url.pathname.slice('/mc-items/'.length));
+        if (name !== 'index.html' && name !== 'mc-item-search.js') {
+          json(res, 404, { ok: false, error: '资源不存在' });
+          return;
+        }
+        const candidates = [
+          path.resolve(process.cwd(), 'public', 'mc-items', name),
+          path.resolve(__dirname, '..', 'public', 'mc-items', name),
+        ];
+        const file = candidates.find((item) => fs.existsSync(item));
+        if (!file) {
+          json(res, 404, { ok: false, error: '全物品查询资源不存在' });
+          return;
+        }
+        const cached = assetFromFile(file);
+        if (!cached) {
+          json(res, 404, { ok: false, error: '全物品查询资源不存在' });
+          return;
+        }
+        sendTextAsset(
+          req, res, cached,
+          name === 'index.html' ? 'text/html; charset=utf-8' : 'application/javascript; charset=utf-8',
+          name === 'index.html' ? 'no-cache' : 'public, max-age=604800',
+        );
+        return;
+}
+
 export async function getAdmincss(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
   const { req, res, url, method } = ctx;
         const asset = url.pathname.slice(1);

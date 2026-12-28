@@ -25,6 +25,7 @@ export function applySettingsPatch(
     serverInfo: {
       groups: [...(current.serverInfo?.groups ?? [])],
       mcsmUrl: current.serverInfo?.mcsmUrl ?? '',
+      mcItemsUrl: current.serverInfo?.mcItemsUrl ?? '',
     },
     mcBridge: {
       enabled: current.mcBridge?.enabled !== false,
@@ -193,6 +194,20 @@ export function applySettingsPatch(
       errors.push('MCSM 面板地址需要以 http:// 或 https:// 开头，不能带空格且不超过 500 字');
     } else {
       next.serverInfo.mcsmUrl = rawUrl.replace(/\/+$/, '');
+    }
+  }
+
+  // 全物品查询嵌入地址：空串表示使用数据服内置静态副本 /mc-items/index.html?embed=1
+  if (serverInfo.mcItemsUrl !== undefined) {
+    const rawUrl = String(serverInfo.mcItemsUrl ?? '').trim();
+    if (!rawUrl) {
+      next.serverInfo.mcItemsUrl = '';
+    } else if (rawUrl.startsWith('/mc-items/')) {
+      next.serverInfo.mcItemsUrl = rawUrl;
+    } else if (rawUrl.length > 500 || !/^https?:\/\/[^\s]+$/i.test(rawUrl)) {
+      errors.push('全物品查询地址需要以 http://、https:// 或 /mc-items/ 开头，不能带空格且不超过 500 字');
+    } else {
+      next.serverInfo.mcItemsUrl = rawUrl.replace(/\/+$/, '');
     }
   }
 
