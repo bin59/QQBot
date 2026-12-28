@@ -89,10 +89,11 @@ async function main(): Promise<void> {
 
     registerAllCommands(bot, account.config, database, logger);
     bot.plugins.push(
+      // 官方戳一戳（message_type=104）：必须排在最前。其 content 是「昵称戳了戳你」，
+      // 基岩昵称常以命令前缀开头（如 .Dsy2333520），晚于群服互通会被误判成 .指令
+      createPokePlugin(),
       createMcBridgePlugin(mcBridgeHub, database, logger),
       createCustomCommandPlugin(database, logger),
-      // 官方戳一戳（message_type=104）：只回戳自己的，排在闲聊 / AI 前面
-      createPokePlugin(),
       createModerationPlugin(database, logger),
       // 只 @机器人 没写别的 → 发欢迎卡（介绍 + 图 + 分类按钮），要排在闲聊 / AI 前面
       createGuidePlugin(database, logger),

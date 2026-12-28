@@ -764,7 +764,7 @@ npm run build && node scripts/gen-cards.cjs
 
 **戳一戳互动（2.85.21 新增）**：内置 **334 条**常规回应 + **20 条**连戳递进彩蛋，分 12 类（傲娇嘴硬 / 软萌卖乖 / 沙雕整活 / MC 服务器 / 催话接话 / 猫娘日常 / 冷笑话·谐音 / 游戏·二次元 / 干饭·摸鱼 / 日常·寒暄 / 稀有彩蛋 / 动作·反戳）。
 
-- **自动触发**：官方 `GROUP_AT_MESSAGE_CREATE` / `C2C_MESSAGE_CREATE` 的 `message_type=104` + `nudge`（`nudge.to.is_you` 或 `bot: true`）才回，只回戳自己的；`createPokePlugin()` 排在闲聊 / AI 前，并吃掉 nudge 消息避免当成普通文本。
+- **自动触发**：官方 `GROUP_AT_MESSAGE_CREATE` / `C2C_MESSAGE_CREATE` 的 `message_type=104` + `nudge`（`nudge.to.is_you` 或 `bot: true`）才回，只回戳自己的；`createPokePlugin()` 排在**所有群消息插件最前**（含群服互通、自定义命令与闲聊 / AI），并吃掉 nudge 消息；`mcbridge` 插件也显式跳过 `message_type=104`，避免基岩昵称以命令前缀开头（如 `.Dsy2333520戳了戳你`）时被误判成群指令。
 - **手动触发**：`/戳一戳`（别名 `/戳戳`、`/poke`）抽一条；`测试` 跳过冷却、`状态` 看配置、`列表` 看分类、管理员 `开|关` 开关。
 - **抽选与防刷**：分类权重 + 一次最多 10 次去重抽选，避开最近 8 条；同人冷却（默认 5 秒）、连戳窗口（默认 30 秒）、每群每分钟上限（默认 12 条）防刷屏，不拉黑不禁言；连戳到 2/3/5/7/10/12/15/20/30/50/100 下切递进文案。支持 `{name}` / `{count}` 占位符。
 - **配置**：`RuntimeSettings.poke = { enabled, groups, cooldownSec, streakWindowSec, streakEnabled, rareEnabled, groupRateLimit, disabledCategories, customLines, blockedLines }`，网页后台「群玩法 → 👆 戳一戳」可改，保存即时生效；不落新表，纯规则在 `src/poke.ts`，语料在 `src/poke-corpus.ts`。

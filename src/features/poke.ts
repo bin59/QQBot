@@ -32,11 +32,17 @@ export function pokeSettingsOf(bot: QQBot): PokeSettings {
   return settings;
 }
 
+function isNudgeEvent(ctx: MessageContext): boolean {
+  const data = ctx.payload?.d as { message_type?: number } | undefined;
+  return data?.message_type === 104;
+}
+
 function isNudgeToBot(ctx: MessageContext): boolean {
-  const data = ctx.payload?.d as { message_type?: number; nudge?: { to?: { is_you?: boolean; bot?: boolean } } } | undefined;
-  if (data?.message_type !== 104 || !data.nudge) return false;
+  const data = ctx.payload?.d as { nudge?: { to?: { is_you?: boolean; bot?: boolean } } } | undefined;
+  const to = ctx.nudge?.to ?? data?.nudge?.to;
+  if (!to) return false;
   if (ctx.scene === 'c2c') return true;
-  return data.nudge.to?.is_you === true || data.nudge.to?.bot === true;
+  return to.is_you === true || to.bot === true;
 }
 
 /** 官方戳一戳事件插件：只回戳机器人的，返回 true 吃掉消息，避免被当成普通文本闲聊。 */
@@ -44,8 +50,7 @@ export function createPokePlugin(): Plugin {
   return {
     name: 'poke',
     async onMessage(ctx, bot) {
-      const data = ctx.payload?.d as { message_type?: number } | undefined;
-      if (data?.message_type !== 104) return false;
+      if (!isNudgeEvent(ctx)) return false;
       if (!isNudgeToBot(ctx)) return true;
       const settings = pokeSettingsOf(bot);
       const from = ctx.nudge?.from;

@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2.85.24 (2026-12-28)
+
+- **修复「戳一戳」两项线上问题**：
+  - **游戏群 nudge 被误判为群指令**：官方 `message_type=104` 的 `content` 是「昵称戳了戳你」，基岩昵称以群服互通命令前缀开头（如 `.Dsy2333520`）时会命中 `.指令` 解析并回复「没有自定义指令」。将 `createPokePlugin()` 提到所有群消息插件最前，`mcbridge` 插件显式跳过 `message_type=104`，`isNudgeToBot` 优先取 `ctx.nudge.to`，并补基岩昵称场景的回归测试。
+  - **后台「群玩法 → 👆 戳一戳」加载失败**：`public/js/poke.js` 与页面 DOM 元素 ID 不一致导致 `Cannot set properties of null (setting 'value')`。按现有页面重写前端脚本（统计卡 / 配置保存 / 分类启停 / 生效群 / 预览 / 自定义文案 / 文案库筛选分页 / 屏蔽清单），所有 DOM 读写加空值保护；文案库状态筛选与后端对齐。
+  - **顺带修复后台脚本加载顺序**：`activity-schedule.js` 调整到 `activity-core.js` 之前加载，避免页面初始化时 `saveSchedule / resetSchForm / syncSchSpecPlaceholder` 未定义报错；无头浏览器实测零异常。
+  - 同步更新 README 功能说明。
+
 ## 2.85.23 (2026-12-28)
 
 - **「🧰 MC工具与资源」新增「🔎 全物品查询」**（`?tab=mcitems`）：iframe 嵌入 Minecraft 全物品查询独立网页（Java Edition 26.4.1，1686 个原版物品、1247 张内联贴图，中英双语 / 分类筛选 / 属性速查，零依赖离线可用）。

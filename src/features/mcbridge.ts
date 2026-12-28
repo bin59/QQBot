@@ -311,6 +311,10 @@ export function createMcBridgePlugin(hub: McBridgeHub, db: BotDatabase, logger: 
       hub.setEventHandler(handleEvent);
     },
     async onMessage(ctx: MessageContext, bot: QQBot): Promise<boolean> {
+      // 官方戳一戳（message_type=104）：content 是「昵称戳了戳你」，昵称以命令前缀开头
+      // （如基岩 .xxx）时会被误判成群指令，直接跳过交由最前面的 poke 插件处理
+      const msgData = ctx.payload?.d as { message_type?: number } | undefined;
+      if (msgData?.message_type === 104 || ctx.nudge) return false;
       // 只处理已配置（且没被停用）的群
       const mapped = configs().filter((item) => item.groupOpenid === ctx.targetOpenid && item.enabled !== false);
       if (ctx.scene !== 'group' || mapped.length === 0) return false;

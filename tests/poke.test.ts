@@ -7,6 +7,7 @@ import {
 import { POKE_BUILTIN_LINES, POKE_CATEGORIES, POKE_STREAK_LINES } from '../src/poke-corpus';
 import { Router } from '../src/router';
 import { createPokePlugin, registerPokeCommands } from '../src/features/poke';
+import { createMcBridgePlugin } from '../src/features/mcbridge';
 import { DEFAULT_POKE_SETTINGS, normalizePokeSettings } from '../src/poke';
 
 test('内置语料规模与分类：334 条常规 + 20 条连戳彩蛋，12 个分类', () => {
@@ -137,4 +138,48 @@ test('命令与插件：/戳一戳 与官方 nudge 事件都能抽回应，且�
   assert.ok(String(test).includes('测试模式'));
   const cooldown = await cmd.handler({ ctx, bot, rawArgs: '' } as any);
   assert.ok(String(cooldown).includes('刚回过你啦'));
+});
+
+test('真实 nudge 不被群服互通误判成 .前缀群指令（基岩昵称 .Dsy2333520）', async () => {
+  const data = {
+    message_type: 104,
+    content: '.Dsy2333520戳了戳你',
+    nudge: {
+      from: { member_openid: 'U1', member_nickname: '.Dsy2333520' },
+      to: { is_you: true, bot: true },
+      action: '戳一戳',
+    },
+  };
+  const ctx: any = {
+    scene: 'group', targetOpenid: 'G9', userOpenid: 'U9', authorName: '.Dsy2333520',
+    content: data.content, rawContent: data.content,
+    payload: { d: data }, nudge: data.nudge,
+  };
+  const sent: string[] = [];
+  const logger: any = { warn() {}, info() {}, debug() {}, error() {} };
+  const bot: any = {
+    settings: {
+      get: () => ({
+        poke: DEFAULT_POKE_SETTINGS,
+        mcBridge: {
+          servers: [{ id: 'S1', name: '无规则', groupOpenid: 'G9', enabled: true, mcCommandsEnabled: true, mcCommandPrefix: '.' }],
+        },
+      }),
+    },
+    isAdmin: () => false,
+    logger,
+    reply: async (_c: any, text: string) => { sent.push(text); return { ok: true }; },
+  };
+  const hub: any = {
+    setEventHandler() {},
+    runCommand() { throw new Error('nudge 不应触发 MC 指令'); },
+  };
+  // 即使插件顺序反了，群服互通也必须显式跳过 nudge
+  const mc = createMcBridgePlugin(hub, {} as any, logger);
+  mc.setup?.(bot);
+  assert.equal(await mc.onMessage!(ctx, bot), false);
+  const poke = createPokePlugin();
+  assert.equal(await poke.onMessage!(ctx, bot), true);
+  assert.equal(sent.length, 1);
+  assert.ok(!sent[0]!.includes('没有自定义指令'));
 });
