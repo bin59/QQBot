@@ -135,16 +135,197 @@
     updateSendFields();
   };
 
+  // ---- 发消息·自定义彩字：Canvas 实时预览 → 导出 PNG（msg_type=7） ----
+  var customCanvas = $('customCanvas');
+
+  function customFont(size, bold) {
+    return (bold ? 'bold ' : '') + size + 'px "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
+  }
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function readCustomCfg() {
+    return {
+      text: $('customText').value.replace(/\r/g, ''),
+      size: Math.max(8, Number($('customSize').value) || 96),
+      pad: Math.max(0, Number($('customPad').value) || 48),
+      radius: Math.max(0, Number($('customRadius').value) || 0),
+      color: $('customColor').value || '#ffffff',
+      color2: $('customColor2').value || '#5abeff',
+      bg: $('customBg').value || '#e62828',
+      bg2: $('customBg2').value || '#1e5ac8',
+      strokeColor: $('customStrokeColor').value || '#ffb400',
+      bold: $('customBold').checked,
+      shadow: $('customShadow').checked,
+      stroke: $('customStroke').checked,
+      gradient: $('customGradient').checked,
+      rainbow: $('customRainbow').checked,
+      bgGradient: $('customBgGradient').checked,
+      transparent: $('customTransparent').checked,
+    };
+  }
+
+  function drawCustomPreview() {
+    if (!customCanvas) return;
+    var cfg = readCustomCfg();
+    var lines = cfg.text.split('\n');
+    if (!lines.length) lines = [''];
+
+    // 用基准尺寸量宽度，再整体乘 scale 导出高清图
+    var measure = document.createElement('canvas').getContext('2d');
+    measure.font = customFont(cfg.size, cfg.bold);
+    var maxW = 0;
+    lines.forEach(function (line) {
+      maxW = Math.max(maxW, measure.measureText(line).width);
+    });
+    maxW = Math.max(maxW, cfg.size);
+    var lineH = Math.round(cfg.size * 1.3);
+    var W = Math.ceil(maxW + cfg.pad * 2);
+    var H = Math.ceil(lines.length * lineH + cfg.pad * 2);
+    var scale = Math.min(2, 1800 / Math.max(W, 1));
+    if (scale < 0.5) scale = 0.5;
+
+    customCanvas.width = Math.max(1, Math.round(W * scale));
+    customCanvas.height = Math.max(1, Math.round(H * scale));
+    var ctx = customCanvas.getContext('2d');
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    // 背景（圆角矩形 / 背景渐变 / 透明）
+    if (!cfg.transparent) {
+      if (cfg.bgGradient) {
+        var bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+        bgGrad.addColorStop(0, cfg.bg);
+        bgGrad.addColorStop(1, cfg.bg2);
+        ctx.fillStyle = bgGrad;
+      } else {
+        ctx.fillStyle = cfg.bg;
+      }
+      roundRectPath(ctx, 0, 0, W, H, cfg.radius);
+      ctx.fill();
+    }
+
+    // 文字
+    ctx.font = customFont(cfg.size, cfg.bold);
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    if (cfg.shadow) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      ctx.shadowBlur = cfg.size * 0.08;
+      ctx.shadowOffsetY = cfg.size * 0.05;
+    }
+
+    lines.forEach(function (line, i) {
+      var cy = cfg.pad + lineH * i + lineH / 2;
+      if (cfg.rainbow) {
+        // 逐字上彩虹色（Array.from 按字符拆分，避免 emoji 被拆成两半）
+        ctx.textAlign = 'left';
+        var total = measure.measureText(line).width;
+        var x = (W - total) / 2;
+        var chars = Array.from(line);
+        for (var k = 0; k < chars.length; k++) {
+          var ch = chars[k];
+          var cw = measure.measureText(ch).width;
+          ctx.fillStyle = 'hsl(' + ((i * 47 + k * 31) % 360) + ', 85%, 62%)';
+          if (cfg.stroke) {
+            ctx.strokeStyle = cfg.strokeColor;
+            ctx.lineWidth = Math.max(2, cfg.size * 0.07);
+            ctx.lineJoin = 'round';
+            ctx.strokeText(ch, x, cy);
+          }
+          ctx.fillText(ch, x, cy);
+          x += cw;
+        }
+        ctx.textAlign = 'center';
+        return;
+      }
+      if (cfg.gradient) {
+        var lineW = measure.measureText(line).width;
+        var gx = (W - lineW) / 2;
+        var grad = ctx.createLinearGradient(gx, 0, gx + Math.max(lineW, 1), 0);
+        grad.addColorStop(0, cfg.color);
+        grad.addColorStop(1, cfg.color2);
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = cfg.color;
+      }
+      if (cfg.stroke) {
+        ctx.strokeStyle = cfg.strokeColor;
+        ctx.lineWidth = Math.max(2, cfg.size * 0.07);
+        ctx.lineJoin = 'round';
+        ctx.strokeText(line, W / 2, cy);
+      }
+      ctx.fillText(line, W / 2, cy);
+    });
+    $('customSizeLabel').textContent = String(cfg.size);
+  }
+
+  var CUSTOM_PRESETS = {
+    red: { color: '#ffffff', bg: '#e62828', bold: true, shadow: true, stroke: false, gradient: false, rainbow: false, bgGradient: false, transparent: false, radius: 16, pad: 48, size: 96 },
+    gradient: { color: '#ff5aa0', color2: '#5abeff', bg: '#1c1e30', bold: true, shadow: false, stroke: false, gradient: true, rainbow: false, bgGradient: false, transparent: false, radius: 16, pad: 48, size: 96 },
+    stroke: { color: '#dc1e1e', strokeColor: '#ffb400', bg: '#fffaf0', bold: true, shadow: false, stroke: true, gradient: false, rainbow: false, bgGradient: false, transparent: false, radius: 16, pad: 48, size: 96 },
+    poster: { color: '#ffe178', bg: '#5a28a0', bg2: '#1e5ac8', bold: true, shadow: true, stroke: false, gradient: false, rainbow: false, bgGradient: true, transparent: false, radius: 20, pad: 56, size: 96 },
+    rainbow: { bg: '#f5f6fa', bold: true, shadow: false, stroke: false, gradient: false, rainbow: true, bgGradient: false, transparent: false, radius: 16, pad: 48, size: 96 },
+  };
+
+  function applyCustomPreset(name) {
+    var p = CUSTOM_PRESETS[name];
+    if (!p) return;
+    if (p.color) $('customColor').value = p.color;
+    if (p.color2) $('customColor2').value = p.color2;
+    if (p.bg) $('customBg').value = p.bg;
+    if (p.bg2) $('customBg2').value = p.bg2;
+    if (p.strokeColor) $('customStrokeColor').value = p.strokeColor;
+    $('customBold').checked = !!p.bold;
+    $('customShadow').checked = !!p.shadow;
+    $('customStroke').checked = !!p.stroke;
+    $('customGradient').checked = !!p.gradient;
+    $('customRainbow').checked = !!p.rainbow;
+    $('customBgGradient').checked = !!p.bgGradient;
+    $('customTransparent').checked = !!p.transparent;
+    $('customRadius').value = p.radius;
+    $('customPad').value = p.pad;
+    $('customSize').value = p.size;
+    $('customSizeLabel').textContent = String(p.size);
+    drawCustomPreview();
+  }
+
+  if (customCanvas) {
+    ['customText', 'customSize', 'customPad', 'customRadius', 'customColor', 'customColor2', 'customBg', 'customBg2',
+      'customStrokeColor', 'customBold', 'customShadow', 'customStroke', 'customGradient', 'customRainbow',
+      'customBgGradient', 'customTransparent'].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.addEventListener('input', drawCustomPreview);
+      el.addEventListener('change', drawCustomPreview);
+    });
+    document.querySelectorAll('[data-custom-preset]').forEach(function (btn) {
+      btn.addEventListener('click', function () { applyCustomPreset(btn.dataset.customPreset); });
+    });
+  }
+
   function updateSendFields() {
     var msgType = document.querySelector('input[name="msgType"]:checked').value;
     var isImage = msgType === '7';
-    var canSuggest = !isImage && currentSendScene() === 'c2c';
+    var isCustom = msgType === 'custom';
+    var canSuggest = !isImage && !isCustom && currentSendScene() === 'c2c';
     $('sendImageField').style.display = isImage ? '' : 'none';
-    $('sendContentField').style.display = isImage ? 'none' : '';
+    $('sendContentField').style.display = isImage || isCustom ? 'none' : '';
+    $('sendCustomField').style.display = isCustom ? '' : 'none';
     $('sendSuggestField').style.display = canSuggest ? '' : 'none';
-    $('sendContent').required = !isImage;
+    $('sendContent').required = !isImage && !isCustom;
     $('sendImage').required = isImage && !pickedMedia && !pickedGallery;
     if (!isImage && $('sendGalleryPicker')) $('sendGalleryPicker').hidden = true;
+    if (isCustom) drawCustomPreview();
   }
   document.querySelectorAll('input[name="msgType"]').forEach(function (el) {
     el.addEventListener('change', updateSendFields);
@@ -184,7 +365,14 @@
     var openid = $('sendOpenid').value.trim();
     if (!openid) { showAlert('目标 OpenID 不能为空', 'err'); return; }
     var payload = { scene: scene, openid: openid, msg_type: Number(msgType) };
-    if (msgType === '7') {
+    if (msgType === 'custom') {
+      if (!$('customText').value.trim()) { showAlert('彩字内容不能为空', 'err'); return; }
+      drawCustomPreview();
+      var dataUrl = customCanvas.toDataURL('image/png');
+      payload.msg_type = 7;
+      payload.media_type = 'image';
+      payload.media_base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+    } else if (msgType === '7') {
       if (pickedGallery) {
         // 从图库里选的：后端按 id 自己找文件（本地图 / 外链都可以），媒体类型按图库那条记录
         payload.media_gallery_id = pickedGallery.id;

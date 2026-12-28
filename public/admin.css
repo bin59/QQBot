@@ -620,6 +620,17 @@
   .send-gallery-picker .send-gal-item:hover { border-color: var(--accent); box-shadow: var(--glow); }
   .send-gallery-picker .send-gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
   .send-gallery-picker .send-gal-item img { width: 100%; height: 72px; object-fit: cover; border-radius: 3px; display: block; }
+  /* 发消息·自定义彩字：配置面板 + 实时预览 */
+  .custom-presets { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  .custom-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px 12px; margin: 8px 0; }
+  .custom-grid > div > label { margin-bottom: 4px; }
+  .custom-grid input[type="range"] { padding: 0; height: 26px; }
+  .custom-grid input[type="color"] { padding: 2px; height: 34px; cursor: pointer; }
+  .custom-toggles { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; }
+  .custom-toggles label { display: inline-flex; align-items: center; gap: 5px; margin: 0; font-weight: 500; cursor: pointer; }
+  .custom-toggles input[type="checkbox"] { width: auto; flex: none; }
+  .custom-preview { margin-top: 8px; padding: 8px; border: 1px dashed var(--border); border-radius: 6px; background: var(--surface-2); text-align: center; }
+  .custom-preview canvas { max-width: 100%; height: auto; display: inline-block; vertical-align: middle; border-radius: 4px; }
   .act-tpl-title { font-size: 13px; font-weight: 600; }
   .act-tpl-note { font-size: 11px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
   .act-signup-name { font-weight: 600; }

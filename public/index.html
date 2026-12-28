@@ -366,6 +366,10 @@
                         ><input type="radio" name="msgType" value="7" />图片 /
                         GIF / 视频</label
                       >
+                      <label
+                        ><input type="radio" name="msgType" value="custom" />🎨
+                        自定义彩字</label
+                      >
                     </div>
                   </div>
                   <div class="field" id="sendImageField" style="display: none">
@@ -420,6 +424,75 @@
                       id="sendContent"
                       placeholder="要发送的内容…"
                     ></textarea>
+                  </div>
+                  <div class="field" id="sendCustomField" style="display: none">
+                    <label for="customText"
+                      >彩字内容（换行分成多行，发送时生成 PNG 图片）</label
+                    >
+                    <textarea
+                      id="customText"
+                      placeholder="输入要生成的彩字…"
+                    >🎉 重磅消息</textarea
+                    >
+                    <div class="custom-presets">
+                      <span class="hint" style="margin: 0">预设：</span>
+                      <button class="btn sm" type="button" data-custom-preset="red">红底白字</button>
+                      <button class="btn sm" type="button" data-custom-preset="gradient">渐变彩字</button>
+                      <button class="btn sm" type="button" data-custom-preset="stroke">描边高亮</button>
+                      <button class="btn sm" type="button" data-custom-preset="poster">渐变海报</button>
+                      <button class="btn sm" type="button" data-custom-preset="rainbow">彩虹</button>
+                    </div>
+                    <div class="custom-grid">
+                      <div>
+                        <label for="customSize"
+                          >字号 <b id="customSizeLabel">96</b></label
+                        >
+                        <input type="range" id="customSize" min="24" max="160" value="96" />
+                      </div>
+                      <div>
+                        <label for="customPad">内边距</label>
+                        <input type="range" id="customPad" min="8" max="120" value="48" />
+                      </div>
+                      <div>
+                        <label for="customRadius">圆角</label>
+                        <input type="range" id="customRadius" min="0" max="60" value="16" />
+                      </div>
+                      <div>
+                        <label for="customColor">文字颜色</label>
+                        <input type="color" id="customColor" value="#ffffff" />
+                      </div>
+                      <div>
+                        <label for="customColor2">渐变终点色</label>
+                        <input type="color" id="customColor2" value="#5abeff" />
+                      </div>
+                      <div>
+                        <label for="customBg">背景颜色</label>
+                        <input type="color" id="customBg" value="#e62828" />
+                      </div>
+                      <div>
+                        <label for="customBg2">背景渐变终点</label>
+                        <input type="color" id="customBg2" value="#1e5ac8" />
+                      </div>
+                      <div>
+                        <label for="customStrokeColor">描边颜色</label>
+                        <input type="color" id="customStrokeColor" value="#ffb400" />
+                      </div>
+                    </div>
+                    <div class="custom-toggles">
+                      <label><input type="checkbox" id="customBold" checked /> 粗体</label>
+                      <label><input type="checkbox" id="customShadow" checked /> 阴影</label>
+                      <label><input type="checkbox" id="customStroke" /> 描边</label>
+                      <label><input type="checkbox" id="customGradient" /> 文字渐变</label>
+                      <label><input type="checkbox" id="customRainbow" /> 彩虹文字</label>
+                      <label><input type="checkbox" id="customBgGradient" /> 背景渐变</label>
+                      <label><input type="checkbox" id="customTransparent" /> 透明背景</label>
+                    </div>
+                    <div class="custom-preview">
+                      <canvas id="customCanvas"></canvas>
+                    </div>
+                    <div class="hint">
+                      预览实时更新；发送时按预览生成 PNG 图片，走富媒体（msg_type=7）发出。
+                    </div>
                   </div>
                   <div
                     class="field"
