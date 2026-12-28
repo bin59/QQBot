@@ -10,6 +10,7 @@ import { createAiPlugin } from './features/ai';
 import { createChatPlugin } from './features/chat';
 import { createGuidePlugin } from './features/guide';
 import { createWelcomePlugin } from './features/welcome';
+import { createPokePlugin } from './features/poke';
 import { createModerationPlugin } from './features/moderation';
 import { createCardPlugin } from './features/cards';
 import { Scheduler } from './features/scheduler';
@@ -90,6 +91,8 @@ async function main(): Promise<void> {
     bot.plugins.push(
       createMcBridgePlugin(mcBridgeHub, database, logger),
       createCustomCommandPlugin(database, logger),
+      // 官方戳一戳（message_type=104）：只回戳自己的，排在闲聊 / AI 前面
+      createPokePlugin(),
       createModerationPlugin(database, logger),
       // 只 @机器人 没写别的 → 发欢迎卡（介绍 + 图 + 分类按钮），要排在闲聊 / AI 前面
       createGuidePlugin(database, logger),

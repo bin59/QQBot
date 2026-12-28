@@ -3,6 +3,7 @@ import type { Config } from '../config';
 import { FISH_DAILY_LIMIT, GACHA_COST, GACHA_DAILY_LIMIT } from '../features/games';
 import { cloneDefaultChatRules, type ChatRuleSetting } from '../features/chatrules';
 import { DEFAULT_GUIDE_INTRO, DEFAULT_GUIDE_TITLE } from '../fun';
+import { DEFAULT_POKE_SETTINGS, normalizePokeSettings, type PokeSettings } from '../poke';
 
 import { DEFAULT_WELCOME_GREETING, DEFAULT_WELCOME_IMAGE, DEFAULT_WELCOME_NOTES, DEFAULT_WELCOME_TITLE } from '../welcome';
 
@@ -237,6 +238,8 @@ export interface RuntimeSettings {
   welcome: WelcomeSettings;
   soup: SoupSettings;
   memberAdmin: MemberAdminSettings;
+  /** 群玩法 → 戳一戳：回应池 / 连戳 / 冷却 / 自定义文案 */
+  poke: PokeSettings;
 }
 
 export const DEFAULT_FUN_DIGEST_TIME = '12:00';
@@ -274,6 +277,7 @@ export function defaultSettings(config: Config): RuntimeSettings {
     funDigest: { enabled: false, time: DEFAULT_FUN_DIGEST_TIME, groups: [] },
     guide: { title: DEFAULT_GUIDE_TITLE, intro: DEFAULT_GUIDE_INTRO },
     memberAdmin: { kickPassword: '' },
+    poke: normalizePokeSettings(DEFAULT_POKE_SETTINGS),
     soup: {
       enabled: true,
       aiJudge: true,

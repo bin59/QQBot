@@ -26,6 +26,7 @@ import { registerFunPushCommands } from './features/funpush';
 import { registerSoupCommands } from './features/soup';
 import { registerLoveCommands } from './features/love';
 import { registerWelcomeCommands } from './features/welcome';
+import { registerPokeCommands } from './features/poke';
 
 /**
  * 注册全部内置命令。机器人、网页控制台、命令行工具共用这一份，
@@ -56,4 +57,5 @@ export function registerAllCommands(bot: QQBot, config: Config, db: BotDatabase,
   registerSoupCommands(bot.router, db);
   registerLoveCommands(bot.router, db);
   registerWelcomeCommands(bot.router, db);
+  registerPokeCommands(bot.router);
 }

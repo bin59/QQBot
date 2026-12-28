@@ -2,6 +2,7 @@ import { MAX_MUTE_SECONDS, MIN_MUTE_SECONDS } from '../features/mute';
 import { DEFAULT_GUIDE_INTRO, DEFAULT_GUIDE_TITLE } from '../fun';
 import { parseSoupBlockInput } from '../soup';
 import { DEFAULT_WELCOME_GREETING, DEFAULT_WELCOME_IMAGE, DEFAULT_WELCOME_NOTES, DEFAULT_WELCOME_TITLE } from '../welcome';
+import { DEFAULT_POKE_SETTINGS, normalizePokeSettings, type PokeCategory } from '../poke';
 import { DEFAULT_BRIDGE_HEARTBEAT, DEFAULT_FUN_DIGEST_TIME, DEFAULT_REPEAT_SETTINGS, DEFAULT_WORDCLOUD_BLOCKED } from './types';
 import type { RuntimeSettings } from './types';
 import { asBool, asChatRules, asKeywordList, asMcBridgeServers, asNumber, asWordList } from './validators';
@@ -58,6 +59,7 @@ export function applySettingsPatch(
       buttons: current.welcome?.buttons !== false,
       groups: [...(current.welcome?.groups ?? [])],
     },
+    poke: normalizePokeSettings(current.poke ?? DEFAULT_POKE_SETTINGS),
   };
   if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) {
     return { value: next, errors: ['请求体需要是对象'] };
@@ -75,6 +77,7 @@ export function applySettingsPatch(
   const soup = body.soup && typeof body.soup === 'object' ? body.soup as Record<string, unknown> : {};
   const welcome = body.welcome && typeof body.welcome === 'object' ? body.welcome as Record<string, unknown> : {};
   const memberAdmin = body.memberAdmin && typeof body.memberAdmin === 'object' ? body.memberAdmin as Record<string, unknown> : {};
+  const poke = body.poke && typeof body.poke === 'object' ? body.poke as Record<string, unknown> : {};
 
   const enabled = asBool(chat.enabled, '接话开关', errors);
   if (enabled !== undefined) next.chat.enabled = enabled;
@@ -308,6 +311,42 @@ export function applySettingsPatch(
     const password = String(memberAdmin.kickPassword ?? '').trim();
     if (password.length > 50) errors.push('踢人确认密码最多 50 个字');
     else next.memberAdmin.kickPassword = password;
+  }
+
+  // ---- 群玩法 · 戳一戳 ----
+  const pokeEnabled = asBool(poke.enabled, '戳一戳开关', errors);
+  if (pokeEnabled !== undefined) next.poke.enabled = pokeEnabled;
+  const pokeStreakEnabled = asBool(poke.streakEnabled, '连戳彩蛋开关', errors);
+  if (pokeStreakEnabled !== undefined) next.poke.streakEnabled = pokeStreakEnabled;
+  const pokeRareEnabled = asBool(poke.rareEnabled, '稀有彩蛋开关', errors);
+  if (pokeRareEnabled !== undefined) next.poke.rareEnabled = pokeRareEnabled;
+  if (poke.cooldownSec !== undefined) {
+    const value = asNumber(poke.cooldownSec, '戳一戳同人冷却（秒）', 0, 600, errors);
+    if (value !== undefined) next.poke.cooldownSec = value;
+  }
+  if (poke.streakWindowSec !== undefined) {
+    const value = asNumber(poke.streakWindowSec, '连戳统计窗口（秒）', 1, 600, errors);
+    if (value !== undefined) next.poke.streakWindowSec = value;
+  }
+  if (poke.groupRateLimit !== undefined) {
+    const value = asNumber(poke.groupRateLimit, '每群每分钟上限', 0, 120, errors);
+    if (value !== undefined) next.poke.groupRateLimit = value;
+  }
+  if (poke.groups !== undefined) {
+    const groups = asWordList(poke.groups, errors, '戳一戳生效群', Infinity, 500);
+    if (groups !== undefined) next.poke.groups = groups;
+  }
+  if (poke.disabledCategories !== undefined) {
+    const categories = asWordList(poke.disabledCategories, errors, '戳一戳禁用分类', 20, 20);
+    if (categories !== undefined) next.poke.disabledCategories = normalizePokeSettings({ disabledCategories: categories as PokeCategory[] }).disabledCategories;
+  }
+  if (poke.customLines !== undefined) {
+    const lines = asWordList(poke.customLines, errors, '自定义戳一戳文案', 2000, 200);
+    if (lines !== undefined) next.poke.customLines = lines;
+  }
+  if (poke.blockedLines !== undefined) {
+    const lines = asWordList(poke.blockedLines, errors, '屏蔽的戳一戳文案', 2000, 200);
+    if (lines !== undefined) next.poke.blockedLines = lines;
   }
 
   return { value: next, errors };

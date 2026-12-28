@@ -118,6 +118,9 @@
               <button class="nav-item" data-tab="soup" title="海龟汤">
                 <span class="ico">🕵️</span><span class="lbl">海龟汤</span>
               </button>
+              <button class="nav-item" data-tab="poke" title="戳一戳">
+                <span class="ico">👆</span><span class="lbl">戳一戳</span>
+              </button>
             </div>
           </div>
           <div class="nav-group" data-group="mctools">
@@ -1770,6 +1773,7 @@
           </div>
         </section>
 
+        <!-- 图库 -->
         <section class="tab" id="tab-gallery">
           <div class="guild-hero">
             <div class="crest">🖼</div>
@@ -1999,6 +2003,7 @@
             ></div>
           </div>
         </section>
+
 
         <!-- 消息记录 -->
         <section class="tab" id="tab-messages">
@@ -3850,6 +3855,76 @@
           </div>
         </section>
 
+        <!-- 群玩法 · 戳一戳 -->
+        <section class="tab" id="tab-poke">
+          <div class="section">
+            <div class="btn-row" style="justify-content: space-between">
+              <h2 style="margin: 0">👆 戳一戳 · 回应池与连戳彩蛋</h2>
+              <div class="btn-row">
+                <span class="hint" id="pokeState">—</span>
+                <button class="btn sm" type="button" id="pokeReloadBtn">刷新</button>
+              </div>
+            </div>
+
+            <div class="grid" style="margin-top: 10px">
+              <div class="card"><h3>内置文案</h3><div class="stat" id="pokeStatTotal">—</div><div class="hint" id="pokeStatActive">—</div></div>
+              <div class="card"><h3>当前可用</h3><div class="stat" id="pokeStatEnabled">—</div><div class="hint" id="pokeStatCategories">—</div></div>
+              <div class="card"><h3>自定义 / 屏蔽</h3><div class="stat" id="pokeStatCustom">—</div><div class="hint" id="pokeStatBlocked">—</div></div>
+              <div class="card"><h3>连戳彩蛋</h3><div class="stat" id="pokeStatStreak">—</div><div class="hint" id="pokeStatCooldown">—</div></div>
+            </div>
+
+            <div class="card" style="margin-top: 10px">
+              <h3>玩法配置</h3>
+              <div class="settings-grid">
+                <div class="field"><label for="pokeEnabled">总开关</label><select id="pokeEnabled"><option value="1">开启</option><option value="0">关闭</option></select></div>
+                <div class="field"><label for="pokeCooldownSec">同人冷却（秒，0 = 不限）</label><input id="pokeCooldownSec" type="number" min="0" max="600" /></div>
+                <div class="field"><label for="pokeStreakWindowSec">连戳窗口（秒）</label><input id="pokeStreakWindowSec" type="number" min="5" max="600" /></div>
+                <div class="field"><label for="pokeGroupRateLimit">每群每分钟上限（条）</label><input id="pokeGroupRateLimit" type="number" min="1" max="100" /></div>
+                <div class="field"><label for="pokeStreakEnabled">连戳递进彩蛋</label><select id="pokeStreakEnabled"><option value="1">开启</option><option value="0">关闭</option></select></div>
+                <div class="field"><label for="pokeRareEnabled">稀有彩蛋（低概率）</label><select id="pokeRareEnabled"><option value="1">开启</option><option value="0">关闭</option></select></div>
+              </div>
+              <div class="field"><label>分类启停（权重池）</label><div class="chip-list" id="pokeCatChips"></div></div>
+              <div class="field"><label for="pokeGroups">生效群（一行一个群 OpenID，留空 = 所有群）</label><textarea id="pokeGroups" rows="2"></textarea></div>
+              <div class="btn-row"><button class="btn sm primary" id="pokeSaveBtn" type="button">保存配置</button><button class="btn sm" id="pokeResetBtn" type="button">恢复默认</button><span class="hint" id="pokeSaveHint"></span></div>
+            </div>
+
+            <div class="grid" style="margin-top: 10px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr))">
+              <div class="card">
+                <h3>🎲 抽一条预览（不发到群里）</h3>
+                <div class="gal-line"><input id="pokePreviewName" placeholder="戳人昵称" style="flex: 1; min-width: 120px" /><input id="pokePreviewCount" type="number" min="1" max="1000" value="1" style="width: 90px" title="连戳次数" /><button class="btn sm primary" id="pokePreviewBtn">抽一条</button></div>
+                <div id="pokePreviewResult" class="hint" style="margin-top: 8px; font-size: 14px; color: var(--text)">点「抽一条」看当前配置会回什么</div>
+              </div>
+              <div class="card">
+                <h3>✍ 自定义文案（支持 {name} / {count}）</h3>
+                <textarea id="pokeCustomInput" rows="3" placeholder="一行一条，例如：{name} 别戳啦～"></textarea>
+                <div class="btn-row" style="margin-top: 6px"><button class="btn sm primary" id="pokeCustomAddBtn">添加自定义</button><span class="hint" id="pokeCustomHint">最多 200 条</span></div>
+              </div>
+            </div>
+
+            <div class="card" style="margin-top: 10px">
+              <div class="btn-row" style="justify-content: space-between">
+                <h3 style="margin: 0">📚 全部文案库 <span class="hint" id="pokeLibHint" style="margin-left: 6px"></span></h3>
+                <div class="btn-row">
+                  <input id="pokeLibSearch" placeholder="搜文案…" style="width: 180px" />
+                  <select id="pokeLibCat" style="width: auto"><option value="">全部分类</option></select>
+                  <select id="pokeLibStatus" style="width: auto"><option value="">全部状态</option><option value="active">可用</option><option value="disabled">已停用</option><option value="blocked">已屏蔽</option><option value="custom">自定义</option></select>
+                  <select id="pokeLibSize" style="width: auto"><option value="20">20 条/页</option><option value="50">50 条/页</option></select>
+                </div>
+              </div>
+              <div class="table-wrap" style="margin-top: 8px"><table class="member-table"><thead><tr><th>分类</th><th>文案</th><th>来源</th><th>状态</th><th>操作</th></tr></thead><tbody id="pokeLibBody"></tbody></table></div>
+              <div class="btn-row" style="margin-top: 8px"><span class="hint grow" id="pokeLibPage"></span><button class="btn sm" id="pokeLibPrev">上一页</button><button class="btn sm" id="pokeLibNext">下一页</button></div>
+            </div>
+
+            <details class="card" style="margin-top: 10px">
+              <summary style="cursor: pointer; font-weight: 600">🚫 已屏蔽文案 <span class="hint" id="pokeBlockedHint"></span></summary>
+              <div class="chip-list" id="pokeBlockedList"></div>
+              <div class="btn-row" style="margin-top: 8px"><button class="btn sm" id="pokeBlockedClearBtn">全部解禁</button><span class="hint">解禁后文案立即回到随机池</span></div>
+            </details>
+
+            <p class="hint">群里直接戳机器人（官方 <code>message_type=104 / nudge</code>）会自动回应，只回戳自己的；发 <code>/戳一戳</code>（别名 <code>/戳戳</code>、<code>/poke</code>）也能随时抽一条。占位符 <code>{name}</code> 为戳人昵称、<code>{count}</code> 为连续戳的次数。</p>
+          </div>
+        </section>
+
         <!-- MC工具与资源 · 资源导航 -->
         <section class="tab" id="tab-mcres">
           <div class="section">
@@ -4525,6 +4600,7 @@
     <script src="/js/gallery-qun.js"></script>
     <script src="/js/fun.js"></script>
     <script src="/js/welcome-soup.js"></script>
+    <script src="/js/poke.js"></script>
     <script src="/js/send.js"></script>
     <script src="/js/mcres.js"></script>
     <script src="/js/main.js"></script>

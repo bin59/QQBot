@@ -70,6 +70,14 @@ interface MessageDataBase {
   msg_elements?: Array<{ content?: string; message_type?: number }>;
   /** 20261225：结构化卡片消息（小程序 / 分享卡片等）数据 */
   ark_data?: MessageArkData;
+  /** 20261228：戳一戳（message_type=104）的 nudge 信息 */
+  nudge?: PokeNudge;
+}
+
+export interface PokeNudge {
+  from?: { id?: string; user_openid?: string; member_openid?: string; username?: string; member_nickname?: string };
+  to?: { id?: string; user_openid?: string; member_openid?: string; username?: string; member_nickname?: string; bot?: boolean; is_you?: boolean };
+  action?: string;
 }
 
 export interface GroupMessageData extends MessageDataBase {
@@ -105,6 +113,8 @@ export interface MessageContext {
   messageRefIdx?: string;
   /** 被引用消息的索引 ext.ref_msg_idx。 */
   quotedRefIdx?: string;
+  /** 戳一戳（message_type=104）的 nudge 信息；普通消息为 undefined */
+  nudge?: PokeNudge;
   isBot: boolean;
   dedupeKey: string;
   payload: GatewayPayload;

@@ -20,6 +20,7 @@ import { handleFunApi } from '../features/funapi';
 import { handleWelcomeApi } from '../features/welcomeapi';
 import { handleSoupApi } from '../features/soupapi';
 import { handleMcresApi } from '../features/mcresapi';
+import { handlePokeApi } from '../features/pokeapi';
 import { isOfficialMembersDenied, OFFICIAL_MEMBERS_DENIED_HINT } from '../features/membersync';
 import { findKickCandidates, hasKickFilter, normalizeKickCriteria } from '../features/memberkick';
 import { imageMime, mediaMime } from '../imageSize';
@@ -393,4 +394,22 @@ export async function anyApiMcresWildcard(this: LocalHttpServer, ctx: RouteConte
         }
         json(res, 404, { ok: false, error: '接口不存在' });
         return;
+}
+
+export async function anyApiPokeWildcard(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url, method } = ctx;
+  const body = method === 'POST' ? await readJson(req) : {};
+  const handled = await handlePokeApi({
+    method,
+    pathname: url.pathname,
+    query: url.searchParams,
+    body,
+    bot: this.bot,
+    log: this.log,
+  });
+  if (handled) {
+    json(res, handled.status, handled.data);
+    return;
+  }
+  json(res, 404, { ok: false, error: '接口不存在' });
 }

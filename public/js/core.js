@@ -292,6 +292,7 @@
     love: ['心动物语', '恋爱模拟：6 位可攻略角色 × 3 章剧情 × 多结局，群里发 /心动物语 开始游玩（别名 /恋爱 /love）'],
     welcome: ['新人欢迎', '新人进群自动发欢迎卡：标题 / 欢迎语 / 配图 / 按钮 / 在哪些群发'],
     soup: ['海龟汤', '情境推理：约 1.8 万条题库，猜汤底 / 提问 / 提示 / 对局记录与配置'],
+    poke: ['戳一戳', '官方 nudge 自动回应 + 334 条内置文案 / 20 条连戳彩蛋 / 自定义与屏蔽 / 冷却配置'],
     fortune: ['运势', '每日运势：等级分布、今日运势榜、群友运势查询与语料库'],
     usage: ['命令统计', '每条命令的调用记录'],
     logs: ['运行日志', 'MySQL + 按天文件双存档，可按级别、关键词、时间检索'],
@@ -315,7 +316,7 @@
 
   var NAV_GROUPS = {
     send: 'chat', messages: 'chat', events: 'chat', ai: 'chat',
-    activity: 'play', schedule: 'play', members: 'play', gacha: 'play', favor: 'play', fortune: 'play', fun: 'play', welcome: 'play', soup: 'play',
+    activity: 'play', schedule: 'play', members: 'play', gacha: 'play', favor: 'play', fortune: 'play', fun: 'play', welcome: 'play', soup: 'play', poke: 'play',
     settings: 'settings', runtime: 'settings', commands: 'settings', custom: 'settings', rules: 'settings', usage: 'settings', countdown: 'settings', datareset: 'settings',
     mcres: 'mctools'
   };
@@ -571,6 +572,7 @@
     if (name === 'fun') loadFun();
     if (name === 'welcome') loadWelcome();
     if (name === 'soup') { loadSoup(); loadSoupGames(); loadSoupLibrary(); }
+    if (name === 'poke') loadPoke();
     if (name === 'usage') loadUsage();
     if (name === 'logs') { loadLogs(0); startLogTimer(); } else { stopLogTimer(); }
     if (name === 'settings') { loadOverview(); loadSettings(); }
