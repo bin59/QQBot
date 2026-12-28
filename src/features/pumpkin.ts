@@ -7,7 +7,7 @@
  * 定时触发由 Scheduler 每 30 秒 tick 调用，每日定时与周期定时默认都关闭。
  */
 import type { BotDatabase, McBindingRow } from '../db';
-import type { PumpkinExchangeConfig } from '../db/pumpkin';
+import type { PumpkinBoundMemberRow, PumpkinExchangeConfig } from '../db/pumpkin';
 import type { QQBot } from '../bot';
 import type { Logger } from '../logger';
 import { formatLocalTime } from './msgmedia';
@@ -16,7 +16,10 @@ export type PumpkinMode = 'manual' | 'daily' | 'interval';
 
 export interface PumpkinBoardRow {
   rank: number;
+  /** 积分账户 key（bot_checkins.key，含 scene 前缀，扣分必须用它） */
   key: string;
+  /** 玩家 openid（去掉 group: / c2c: 前缀，用于绑定匹配与群内 @） */
+  openid: string;
   name: string;
   points: number;
   coins: number;
@@ -27,8 +30,10 @@ export interface PumpkinBoardRow {
 }
 
 export interface PumpkinWinner {
-  /** 群成员 openid（bot_checkins.key） */
+  /** 积分账户 key（bot_checkins.key） */
   key: string;
+  /** 玩家 openid（@ 本人用） */
+  openid?: string;
   name: string;
   playerName: string;
   points: number;
@@ -46,7 +51,7 @@ export interface PumpkinPushMessage {
 export function buildPumpkinPushMessage(winners: PumpkinWinner[], failed = 0): PumpkinPushMessage {
   if (winners.length === 1) {
     const w = winners[0]!;
-    const openid = String(w.key ?? '').replace(/"/g, '');
+    const openid = String(w.openid || w.key || '').replace(/"/g, '');
     const at = openid ? `<qqbot-at-user id="${openid}" /> ` : '';
     const body = `积分兑换南瓜币成功：消耗 ${w.points} 积分，获得 ${w.coins} 南瓜币，已发放到游戏账号「${w.playerName}」`;
     return {
@@ -122,44 +127,124 @@ export function pumpkinHHMM(nowMs = Date.now()): string {
   return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 }
 
-/** 群内积分榜 + 绑定关系 + 按当前汇率折算的南瓜币。 */
-export async function pumpkinBoard(db: BotDatabase, config: PumpkinExchangeConfig, limit = 200): Promise<PumpkinBoardRow[]> {
-  const size = Math.min(500, Math.max(1, Math.trunc(limit)));
+/** 去掉 bot_checkins.key 的 scene 前缀：`group:<openid>` / `c2c:<openid>` → `<openid>`。 */
+export function stripScenePrefix(value: string): string {
+  const text = String(value ?? '').trim();
+  const index = text.indexOf(':');
+  return index > 0 ? text.slice(index + 1) : text;
+}
+
+/** 同一玩家多条绑定的优先级：当前 openid 直接绑定 > 旧 qun 绑定；Java > 基岩；最近绑定。 */
+function bindingScore(row: { platform?: string; isDirect?: number }): number {
+  return (row.isDirect ? 2 : 0) + (row.platform === 'java' ? 1 : 0);
+}
+
+function makeBoardRow(
+  config: PumpkinExchangeConfig,
+  input: { openid: string; key: string; name: string; points: number; bind?: { playerName?: string; platform?: string } },
+): PumpkinBoardRow {
+  const points = Math.max(0, Math.trunc(Number(input.points) || 0));
+  const playerName = String(input.bind?.playerName ?? '').trim();
+  const coins = Math.round(points * config.rate);
+  let reason = '';
+  if (!playerName) reason = '未绑定 MC 玩家';
+  else if (points < config.minPoints) reason = `积分不足（需 ${config.minPoints} 分）`;
+  else if (!SAFE_PLAYER.test(playerName)) reason = '玩家名不合法';
+  else if (coins <= 0 || coins > 1_000_000) reason = '兑换数量超限';
+  return {
+    rank: 0,
+    key: input.key,
+    openid: input.openid,
+    name: input.name || playerName || input.openid,
+    points,
+    coins,
+    playerName,
+    platform: String(input.bind?.platform ?? ''),
+    canExchange: !reason,
+    reason,
+  };
+}
+
+/**
+ * 群内积分榜 + 绑定关系 + 按当前汇率折算的南瓜币。
+ * - 配置了 groupId：取该群「有角色绑定数据」的玩家（兼容直接 openid 绑定与旧 EasyBot 的 qun:<QQ号> 绑定）。
+ * - 未配置 groupId：取全部签到积分榜，按去掉 scene 前缀后的 openid 匹配绑定。
+ */
+export async function pumpkinBoard(db: BotDatabase, config: PumpkinExchangeConfig, limit = 2000): Promise<PumpkinBoardRow[]> {
+  const size = Math.min(5000, Math.max(1, Math.trunc(limit)));
+  if (config.groupId) {
+    const raw: PumpkinBoundMemberRow[] = typeof db.listPumpkinGroupBindings === 'function'
+      ? await db.listPumpkinGroupBindings(config.groupId, 2000).catch(() => [])
+      : [];
+    const merged = new Map<string, {
+      openid: string; key: string; name: string; points: number; best: PumpkinBoundMemberRow;
+    }>();
+    for (const item of raw) {
+      const openid = stripScenePrefix(item.openid);
+      if (!openid) continue;
+      const prev = merged.get(openid);
+      if (!prev) {
+        merged.set(openid, {
+          openid, key: item.checkinKey, name: item.name, points: item.points, best: item,
+        });
+        continue;
+      }
+      if (item.points > prev.points) { prev.points = item.points; prev.key = item.checkinKey; }
+      if (!prev.name && item.name) prev.name = item.name;
+      const better = bindingScore(item) > bindingScore(prev.best)
+        || (bindingScore(item) === bindingScore(prev.best) && item.boundAt > prev.best.boundAt);
+      if (better) prev.best = item;
+    }
+    const rows = Array.from(merged.values()).map((item) => makeBoardRow(config, {
+      openid: item.openid,
+      key: item.key,
+      name: item.name,
+      points: item.points,
+      bind: item.best,
+    }));
+    rows.sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, 'zh-Hans-CN'));
+    rows.forEach((row, index) => { row.rank = index + 1; });
+    return rows.slice(0, size);
+  }
+
   const [checkins, bindings] = await Promise.all([
     db.getCheckins(size),
     db.getMcBindings(undefined, 1000).catch(() => [] as McBindingRow[]),
   ]);
-  const byQq = new Map<string, McBindingRow>();
+  const byOpenid = new Map<string, McBindingRow>();
   for (const row of bindings) {
     const qq = String(row.qqOpenid ?? '').trim();
-    if (!qq) continue;
-    const prev = byQq.get(qq);
-    // 同一 QQ 有多条绑定时优先 Java，其次按最近绑定
-    if (!prev || (prev.platform !== 'java' && row.platform === 'java')) byQq.set(qq, row);
+    if (!qq || qq.startsWith('qun:')) continue;
+    const openid = stripScenePrefix(qq);
+    const prev = byOpenid.get(openid);
+    if (!prev || bindingScore(row) > bindingScore(prev)) byOpenid.set(openid, row);
   }
-  return checkins.map((row, index) => {
+  // 同一 openid 可能同时有 group: 与 c2c: 两份签到账户，合并成一行并优先取群内账户
+  const deduped = new Map<string, { key: string; name: string; points: number }>();
+  for (const row of checkins) {
     const key = String(row.key ?? '');
-    const points = Math.max(0, Math.trunc(Number(row.points) || 0));
-    const bind = byQq.get(key);
-    const playerName = String(bind?.playerName ?? '').trim();
-    const coins = Math.round(points * config.rate);
-    let reason = '';
-    if (points < config.minPoints) reason = `不足 ${config.minPoints} 分`;
-    else if (!playerName) reason = '未绑定 MC 玩家';
-    else if (!SAFE_PLAYER.test(playerName)) reason = '玩家名不合法';
-    else if (coins <= 0 || coins > 1_000_000) reason = '兑换数量超限';
-    return {
-      rank: index + 1,
-      key,
-      name: String(row.name ?? ''),
-      points,
-      coins,
-      playerName,
-      platform: String(bind?.platform ?? ''),
-      canExchange: !reason,
-      reason,
-    };
-  });
+    const openid = stripScenePrefix(key);
+    if (!openid) continue;
+    const prev = deduped.get(openid);
+    const currentIsGroup = key.startsWith('group:');
+    if (!prev || (currentIsGroup && !prev.key.startsWith('group:'))) {
+      deduped.set(openid, {
+        key,
+        name: String(row.name ?? ''),
+        points: Math.max(0, Math.trunc(Number(row.points) || 0)),
+      });
+    }
+  }
+  const rows = Array.from(deduped.entries()).map(([openid, item]) => makeBoardRow(config, {
+    openid,
+    key: item.key,
+    name: item.name,
+    points: item.points,
+    bind: byOpenid.get(openid),
+  }));
+  rows.sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, 'zh-Hans-CN'));
+  rows.forEach((row, index) => { row.rank = index + 1; });
+  return rows.slice(0, size);
 }
 
 export function pickPumpkinServer(bot: QQBot, config: PumpkinExchangeConfig): string {
@@ -234,6 +319,7 @@ export async function runPumpkinExchange(
         base.coins += row.coins;
         winners.push({
           key: row.key,
+          openid: row.openid,
           name: row.name,
           playerName: row.playerName,
           points: row.points,

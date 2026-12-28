@@ -585,20 +585,20 @@ export class NullDatabase {
   async getPumpkinExchangeConfig(): Promise<{
     enabled: boolean; rate: number; serverId: string; minPoints: number;
     dailyEnabled: boolean; dailyTime: string; intervalEnabled: boolean; intervalMin: number;
-    pushEnabled: boolean; pushGroups: string[];
+    groupId: string; pushEnabled: boolean; pushGroups: string[];
     lastAt: string; lastSummary: string;
   }> {
     return {
       enabled: true, rate: 2, serverId: '', minPoints: 1,
       dailyEnabled: false, dailyTime: '20:00', intervalEnabled: false, intervalMin: 60,
-      pushEnabled: true, pushGroups: [],
+      groupId: '', pushEnabled: true, pushGroups: [],
       lastAt: '', lastSummary: '',
     };
   }
   async savePumpkinExchangeConfig(input: Record<string, unknown>): Promise<{
     enabled: boolean; rate: number; serverId: string; minPoints: number;
     dailyEnabled: boolean; dailyTime: string; intervalEnabled: boolean; intervalMin: number;
-    pushEnabled: boolean; pushGroups: string[];
+    groupId: string; pushEnabled: boolean; pushGroups: string[];
     lastAt: string; lastSummary: string;
   }> {
     return {
@@ -606,11 +606,13 @@ export class NullDatabase {
       minPoints: Number(input.minPoints) || 1,
       dailyEnabled: input.dailyEnabled === true, dailyTime: String(input.dailyTime ?? '20:00'),
       intervalEnabled: input.intervalEnabled === true, intervalMin: Number(input.intervalMin) || 60,
+      groupId: String(input.groupId ?? ''),
       pushEnabled: input.pushEnabled !== false,
       pushGroups: Array.isArray(input.pushGroups) ? input.pushGroups.map((item) => String(item ?? '')).filter(Boolean) : [],
       lastAt: '', lastSummary: '',
     };
   }
+  async listPumpkinGroupBindings(): Promise<import('./pumpkin').PumpkinBoundMemberRow[]> { return []; }
   async listPumpkinExchanges(): Promise<Array<Record<string, unknown>>> { return []; }
   async countPumpkinExchanges(): Promise<number> { return 0; }
   async addPumpkinExchange(): Promise<number> { return 0; }

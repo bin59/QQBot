@@ -7,7 +7,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
   const config = {
     enabled: true, rate: 2, serverId: 'S1', minPoints: 1,
     dailyEnabled: false, dailyTime: '20:00', intervalEnabled: false, intervalMin: 60,
-    pushEnabled: true, pushGroups: ['G1'],
+    groupId: '', pushEnabled: true, pushGroups: ['G1'],
     lastAt: '', lastSummary: '',
     ...overrides,
   };
@@ -129,6 +129,52 @@ test('每日定时与周期定时默认不触发，手动开启后到点执行',
   const interval = await runPumpkinExchangeTick(f.bot, f.db, undefined, Date.parse('2026-12-28T20:05:00+08:00'));
   assert.equal(interval.ran, true);
   assert.equal(interval.mode, 'interval');
+});
+
+test('积分 key 带 group: 前缀时仍能匹配绑定，且不重复出两行', async () => {
+  const f = fixture();
+  f.db.getCheckins = async () => [
+    { key: 'group:U1', name: '南瓜', points: 10, streak: 3, total: 5 },
+    { key: 'c2c:U1', name: '南瓜', points: 8, streak: 1, total: 1 },
+  ];
+  const board = await pumpkinBoard(f.db, f.config);
+  assert.equal(board.length, 1);
+  assert.equal(board[0]!.key, 'group:U1');
+  assert.equal(board[0]!.openid, 'U1');
+  assert.equal(board[0]!.playerName, 'PumpkinKing');
+  assert.equal(board[0]!.canExchange, true);
+});
+
+test('选择群后只取群内有角色绑定的玩家并择优绑定，旧 qun 绑定也生效', async () => {
+  const f = fixture({ groupId: 'G1' });
+  f.db.listPumpkinGroupBindings = async () => [
+    { openid: 'U1', name: '南瓜', qqUin: '10001', points: 10, checkinKey: 'group:U1', platform: 'bedrock', playerName: '.old', uuid: '', boundAt: '2026-12-01 10:00:00', isDirect: 1 },
+    { openid: 'U1', name: '南瓜', qqUin: '10001', points: 10, checkinKey: 'group:U1', platform: 'java', playerName: 'PumpkinKing', uuid: '', boundAt: '2026-12-02 10:00:00', isDirect: 1 },
+    { openid: 'U2', name: '鱼片', qqUin: '10002', points: 0, checkinKey: '', platform: 'bedrock', playerName: '.Fish', uuid: '', boundAt: '2026-08-01 10:00:00', isDirect: 0 },
+  ];
+  const board = await pumpkinBoard(f.db, f.config);
+  assert.equal(board.length, 2);
+  const u1 = board.find((r) => r.openid === 'U1')!;
+  assert.equal(u1.playerName, 'PumpkinKing');
+  assert.equal(u1.platform, 'java');
+  assert.equal(u1.canExchange, true);
+  const u2 = board.find((r) => r.openid === 'U2')!;
+  assert.equal(u2.points, 0);
+  assert.equal(u2.canExchange, false);
+  assert.ok(u2.reason.includes('积分不足'));
+
+  f.db.spendCheckinPoints = async (key: string, amount: number) => {
+    const flat = key.includes(':') ? key.slice(key.indexOf(':') + 1) : key;
+    const cur = f.balances.get(flat) ?? 0;
+    if (cur < amount) return false;
+    f.balances.set(flat, cur - amount);
+    return true;
+  };
+  const result = await runPumpkinExchange(f.bot, f.db, 'manual');
+  assert.equal(result.succeeded, 1);
+  assert.deepEqual(f.commands, ['S1:eco give PumpkinKing 20']);
+  assert.equal(f.pushes.length, 1);
+  assert.ok(String(f.pushes[0]!.message.markdown.content).includes('<qqbot-at-user id="U1" />'));
 });
 
 test('兑换后群推送：多人只发汇总不 @，单人 @ 本人', async () => {

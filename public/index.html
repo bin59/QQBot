@@ -1560,8 +1560,8 @@
           </div>
 
           <div class="sv-pane" id="svPane-exchange" hidden>
-            <div class="card" style="margin-bottom: 14px">
-              <div class="act-toolbar" style="margin-bottom: 10px">
+            <div class="card pe-card">
+              <div class="act-toolbar pe-toolbar">
                 <h3 style="margin: 0">🎃 兑换南瓜币</h3>
                 <span class="hint grow" id="peHint"
                   >群内签到积分按 1 积分 = 2 南瓜币兑换，通过 MCQQBotBridge 在游戏内执行 eco give</span
@@ -1569,63 +1569,70 @@
                 <button class="btn sm primary" id="peRunBtn">立即转换</button>
                 <button class="btn sm" id="peReloadBtn">↻ 刷新</button>
               </div>
-              <div class="settings-grid">
+              <div class="settings-grid pe-grid">
                 <div class="field">
-                  <label for="peEnabled">兑换总开关</label
-                  ><select id="peEnabled"><option value="1">开启</option><option value="0">关闭</option></select>
+                  <label for="peGroup">选择群（取群内绑定玩家）</label>
+                  <select id="peGroup"><option value="">全部群（签到积分榜）</option></select>
                 </div>
                 <div class="field">
-                  <label for="peRate">兑换比例（1 积分 = ? 南瓜币）</label
-                  ><input id="peRate" type="number" min="1" max="1000" step="1" />
+                  <label for="peEnabled">兑换总开关</label>
+                  <select id="peEnabled"><option value="1">开启</option><option value="0">关闭</option></select>
                 </div>
                 <div class="field">
-                  <label for="peServer">执行服务器</label><select id="peServer"></select>
+                  <label for="peRate">兑换比例（1 积分 = ? 南瓜币）</label>
+                  <input id="peRate" type="number" min="1" max="1000" step="1" />
                 </div>
                 <div class="field">
-                  <label for="peMinPoints">最低兑换积分</label
-                  ><input id="peMinPoints" type="number" min="1" max="100000" step="1" />
+                  <label for="peServer">执行服务器</label>
+                  <select id="peServer"></select>
                 </div>
                 <div class="field">
-                  <label for="peDailyEnabled">每日定时</label
-                  ><select id="peDailyEnabled"><option value="0">关闭</option><option value="1">开启</option></select>
+                  <label for="peMinPoints">最低兑换积分</label>
+                  <input id="peMinPoints" type="number" min="1" max="100000" step="1" />
                 </div>
                 <div class="field">
-                  <label for="peDailyTime">每日执行时间（东八区）</label
-                  ><input id="peDailyTime" type="time" />
+                  <label for="peDailyEnabled">每日定时</label>
+                  <select id="peDailyEnabled"><option value="0">关闭</option><option value="1">开启</option></select>
                 </div>
                 <div class="field">
-                  <label for="peIntervalEnabled">周期定时</label
-                  ><select id="peIntervalEnabled"><option value="0">关闭</option><option value="1">开启</option></select>
+                  <label for="peDailyTime">每日执行时间（东八区）</label>
+                  <input id="peDailyTime" type="time" />
                 </div>
                 <div class="field">
-                  <label for="peIntervalMin">每隔多少分钟</label
-                  ><input id="peIntervalMin" type="number" min="5" max="1440" step="5" />
+                  <label for="peIntervalEnabled">周期定时</label>
+                  <select id="peIntervalEnabled"><option value="0">关闭</option><option value="1">开启</option></select>
                 </div>
                 <div class="field">
-                  <label for="pePushEnabled">兑换后群推送</label
-                  ><select id="pePushEnabled"><option value="1">开启</option><option value="0">关闭</option></select>
+                  <label for="peIntervalMin">每隔多少分钟</label>
+                  <input id="peIntervalMin" type="number" min="5" max="1440" step="5" />
                 </div>
-                <div class="field" style="grid-column: 1 / -1">
-                  <label>推送群（兑换完成在这些群发一条结果：单人 @ 本人，多人只发汇总）</label>
-                  <div class="si-groups" id="pePushGroups"><span class="hint">加载中…</span></div>
-                  <div class="btn-row" style="margin-top: 4px">
-                    <button class="btn sm" type="button" id="pePushAll">全选</button>
-                    <button class="btn sm" type="button" id="pePushNone">清空</button>
-                    <span class="hint" id="pePushHint"></span>
+                <div class="field">
+                  <label for="pePushEnabled">兑换后群推送</label>
+                  <select id="pePushEnabled"><option value="1">开启</option><option value="0">关闭</option></select>
+                </div>
+                <div class="field pe-span">
+                  <label>推送群（单人 @ 本人，多人只发汇总）</label>
+                  <div class="pe-push-row">
+                    <div class="si-groups pe-push-groups" id="pePushGroups"><span class="hint">加载中…</span></div>
+                    <div class="pe-push-ops">
+                      <button class="btn sm" type="button" id="pePushAll">全选</button>
+                      <button class="btn sm" type="button" id="pePushNone">清空</button>
+                      <span class="hint" id="pePushHint"></span>
+                    </div>
                   </div>
                 </div>
               </div>
-              <div class="btn-row" style="margin-top: 10px">
+              <div class="btn-row pe-save-row">
                 <button class="btn sm primary" id="peSaveBtn">保存配置</button>
                 <span class="hint" id="peSaveHint"></span>
               </div>
-              <p class="hint" style="margin: 8px 0 0">
-                每日定时与周期定时默认关闭，需手动开启；转换时先原子扣积分，eco give 失败会自动退回积分并写流水。兑换成功后会推送到勾选的群：单人 @ 本人，多人只发汇总。
+              <p class="hint pe-note">
+                定时默认关闭需手动开启；先原子扣积分，eco give 失败自动退分。切换群会自动保存并刷新积分榜。
               </p>
             </div>
 
-            <div class="card table-wrap" style="margin-bottom: 14px">
-              <div class="act-toolbar">
+            <div class="card table-wrap pe-card" style="margin-bottom: 10px">
+              <div class="act-toolbar pe-toolbar">
                 <h3 style="margin: 0">玩家积分榜</h3>
                 <span class="hint grow" id="peBoardHint"></span>
               </div>
@@ -1644,10 +1651,21 @@
                   <tr><td colspan="6">加载中…</td></tr>
                 </tbody>
               </table>
+              <div class="sch-pager pe-pager">
+                <select id="peBoardSize" class="pe-size" aria-label="积分榜每页条数">
+                  <option value="10">10 条/页</option>
+                  <option value="20" selected>20 条/页</option>
+                  <option value="50">50 条/页</option>
+                  <option value="100">100 条/页</option>
+                </select>
+                <button class="btn sm" id="peBoardPrev">← 上一页</button>
+                <span class="hint" id="peBoardPageHint">—</span>
+                <button class="btn sm" id="peBoardNext">下一页 →</button>
+              </div>
             </div>
 
-            <div class="card table-wrap">
-              <div class="act-toolbar">
+            <div class="card table-wrap pe-card">
+              <div class="act-toolbar pe-toolbar">
                 <h3 style="margin: 0">兑换记录</h3>
                 <span class="hint grow" id="peRecordsHint"></span>
               </div>
@@ -1669,7 +1687,13 @@
                   <tr><td colspan="9">加载中…</td></tr>
                 </tbody>
               </table>
-              <div class="sch-pager">
+              <div class="sch-pager pe-pager">
+                <select id="peSize" class="pe-size" aria-label="兑换记录每页条数">
+                  <option value="10">10 条/页</option>
+                  <option value="20" selected>20 条/页</option>
+                  <option value="50">50 条/页</option>
+                  <option value="100">100 条/页</option>
+                </select>
                 <button class="btn sm" id="pePrevBtn">← 上一页</button>
                 <span class="hint" id="pePageHint">—</span>
                 <button class="btn sm" id="peNextBtn">下一页 →</button>

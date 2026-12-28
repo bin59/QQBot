@@ -1,7 +1,16 @@
 'use strict';
 
-  // ---- 服务器 · 兑换南瓜币：积分榜 + 比例与定时配置 + 手动转换 + 兑换记录 ----
-  var peState = { page: 1, size: 20, total: 0, groups: [] };
+  // ---- 服务器 · 兑换南瓜币：选群绑定玩家榜 + 紧凑配置 + 双分页 + 推送 ----
+  var peState = {
+    groups: [],
+    boardPage: 1,
+    boardSize: 20,
+    boardTotal: 0,
+    boardReady: 0,
+    page: 1,
+    size: 20,
+    total: 0,
+  };
 
   function pe$(id) { return document.getElementById(id); }
   function peEsc(value) {
@@ -21,6 +30,25 @@
   function peUpdatePushHint() {
     var count = pePickedPushGroups().length;
     peText('pePushHint', count ? '已选 ' + count + ' 个群' : '未勾选 = 不推送');
+  }
+
+  function peRenderGroupOptions(selected) {
+    var sel = pe$('peGroup');
+    if (!sel) return;
+    var groups = peState.groups || [];
+    var known = new Set(groups.map(function (g) { return g.groupOpenid; }));
+    var html = '<option value="">全部群（签到积分榜）</option>';
+    groups.forEach(function (g) {
+      var id = g.groupOpenid;
+      var label = g.displayName || g.name || ('群 ' + id.slice(-6));
+      html += '<option value="' + peEsc(id) + '">' + peEsc(label) + '</option>';
+    });
+    if (selected && !known.has(selected)) {
+      html += '<option value="' + peEsc(selected) + '">未知群 ' + peEsc(selected.slice(-6)) + '</option>';
+    }
+    sel.innerHTML = html;
+    sel.value = selected || '';
+    if (sel.value !== (selected || '')) sel.value = '';
   }
 
   function peRenderPushGroups(picked) {
@@ -47,6 +75,7 @@
   function peRenderConfig(data) {
     var c = data.config || {};
     var servers = data.servers || [];
+    peRenderGroupOptions(c.groupId || '');
     peSetVal('pePushEnabled', c.pushEnabled === false ? '0' : '1');
     peRenderPushGroups(c.pushGroups || []);
     peSetVal('peEnabled', c.enabled ? '1' : '0');
@@ -71,30 +100,46 @@
     peText('peHint', '1 积分 = ' + (c.rate || 2) + ' 南瓜币 · 通过 MCQQBotBridge 执行 eco give'
       + (servers.length ? ' · 在线服务器 ' + online + '/' + servers.length : ' · 暂无桥接服务器'));
     if (c.lastAt) peText('peSaveHint', '上次执行 ' + c.lastAt + '：' + (c.lastSummary || ''));
+    peSetVal('peBoardSize', String(peState.boardSize));
+    peSetVal('peSize', String(peState.size));
   }
 
-  function peRenderBoard(rows, config) {
+  function pePlatformLabel(platform) {
+    if (platform === 'java') return 'Java';
+    if (platform === 'bedrock') return '基岩';
+    return platform || '';
+  }
+
+  function peRenderBoard(rows, config, total, ready) {
     var body = pe$('peBoardBody');
     if (!body) return;
     var rate = (config && config.rate) || 2;
+    var grouped = Boolean(config && config.groupId);
     if (!rows || !rows.length) {
-      body.innerHTML = '<tr><td colspan="6">还没有积分数据</td></tr>';
-      peText('peBoardHint', '0 人');
-      return;
+      body.innerHTML = '<tr><td colspan="6">' + (grouped ? '该群还没有角色绑定的玩家' : '还没有积分数据') + '</td></tr>';
+      peText('peBoardHint', (grouped ? '群内绑定 0 人' : '签到 0 人') + ' · 比例 1:' + rate);
+    } else {
+      peText('peBoardHint', (grouped ? '群内绑定玩家 ' : '签到玩家 ') + total + ' 人 · 可兑换 ' + ready + ' 人 · 比例 1:' + rate);
+      body.innerHTML = rows.map(function (r) {
+        var status = r.canExchange
+          ? '<span style="color: var(--accent)">可兑换</span>'
+          : '<span class="hint">' + peEsc(r.reason) + '</span>';
+        var platform = pePlatformLabel(r.platform);
+        var bound = r.playerName
+          ? peEsc(r.playerName) + (platform ? ' <span class="hint">' + peEsc(platform) + '</span>' : '')
+          : '—';
+        return '<tr>'
+          + '<td>' + peEsc(r.rank) + '</td>'
+          + '<td>' + peEsc(r.name || r.openid || r.key) + '</td>'
+          + '<td class="mono">' + peEsc(r.points) + '</td>'
+          + '<td class="mono">' + peEsc(r.coins) + '</td>'
+          + '<td class="mono">' + bound + '</td>'
+          + '<td>' + status + '</td>'
+          + '</tr>';
+      }).join('');
     }
-    var ready = rows.filter(function (r) { return r.canExchange; }).length;
-    peText('peBoardHint', '共 ' + rows.length + ' 人 · 可兑换 ' + ready + ' 人 · 比例 1:' + rate);
-    body.innerHTML = rows.map(function (r) {
-      var status = r.canExchange ? '<span style="color: var(--accent)">可兑换</span>' : '<span class="hint">' + peEsc(r.reason) + '</span>';
-      return '<tr>'
-        + '<td>' + peEsc(r.rank) + '</td>'
-        + '<td>' + peEsc(r.name || r.key) + '</td>'
-        + '<td class="mono">' + peEsc(r.points) + '</td>'
-        + '<td class="mono">' + peEsc(r.coins) + '</td>'
-        + '<td class="mono">' + peEsc(r.playerName || '—') + '</td>'
-        + '<td>' + status + '</td>'
-        + '</tr>';
-    }).join('');
+    var pages = Math.max(1, Math.ceil((total || 0) / peState.boardSize));
+    peText('peBoardPageHint', peState.boardPage + ' / ' + pages);
   }
 
   function peRenderRecords(rows) {
@@ -123,23 +168,31 @@
     }).join('');
   }
 
+  async function peLoadGroups() {
+    try {
+      var groupData = await api('/api/groups');
+      peState.groups = groupData.groups || [];
+    } catch (error) { /* 群列表拉取失败时保留已有勾选 */ }
+  }
+
   async function loadPumpkinExchange() {
     try {
-      var params = new URLSearchParams({ limit: String(peState.size), offset: String((peState.page - 1) * peState.size) });
+      if (!peState.groups.length) await peLoadGroups();
+      var params = new URLSearchParams({
+        boardLimit: String(peState.boardSize),
+        boardOffset: String((peState.boardPage - 1) * peState.boardSize),
+        limit: String(peState.size),
+        offset: String((peState.page - 1) * peState.size),
+      });
       var data = await api('/api/pumpkin/overview?' + params.toString());
-      if (!peState.groups.length) {
-        try {
-          var groupData = await api('/api/groups');
-          peState.groups = groupData.groups || [];
-        } catch (error) { /* 群列表拉取失败时保留已选群的兜底项 */ }
-      }
-      peRenderConfig(data);
-      peRenderBoard(data.board, data.config);
-      peRenderRecords(data.records);
+      peState.boardTotal = Number(data.boardTotal) || 0;
+      peState.boardReady = Number(data.boardReady) || 0;
       peState.total = Number(data.total) || 0;
-      var pages = Math.max(1, Math.ceil(peState.total / peState.size));
+      peRenderConfig(data);
+      peRenderBoard(data.board, data.config, peState.boardTotal, peState.boardReady);
+      peRenderRecords(data.records);
       peText('peRecordsHint', '共 ' + peState.total + ' 条记录');
-      peText('pePageHint', peState.page + ' / ' + pages);
+      peText('pePageHint', peState.page + ' / ' + Math.max(1, Math.ceil(peState.total / peState.size)));
     } catch (error) {
       peText('peHint', '加载失败：' + error.message);
       showAlert('加载兑换南瓜币配置失败：' + error.message, 'err');
@@ -148,6 +201,7 @@
 
   function peCollectConfig() {
     return {
+      groupId: pe$('peGroup') ? pe$('peGroup').value : '',
       enabled: pe$('peEnabled') ? pe$('peEnabled').value === '1' : true,
       rate: Number(pe$('peRate') ? pe$('peRate').value : 2),
       serverId: pe$('peServer') ? pe$('peServer').value : '',
@@ -174,6 +228,20 @@
     var box = pe$('pePushGroups');
     if (box) box.querySelectorAll('input[type="checkbox"]').forEach(function (input) { input.checked = false; });
     peUpdatePushHint();
+  };
+
+  var peGroupSel = pe$('peGroup');
+  if (peGroupSel) peGroupSel.onchange = async function () {
+    try {
+      peText('peSaveHint', '正在切换群…');
+      await api('/api/pumpkin/settings', { method: 'POST', body: JSON.stringify({ groupId: peGroupSel.value || '' }) });
+      peState.boardPage = 1;
+      peText('peSaveHint', '已切换群并保存');
+      await loadPumpkinExchange();
+    } catch (error) {
+      peText('peSaveHint', '切换群失败：' + error.message);
+      showAlert('切换群失败：' + error.message, 'err');
+    }
   };
 
   var peSaveBtn = pe$('peSaveBtn');
@@ -205,6 +273,7 @@
       peText('peSaveHint', msg);
       showAlert(msg, r.ran ? 'ok' : 'err');
       peState.page = 1;
+      peState.boardPage = 1;
       await loadPumpkinExchange();
     } catch (error) {
       peText('peSaveHint', '转换失败：' + error.message);
@@ -214,8 +283,35 @@
 
   var peReloadBtn = pe$('peReloadBtn');
   if (peReloadBtn) peReloadBtn.onclick = function () { loadPumpkinExchange(); };
+
+  // ---- 玩家积分榜分页 ----
+  var peBoardSizeSel = pe$('peBoardSize');
+  if (peBoardSizeSel) peBoardSizeSel.onchange = function () {
+    peState.boardSize = Number(peBoardSizeSel.value) || 20;
+    peState.boardPage = 1;
+    loadPumpkinExchange();
+  };
+  var peBoardPrev = pe$('peBoardPrev');
+  if (peBoardPrev) peBoardPrev.onclick = function () {
+    if (peState.boardPage > 1) { peState.boardPage -= 1; loadPumpkinExchange(); }
+  };
+  var peBoardNext = pe$('peBoardNext');
+  if (peBoardNext) peBoardNext.onclick = function () {
+    var pages = Math.max(1, Math.ceil(peState.boardTotal / peState.boardSize));
+    if (peState.boardPage < pages) { peState.boardPage += 1; loadPumpkinExchange(); }
+  };
+
+  // ---- 兑换记录分页 ----
+  var peSizeSel = pe$('peSize');
+  if (peSizeSel) peSizeSel.onchange = function () {
+    peState.size = Number(peSizeSel.value) || 20;
+    peState.page = 1;
+    loadPumpkinExchange();
+  };
   var pePrevBtn = pe$('pePrevBtn');
-  if (pePrevBtn) pePrevBtn.onclick = function () { if (peState.page > 1) { peState.page -= 1; loadPumpkinExchange(); } };
+  if (pePrevBtn) pePrevBtn.onclick = function () {
+    if (peState.page > 1) { peState.page -= 1; loadPumpkinExchange(); }
+  };
   var peNextBtn = pe$('peNextBtn');
   if (peNextBtn) peNextBtn.onclick = function () {
     var pages = Math.max(1, Math.ceil(peState.total / peState.size));

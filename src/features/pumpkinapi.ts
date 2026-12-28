@@ -33,18 +33,34 @@ function fail(status: number, error: string): PumpkinApiResult {
 }
 
 async function overview(bot: QQBot, db: BotDatabase, query: URLSearchParams): Promise<Record<string, unknown>> {
-  const limit = Math.min(200, Math.max(1, Number(query.get('limit')) || 50));
+  const limit = Math.min(200, Math.max(1, Number(query.get('limit')) || 20));
   const offset = Math.max(0, Number(query.get('offset')) || 0);
+  const boardLimit = Math.min(200, Math.max(1, Number(query.get('boardLimit')) || 20));
+  const boardOffset = Math.max(0, Number(query.get('boardOffset')) || 0);
   const [config, records, total] = await Promise.all([
     db.getPumpkinExchangeConfig(),
     db.listPumpkinExchanges(limit, offset),
     db.countPumpkinExchanges(),
   ]);
-  const board = await pumpkinBoard(db, config, 200).catch(() => []);
+  const allBoard = await pumpkinBoard(db, config, 2000).catch(() => []);
+  const board = allBoard.slice(boardOffset, boardOffset + boardLimit);
+  const boardReady = allBoard.filter((row) => row.canExchange).length;
   const servers = typeof bot.mcBridgeHub?.state === 'function'
     ? bot.mcBridgeHub.state().map((item) => ({ id: item.id, name: item.name, connected: item.connected }))
     : [];
-  return { config, board, records, total, limit, offset, servers };
+  return {
+    config,
+    board,
+    boardTotal: allBoard.length,
+    boardReady,
+    boardLimit,
+    boardOffset,
+    records,
+    total,
+    limit,
+    offset,
+    servers,
+  };
 }
 
 export async function handlePumpkinApi(input: PumpkinApiInput): Promise<PumpkinApiResult | null> {
@@ -67,6 +83,7 @@ export async function handlePumpkinApi(input: PumpkinApiInput): Promise<PumpkinA
         dailyTime: payload.dailyTime === undefined ? undefined : String(payload.dailyTime),
         intervalEnabled: payload.intervalEnabled === undefined ? undefined : payload.intervalEnabled === true || payload.intervalEnabled === '1',
         intervalMin: payload.intervalMin === undefined ? undefined : Number(payload.intervalMin),
+        groupId: payload.groupId === undefined ? undefined : String(payload.groupId),
         pushEnabled: payload.pushEnabled === undefined ? undefined : payload.pushEnabled === true || payload.pushEnabled === '1',
         pushGroups: payload.pushGroups === undefined || !Array.isArray(payload.pushGroups)
           ? undefined

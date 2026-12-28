@@ -24,6 +24,8 @@ export interface PumpkinExchangeConfig {
   intervalEnabled: boolean;
   /** 周期定时间隔（分钟） */
   intervalMin: number;
+  /** 统计群 openid；空串 = 全部群（按签到积分榜），非空 = 只取该群内有角色绑定的玩家 */
+  groupId: string;
   /** 兑换完成后是否在群里推送结果 */
   pushEnabled: boolean;
   /** 推送目标群 openid 列表；空 = 不推送 */
@@ -43,6 +45,7 @@ const DEFAULT_PUMPKIN_EXCHANGE: PumpkinExchangeConfig = {
   dailyTime: '20:00',
   intervalEnabled: false,
   intervalMin: 60,
+  groupId: '',
   pushEnabled: true,
   pushGroups: [],
   lastAt: '',
@@ -85,6 +88,7 @@ function normalizePumpkinConfig(raw: Record<string, unknown>): PumpkinExchangeCo
       : DEFAULT_PUMPKIN_EXCHANGE.dailyTime,
     intervalEnabled: raw.intervalEnabled === true || raw.intervalEnabled === '1' || raw.intervalEnabled === 'true',
     intervalMin: num(raw.intervalMin, DEFAULT_PUMPKIN_EXCHANGE.intervalMin, 5, 1440),
+    groupId: String(raw.groupId ?? '').trim().slice(0, 128),
     pushEnabled: raw.pushEnabled === undefined
       ? DEFAULT_PUMPKIN_EXCHANGE.pushEnabled
       : raw.pushEnabled === true || raw.pushEnabled === '1' || raw.pushEnabled === 'true',
@@ -115,9 +119,77 @@ export async function savePumpkinExchangeConfig(
   input: Partial<PumpkinExchangeConfig>,
 ): Promise<PumpkinExchangeConfig> {
   const current = await this.getPumpkinExchangeConfig();
-  const next = normalizePumpkinConfig({ ...current, ...input });
+  // 局部更新：只覆盖显式传进来的字段，未传字段沿用当前配置（含默认值字段，不能被默认值冲掉）
+  const patch: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (value !== undefined) patch[key] = value;
+  }
+  const next = normalizePumpkinConfig({ ...current, ...patch });
   await this.saveSetting(PUMPKIN_EXCHANGE_SETTING, JSON.stringify(next));
   return next;
+}
+
+export interface PumpkinBoundMemberRow {
+  openid: string;
+  name: string;
+  qqUin: string;
+  points: number;
+  checkinKey: string;
+  platform: string;
+  playerName: string;
+  uuid: string;
+  boundAt: string;
+  /** 1 = 直接按群成员 openid 绑定；0 = 旧 EasyBot 的 qun:<QQ号> 按 qq_uin 匹配上 */
+  isDirect: number;
+}
+
+/**
+ * 某个群内「有角色绑定数据」的玩家：群成员（bot_member_groups）× 绑定（bot_mc_bindings）。
+ * 同时兼容当前 openid 绑定与旧 EasyBot 的 `qun:<QQ号>` 绑定（按群成员 qq_uin 关联）。
+ * 一名玩家可能绑定多个角色（Java / 基岩），调用方按 openid 合并后择优展示。
+ */
+export async function listPumpkinGroupBindings(
+  this: Database,
+  groupOpenid: string,
+  limit = 2000,
+): Promise<PumpkinBoundMemberRow[]> {
+  const group = String(groupOpenid ?? '').trim();
+  if (!group) return [];
+  const size = Math.min(5000, Math.max(1, Math.trunc(limit)));
+  const rows = await this.q<RowDataPacket[]>(
+    `SELECT mg.\`openid\`,
+            COALESCE(NULLIF(mg.\`group_card\`, ''), m.\`name\`, '') AS \`name\`,
+            COALESCE(NULLIF(mg.\`qq_uin\`, ''), m.\`qq_uin\`, '') AS \`qqUin\`,
+            COALESCE(cg.\`points\`, cc.\`points\`, 0) AS \`points\`,
+            COALESCE(cg.\`key\`, cc.\`key\`, '') AS \`checkinKey\`,
+            b.\`platform\`, b.\`player_name\` AS \`playerName\`, b.\`uuid\`,
+            DATE_FORMAT(b.\`bound_at\`, '%Y-%m-%d %H:%i:%s') AS \`boundAt\`,
+            (b.\`qq_openid\` = mg.\`openid\`) AS \`isDirect\`
+     FROM ${this.t('member_groups')} mg
+     LEFT JOIN ${this.t('members')} m ON m.\`openid\` = mg.\`openid\`
+     LEFT JOIN ${this.t('checkins')} cg ON cg.\`key\` = CONCAT('group:', mg.\`openid\`)
+     LEFT JOIN ${this.t('checkins')} cc ON cc.\`key\` = CONCAT('c2c:', mg.\`openid\`)
+     JOIN ${this.t('mc_bindings')} b
+       ON b.\`qq_openid\` = mg.\`openid\`
+       OR (COALESCE(NULLIF(mg.\`qq_uin\`, ''), m.\`qq_uin\`, '') <> ''
+           AND b.\`qq_openid\` = CONCAT('qun:', COALESCE(NULLIF(mg.\`qq_uin\`, ''), m.\`qq_uin\`, '')))
+     WHERE mg.\`group_openid\` = ?
+     ORDER BY \`points\` DESC, b.\`bound_at\` DESC
+     LIMIT ?`,
+    [group, size],
+  );
+  return rows.map((row) => ({
+    openid: String(row.openid ?? ''),
+    name: String(row.name ?? ''),
+    qqUin: String(row.qqUin ?? ''),
+    points: Math.max(0, Math.trunc(Number(row.points) || 0)),
+    checkinKey: String(row.checkinKey ?? ''),
+    platform: String(row.platform ?? ''),
+    playerName: String(row.playerName ?? ''),
+    uuid: String(row.uuid ?? ''),
+    boundAt: String(row.boundAt ?? ''),
+    isDirect: Number(row.isDirect) === 1 ? 1 : 0,
+  }));
 }
 
 export async function listPumpkinExchanges(

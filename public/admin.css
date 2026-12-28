@@ -1234,3 +1234,29 @@
   .gal-mat-row img { width: 38px; height: 30px; object-fit: cover; border-radius: 3px; flex: none; background: var(--surface); }
   .gal-mat-row .grow { min-width: 0; flex: 1; }
   .gal-mat-row .gal-link { display: inline; font-size: 11px; }
+
+  /* 兑换南瓜币：紧凑配置、等宽控件、双分页 */
+  #svPane-exchange .pe-card { padding: 10px 12px; }
+  #svPane-exchange .pe-toolbar { margin-bottom: 6px; gap: 6px; }
+  #svPane-exchange .pe-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 10px; }
+  #svPane-exchange .pe-grid .field { margin-bottom: 8px; min-width: 0; }
+  #svPane-exchange .pe-grid input, #svPane-exchange .pe-grid select {
+    width: 100%; min-width: 0; box-sizing: border-box; padding: 6px 8px; height: 32px;
+  }
+  #svPane-exchange .pe-grid label {
+    margin-bottom: 3px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #svPane-exchange .pe-span { grid-column: 1 / -1; }
+  #svPane-exchange .pe-push-row { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  #svPane-exchange .pe-push-groups {
+    flex: 1 1 360px; max-height: 74px; padding: 2px 6px; border: 1px solid var(--border);
+    border-radius: 4px; background: var(--surface-2); gap: 2px 12px; font-size: 12px;
+  }
+  #svPane-exchange .pe-push-ops { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+  #svPane-exchange .pe-push-ops .hint { margin-top: 0; }
+  #svPane-exchange .pe-save-row { margin-top: 2px; gap: 8px; align-items: center; }
+  #svPane-exchange .pe-note { margin: 6px 0 0; line-height: 1.45; }
+  #svPane-exchange .pe-pager { margin-top: 6px; gap: 8px; justify-content: flex-end; }
+  #svPane-exchange .pe-pager .pe-size { width: 112px; height: 30px; padding: 4px 8px; }
+  @media (max-width: 1200px) { #svPane-exchange .pe-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 860px) { #svPane-exchange .pe-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
