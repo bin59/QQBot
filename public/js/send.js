@@ -78,18 +78,24 @@
     updateSendFields();
   }
 
-  // 「从图库选择」：列出图库图片，点一张就选中它
+  // 「从图库选择」：列出图库媒体，点一张就选中它
   async function toggleSendGalleryPicker() {
     var box = $('sendGalleryPicker');
     if (!box.hidden) { box.hidden = true; return; }
     box.hidden = false;
     box.innerHTML = '<div class="hint" style="padding:6px">图库加载中…</div>';
+    var wantAudio = document.querySelector('input[name="msgType"]:checked').value === 'audio';
     try {
       var data = await api('/api/greeting/list');
-      // 只列已经缓存到磁盘的（链接型条目过期就发不出去了）
-      sendGalleryRows = (data.images || []).filter(function (r) { return r.isLocal !== false; });
+      // 只列已经缓存到磁盘的（链接型条目过期就发不出去了）；语音模式只列语音
+      sendGalleryRows = (data.images || []).filter(function (r) {
+        if (r.isLocal === false) return false;
+        return wantAudio ? String(r.mediaType || 'image') === 'audio' : true;
+      });
       if (!sendGalleryRows.length) {
-        box.innerHTML = '<div class="hint" style="padding:6px">图库还没有缓存在本地的媒体：先去「图库」页上传，或把链接型条目勾选后「缓存到磁盘」。</div>';
+        box.innerHTML = '<div class="hint" style="padding:6px">' + (wantAudio
+          ? '图库还没有缓存在本地的语音：先去「图库」页上传语音（mp3 / wav / ogg 等）。'
+          : '图库还没有缓存在本地的媒体：先去「图库」页上传，或把链接型条目勾选后「缓存到磁盘」。') + '</div>';
         return;
       }
       box.innerHTML = '<div class="send-gal-grid">' + sendGalleryRows.map(function (row) {
@@ -316,19 +322,29 @@
   function updateSendFields() {
     var msgType = document.querySelector('input[name="msgType"]:checked').value;
     var isImage = msgType === '7';
+    var isAudio = msgType === 'audio';
+    var isMedia = isImage || isAudio;
     var isCustom = msgType === 'custom';
-    var canSuggest = !isImage && !isCustom && currentSendScene() === 'c2c';
-    $('sendImageField').style.display = isImage ? '' : 'none';
-    $('sendContentField').style.display = isImage || isCustom ? 'none' : '';
+    var canSuggest = !isMedia && !isCustom && currentSendScene() === 'c2c';
+    $('sendImageField').style.display = isMedia ? '' : 'none';
+    $('sendContentField').style.display = isMedia || isCustom ? 'none' : '';
     $('sendCustomField').style.display = isCustom ? '' : 'none';
     $('sendSuggestField').style.display = canSuggest ? '' : 'none';
-    $('sendContent').required = !isImage && !isCustom;
-    $('sendImage').required = isImage && !pickedMedia && !pickedGallery;
-    if (!isImage && $('sendGalleryPicker')) $('sendGalleryPicker').hidden = true;
+    $('sendContent').required = !isMedia && !isCustom;
+    $('sendImage').required = isMedia && !pickedMedia && !pickedGallery;
+    if ($('sendMediaHint')) {
+      $('sendMediaHint').textContent = isAudio
+        ? '语音支持 mp3 / wav / ogg / m4a / aac / amr / flac / silk（本地文件 ≤5MB，建议 ≤60 秒）；非 SILK 会自动转成 QQ 语音条，超过 60 秒自动截断。点「从图库选择」只列图库里的语音。'
+        : '支持 png/jpg/gif/webp/bmp 图片与 mp4/mov/webm/mkv 视频；选了文件就优先用文件，不填来源也行。点「从图库选择」可以直接挑图库里存好的图。';
+    }
+    if (!isMedia && $('sendGalleryPicker')) $('sendGalleryPicker').hidden = true;
     if (isCustom) drawCustomPreview();
   }
   document.querySelectorAll('input[name="msgType"]').forEach(function (el) {
-    el.addEventListener('change', updateSendFields);
+    el.addEventListener('change', function () {
+      if (pickedMedia || pickedGallery) { pickedMedia = null; pickedGallery = null; $('mediaFile').value = ''; $('mediaPickInfo').textContent = ''; $('clearMediaBtn').style.display = 'none'; }
+      updateSendFields();
+    });
   });
   updateSendFields();
 
@@ -358,6 +374,11 @@
     return /\.(mp4|mov|m4v|webm|mkv|avi|flv|wmv|mpe?g|3gp)$/i.test(file.name || '');
   }
 
+  function isAudioFile(file) {
+    if (file.type && file.type.indexOf('audio/') === 0) return true;
+    return /\.(mp3|wav|ogg|m4a|aac|amr|flac|silk)$/i.test(file.name || '');
+  }
+
   $('sendForm').onsubmit = async function (event) {
     event.preventDefault();
     var scene = document.querySelector('input[name="scene"]:checked').value;
@@ -372,17 +393,26 @@
       payload.msg_type = 7;
       payload.media_type = 'image';
       payload.media_base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
-    } else if (msgType === '7') {
+    } else if (msgType === '7' || msgType === 'audio') {
+      var wantAudio = msgType === 'audio';
+      if (wantAudio) {
+        payload.msg_type = 7;
+        payload.media_type = 'audio';
+      }
       if (pickedGallery) {
         // 从图库里选的：后端按 id 自己找文件（本地图 / 外链都可以），媒体类型按图库那条记录
         payload.media_gallery_id = pickedGallery.id;
-        payload.media_type = pickedGallery.mediaType || 'image';
+        payload.media_type = wantAudio ? 'audio' : (pickedGallery.mediaType || 'image');
       } else if (pickedMedia) {
+        if (wantAudio && !isAudioFile(pickedMedia)) {
+          showAlert('当前是语音模式，请选择音频文件（mp3 / wav / ogg / m4a / silk 等），或切回「图片 / GIF / 视频」', 'err');
+          return;
+        }
         if (pickedMedia.size > MAX_MEDIA_MB * 1024 * 1024) {
           showAlert('文件 ' + (pickedMedia.size / 1024 / 1024).toFixed(2) + 'MB 超过 5MB 直传上限，请压缩或改用公网 URL', 'err');
           return;
         }
-        payload.media_type = isVideoFile(pickedMedia) ? 'video' : 'image';
+        if (!wantAudio) payload.media_type = isVideoFile(pickedMedia) ? 'video' : 'image';
         try {
           payload.media_base64 = await fileToBase64(pickedMedia);
         } catch (error) {
@@ -393,7 +423,7 @@
         var source = $('sendImage').value.trim();
         if (!source) { showAlert('媒体来源不能为空，或点「选择文件」', 'err'); return; }
         payload.media_url = source;
-        if (/\.(mp4|mov|m4v|webm|mkv|avi|flv|wmv|mpe?g|3gp)(\?|#|$)/i.test(source)) payload.media_type = 'video';
+        if (!wantAudio && /\.(mp4|mov|m4v|webm|mkv|avi|flv|wmv|mpe?g|3gp)(\?|#|$)/i.test(source)) payload.media_type = 'video';
       }
     } else {
       var content = $('sendContent').value;

@@ -392,6 +392,9 @@
                         GIF / 视频</label
                       >
                       <label
+                        ><input type="radio" name="msgType" value="audio" />语音</label
+                      >
+                      <label
                         ><input type="radio" name="msgType" value="custom" />🎨
                         自定义彩字</label
                       >
@@ -435,10 +438,10 @@
                     <input
                       type="file"
                       id="mediaFile"
-                      accept="image/*,video/*,.gif,.webp,.bmp,.mp4,.mov,.mkv,.webm"
+                      accept="image/*,video/*,audio/*,.gif,.webp,.bmp,.mp4,.mov,.mkv,.webm,.mp3,.wav,.ogg,.m4a,.aac,.amr,.flac,.silk"
                       style="display: none"
                     />
-                    <div class="hint">
+                    <div class="hint" id="sendMediaHint">
                       支持 png/jpg/gif/webp/bmp 图片与 mp4/mov/webm/mkv
                       视频；选了文件就优先用文件，不填来源也行。点「从图库选择」可以直接挑图库里存好的图。
                     </div>

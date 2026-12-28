@@ -17,3 +17,16 @@ for (const name of fs.readdirSync(from)) {
   const mb = (fs.statSync(path.join(to, name)).size / 1024 / 1024).toFixed(2);
   console.log(`copied dist/data/${name} (${mb} MB)`);
 }
+
+// silk-wasm 语音转码：把自带的 cjs + wasm 拷进 dist/vendor，
+// 这样线上增量包只带 dist 就能转 SILK，不用在目标机额外 npm install。
+const silkFrom = path.join(root, 'node_modules', 'silk-wasm', 'lib');
+const silkTo = path.join(root, 'dist', 'vendor');
+if (fs.existsSync(path.join(silkFrom, 'index.cjs'))) {
+  fs.mkdirSync(silkTo, { recursive: true });
+  fs.copyFileSync(path.join(silkFrom, 'index.cjs'), path.join(silkTo, 'silk-wasm.cjs'));
+  fs.copyFileSync(path.join(silkFrom, 'silk.wasm'), path.join(silkTo, 'silk.wasm'));
+  console.log('copied dist/vendor/silk-wasm.cjs + silk.wasm');
+} else {
+  console.warn('warning: 找不到 node_modules/silk-wasm，请先 npm install（语音转 SILK 需要）');
+}

@@ -14,6 +14,7 @@ import {
   type MediaKind,
 } from './image';
 import { tuwenCard, withKeyboard, withQuote, type ButtonSpec } from './messages';
+import { isSilk, silkFileName, toSilk } from './silk';
 import { formatLocalTime, registerAttachmentLinks } from './features/msgmedia';
 import { GatewayClient } from './gateway';
 import { WebhookReceiver } from './webhook';
@@ -347,7 +348,7 @@ export class QQBot {
     return this.sendMedia(scene, openid, source);
   }
 
-  /** 上传图片/视频到指定会话，返回 file_info（群聊与私聊上传接口不互通）。 */
+  /** 上传图片/视频/语音/文件到指定会话，返回 file_info（群聊与私聊上传接口不互通）。 */
   async uploadMedia(scene: Scene, openid: string, source: string, mediaType?: MediaKind): Promise<string> {
     const detected = detectImageSource(source);
     let mediaKind: MediaKind;
@@ -355,17 +356,29 @@ export class QQBot {
 
     if (detected.kind === 'url') {
       mediaKind = mediaType ?? mediaKindOf(detected.value);
-      const fileType = fileTypeOf(mediaKind);
-      result = scene === 'group'
-        ? await this.api.uploadGroupFileByUrl(openid, detected.value, fileType)
-        : await this.api.uploadC2CFileByUrl(openid, detected.value, fileType);
+      const linkIsSilk = /\.silk(\?|#|$)/i.test(detected.value);
+      if (mediaKind === 'audio' && !linkIsSilk) {
+        // 语音只认 SILK：外链多半是 mp3/wav，先下载再转码，不然官方报 40034002
+        const raw = await this.downloadMedia(detected.value);
+        const silk = await toSilk(raw);
+        this.log.info('语音转码 SILK', { from: 'url', bytes: silk.data.length, truncated: silk.truncated });
+        const fileType = fileTypeOf('audio');
+        const base64 = silk.data.toString('base64');
+        result = scene === 'group'
+          ? await this.api.uploadGroupFileByData(openid, base64, silkFileName(this.fileNameFromUrl(detected.value)), fileType)
+          : await this.api.uploadC2CFileByData(openid, base64, silkFileName(this.fileNameFromUrl(detected.value)), fileType);
+      } else {
+        const fileType = fileTypeOf(mediaKind);
+        result = scene === 'group'
+          ? await this.api.uploadGroupFileByUrl(openid, detected.value, fileType)
+          : await this.api.uploadC2CFileByUrl(openid, detected.value, fileType);
+      }
     } else {
       const prepared = detected.kind === 'base64'
         ? {
             base64: detected.value,
             fileName: mediaType === 'file' ? 'file.bin' : fileNameFromBase64(detected.value),
             mediaKind: mediaType ?? mediaKindFromBase64(detected.value),
-            fileType: fileTypeOf(mediaType ?? mediaKindFromBase64(detected.value)),
           }
         : prepareLocalMedia(detected.value, mediaType);
       if (!prepared.base64) throw new Error('媒体数据为空');
@@ -373,10 +386,21 @@ export class QQBot {
         throw new Error('base64 数据过大，直传上限约 5MB，请压缩或改用公网 URL');
       }
       mediaKind = mediaType ?? prepared.mediaKind;
+      let base64 = prepared.base64;
+      let fileName = prepared.fileName;
+      if (mediaKind === 'audio') {
+        const raw = Buffer.from(base64, 'base64');
+        if (!isSilk(raw)) {
+          const silk = await toSilk(raw);
+          this.log.info('语音转码 SILK', { from: 'local', bytes: silk.data.length, truncated: silk.truncated });
+          base64 = silk.data.toString('base64');
+          fileName = silkFileName(fileName);
+        }
+      }
       const fileType = fileTypeOf(mediaKind);
       result = scene === 'group'
-        ? await this.api.uploadGroupFileByData(openid, prepared.base64, prepared.fileName, fileType)
-        : await this.api.uploadC2CFileByData(openid, prepared.base64, prepared.fileName, fileType);
+        ? await this.api.uploadGroupFileByData(openid, base64, fileName, fileType)
+        : await this.api.uploadC2CFileByData(openid, base64, fileName, fileType);
     }
 
     if (!result.file_info) {
@@ -384,6 +408,32 @@ export class QQBot {
     }
     this.log.info('媒体上传成功', { scene, mediaKind, ttl: result.ttl });
     return result.file_info;
+  }
+
+  /** 下载公网媒体（语音转码用），带 30MB 上限和 20 秒超时。 */
+  private async downloadMedia(url: string): Promise<Buffer> {
+    let response: Response;
+    try {
+      response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+    } catch (error) {
+      throw new Error(`媒体下载失败: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (!response.ok) throw new Error(`媒体下载失败: HTTP ${response.status}`);
+    const length = Number(response.headers.get('content-length') ?? 0);
+    if (length > 30 * 1024 * 1024) throw new Error('媒体文件超过 30MB 上限');
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (!buffer.length) throw new Error('媒体下载为空');
+    return buffer;
+  }
+
+  private fileNameFromUrl(url: string): string {
+    try {
+      const pathname = new URL(url).pathname;
+      const base = pathname.split('/').filter(Boolean).pop() ?? '';
+      return base || 'voice';
+    } catch {
+      return 'voice';
+    }
   }
 
   /** 旧名保留：uploadMedia 的别名。 */

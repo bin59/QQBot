@@ -116,7 +116,7 @@ export function fileNameFromBase64(base64: string): string {
   if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WAVE') return 'audio.wav';
   if (ascii(0, 4) === 'OggS') return 'audio.ogg';
   if (ascii(0, 3) === 'ID3' || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0)) return 'audio.mp3';
-  if (ascii(0, 9) === '\x02#!SILKV3') return 'audio.silk';
+  if (ascii(0, 10) === '\x02#!SILK_V3') return 'audio.silk';
 
   if (head.startsWith('/9j/')) return 'image.jpg';
   if (head.startsWith('iVBOR')) return 'image.png';
