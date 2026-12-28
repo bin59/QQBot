@@ -28,7 +28,6 @@
       $('statMcBindings').textContent = String(data.mcBindingCount ?? 0);
       $('statusDot').className = 'dot ' + (data.connected ? 'on' : 'off');
       $('statusText').textContent = data.connected ? '网关在线' : '网关离线';
-      $('dataFileHint').textContent = data.config.dataFile;
 
       var c = data.config;
       var items = [
@@ -36,7 +35,6 @@
         ['HTTP 监听', c.httpHost + ':' + c.httpPort], ['访问校验', c.authEnabled ? '已开启' : '未开启'],
         ['事件订阅', c.intentNames.join(', ')], ['分片', String(c.shard || '默认')],
         ['命令前缀', c.commandPrefix], ['日志级别', c.logLevel],
-        ['数据文件', c.dataFile],
         ['数据库', c.db && c.db.enabled ? c.db.host + ':' + c.db.port + '/' + c.db.database : '未启用'],
         ['表前缀', c.db ? c.db.tablePrefix : '—'],
         ['MC 默认名额', c.mc ? ('Java ' + c.mc.defaultJava + ' / 基岩 ' + c.mc.defaultBedrock) : '—'],

@@ -432,7 +432,7 @@
     var answer = await uiPrompt('请输入 RESET 确认：');
     if (answer !== 'RESET') return;
     api('/api/data/reset', { method: 'POST', body: JSON.stringify({ confirm: 'RESET' }) })
-      .then(function () { loadData(); loadOverview(); showAlert('数据已清空'); })
+      .then(function () { loadCountdowns(); loadOverview(); showAlert('数据已清空'); })
       .catch(function (error) { showAlert(error.message, 'err'); });
   };
 

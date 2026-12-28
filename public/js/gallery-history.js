@@ -197,7 +197,7 @@
   ovLoadGroups();
 
   $('refreshBtn').onclick = function () { loadOverview(); showAlert('已刷新'); };
-  $('reloadDataBtn').onclick = loadData;
+  $('reloadDataBtn').onclick = loadCountdowns;
   $('reloadEventsBtn').onclick = function () { loadEvents(0); };
   $('reloadMcBtn').onclick = loadMcBind;
   $('reloadGuildBtn').onclick = loadGuilds;

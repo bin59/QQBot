@@ -6,6 +6,7 @@
   var initialWarTab = params.get('wtab');
   if (initialWarTab) guildState.warTab = initialWarTab;
   var initialTab = params.get('tab');
+  if (initialTab === 'data') initialTab = 'countdown';
   if (initialTab && TITLES[initialTab]) switchTab(initialTab);
   // ?tab=members&qun=1 直接展开「从 Q群 导入」面板（截图 / 收藏都方便）
   if (params.get('qun') === '1') setTimeout(function () { openQunImport(); }, 600);

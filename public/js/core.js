@@ -273,7 +273,9 @@
     commands: ['命令列表', '当前已注册的全部命令'],
     custom: ['自定义命令', '新增没用过的命令名，群里发 /命令名 就回你配好的内容'],
     rules: ['本地台词', '没配 AI 时的接话表：触发正则、候选回复、启停与优先级都能改'],
-    data: ['数据管理', '签到积分与倒计时，保存在 MySQL'],
+    runtime: ['运行配置', '运行配置（只读，脱敏）与浏览器访问 Token'],
+    countdown: ['倒计时列表', '群里创建的倒计时，可按 ID 删除'],
+    datareset: ['清空积分与倒计时', '危险操作：清空全部签到积分与倒计时，需输入 RESET 确认'],
     mcbind: ['MC 绑定', 'QQ 与 Java / 基岩角色的绑定关系与名额'],
     server: ['服务器', 'Plan 数据 / 公会 / MC 绑定，页签在顶部、子菜单在左侧'],
     guild: ['公会', '资料可改、成员与审批可管，一页看全'],
@@ -293,7 +295,7 @@
     fortune: ['运势', '每日运势：等级分布、今日运势榜、群友运势查询与语料库'],
     usage: ['命令统计', '每条命令的调用记录'],
     logs: ['运行日志', 'MySQL + 按天文件双存档，可按级别、关键词、时间检索'],
-    settings: ['设置', '闲聊 / 小游戏 / 自动禁言（重复刷屏 + 触发关键词）参数（可改，即时生效）、运行配置与本地访问控制']
+    settings: ['参数设置', '闲聊 / 大模型 / 小游戏 / 自动禁言 / 词云屏蔽词参数（可改，即时生效）']
   };
 
   var SV_TITLES = {
@@ -313,7 +315,7 @@
   var NAV_GROUPS = {
     send: 'chat', messages: 'chat', events: 'chat', ai: 'chat',
     activity: 'play', schedule: 'play', members: 'play', gacha: 'play', favor: 'play', fortune: 'play', fun: 'play', welcome: 'play', soup: 'play',
-    commands: 'cfg', custom: 'cfg', rules: 'cfg', usage: 'cfg'
+    settings: 'settings', runtime: 'settings', commands: 'settings', custom: 'settings', rules: 'settings', usage: 'settings', countdown: 'settings', datareset: 'settings'
   };
   var NAV_COLLAPSED_KEY = 'qqbot.navCollapsed';
 
@@ -531,6 +533,7 @@
   }
 
   function switchTab(name) {
+    if (name === 'data') name = 'countdown';
     if (name === 'mcbind' || name === 'guild') {
       pendingServerTab = name;
       name = 'server';
@@ -551,7 +554,7 @@
     if (name === 'custom') loadCustomCommands();
     if (name === 'rules') loadChatRules();
     if (name === 'send') loadSendTargets();
-    if (name === 'data') loadData();
+    if (name === 'countdown') loadCountdowns();
     if (name === 'server') loadServerModule();
     if (name === 'activity') loadActivities();
     if (name === 'schedule') { loadSchGroups(); loadSchedules(); }
@@ -569,6 +572,7 @@
     if (name === 'usage') loadUsage();
     if (name === 'logs') { loadLogs(0); startLogTimer(); } else { stopLogTimer(); }
     if (name === 'settings') { loadOverview(); loadSettings(); }
+    if (name === 'runtime') loadOverview();
   }
 
 

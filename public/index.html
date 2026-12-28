@@ -63,18 +63,6 @@
               <span class="ico">🖥</span><span class="lbl">MCSM 面板</span>
             </button>
           </div>
-          <button class="nav-item" data-tab="data" title="数据管理">
-            <span class="ico">▤</span><span class="lbl">数据管理</span>
-          </button>
-          <button class="nav-item" data-tab="logs" title="运行日志">
-            <span class="ico">☰</span><span class="lbl">运行日志</span>
-          </button>
-          <button class="nav-item" data-tab="settings" title="设置">
-            <span class="ico">⚙</span><span class="lbl">设置</span>
-          </button>
-          <button class="nav-item" data-tab="gallery" title="图库">
-            <span class="ico">🖼</span><span class="lbl">图库</span>
-          </button>
           <div class="nav-group" data-group="chat">
             <button class="nav-item nav-group-head" type="button" title="信息互动">
               <span class="ico">💬</span><span class="lbl">信息互动</span><span class="nav-caret">▾</span>
@@ -131,11 +119,23 @@
               </button>
             </div>
           </div>
-          <div class="nav-group" data-group="cfg">
-            <button class="nav-item nav-group-head" type="button" title="命令配置">
-              <span class="ico">⌘</span><span class="lbl">命令配置</span><span class="nav-caret">▾</span>
+          <button class="nav-item" data-tab="gallery" title="图库">
+            <span class="ico">🖼</span><span class="lbl">图库</span>
+          </button>
+          <button class="nav-item" data-tab="logs" title="运行日志">
+            <span class="ico">☰</span><span class="lbl">运行日志</span>
+          </button>
+          <div class="nav-group" data-group="settings">
+            <button class="nav-item nav-group-head" type="button" title="设置">
+              <span class="ico">⚙</span><span class="lbl">设置</span><span class="nav-caret">▾</span>
             </button>
             <div class="nav-group-body">
+              <button class="nav-item" data-tab="settings" title="参数设置">
+                <span class="ico">🎛</span><span class="lbl">参数设置</span>
+              </button>
+              <button class="nav-item" data-tab="runtime" title="运行配置">
+                <span class="ico">▤</span><span class="lbl">运行配置</span>
+              </button>
               <button class="nav-item" data-tab="commands" title="命令列表">
                 <span class="ico">▷</span><span class="lbl">命令列表</span>
               </button>
@@ -147,6 +147,12 @@
               </button>
               <button class="nav-item" data-tab="usage" title="命令统计">
                 <span class="ico">📈</span><span class="lbl">命令统计</span>
+              </button>
+              <button class="nav-item" data-tab="countdown" title="倒计时列表">
+                <span class="ico">⏳</span><span class="lbl">倒计时列表</span>
+              </button>
+              <button class="nav-item" data-tab="datareset" title="清空积分与倒计时">
+                <span class="ico">⚠</span><span class="lbl">清空积分与倒计时</span>
               </button>
             </div>
           </div>
@@ -211,7 +217,7 @@
             <div class="card">
               <h3>签到人数</h3>
               <div class="stat" id="statCheckins">—</div>
-              <div class="hint">本地 JSON 数据</div>
+              <div class="hint">MySQL 数据表</div>
             </div>
             <div class="card">
               <h3>倒计时</h3>
@@ -784,33 +790,11 @@
           </div>
         </section>
 
-        <!-- 数据管理 -->
-        <section class="tab" id="tab-data">
-          <div class="section">
-            <h2>积分榜</h2>
-            <div class="card table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>昵称</th>
-                    <th>积分</th>
-                    <th>连续</th>
-                    <th>累计签到</th>
-                    <th>最近签到</th>
-                  </tr>
-                </thead>
-                <tbody id="checkinBody">
-                  <tr>
-                    <td colspan="6">加载中…</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+        <!-- 倒计时列表 -->
+        <section class="tab" id="tab-countdown">
           <div class="section">
             <div class="btn-row" style="justify-content: space-between">
-              <h2 style="margin: 0">倒计时</h2>
+              <h2 style="margin: 0">倒计时列表</h2>
               <button class="btn sm" id="reloadDataBtn">刷新</button>
             </div>
             <div class="card table-wrap" style="margin-top: 10px">
@@ -833,7 +817,12 @@
               </table>
             </div>
           </div>
+        </section>
+
+        <!-- 清空积分与倒计时 -->
+        <section class="tab" id="tab-datareset">
           <div class="section">
+            <h2>清空积分与倒计时</h2>
             <div class="card">
               <h3>危险操作</h3>
               <div class="btn-row">
@@ -842,8 +831,7 @@
                 </button>
               </div>
               <div class="hint">
-                数据文件：<span id="dataFileHint" class="mono">—</span
-                >。清空后无法恢复，请先自行备份。
+                清空 MySQL 中全部签到积分与倒计时记录，无法恢复，请先自行备份。
               </div>
             </div>
           </div>
@@ -1250,7 +1238,7 @@
                     </div>
                   </div>
                   <div class="hint">
-                    没有单独配置的 QQ 使用全局默认名额（见设置页）。
+                    没有单独配置的 QQ 使用全局默认名额（见运行配置）。
                   </div>
                 </div>
               </div>
@@ -2120,7 +2108,7 @@
               <span class="mono">.env</span> 的
               <span class="mono">QQBOT_INTENTS</span> 追加
               <span class="mono">GROUP_MEMBER</span>
-              后重启；当前订阅见「设置」页。
+              后重启；当前订阅见「设置 → 运行配置」。
             </div>
           </div>
         </section>
@@ -3536,7 +3524,7 @@
                   >
                   <select id="soupAiJudge">
                     <option value="1">
-                      开启（用大模型，设置 → 大模型接入）
+                      开启（用大模型，设置 → 参数设置 → 大模型接入）
                     </option>
                     <option value="0">关闭（只能提示 / 猜 / 揭底）</option>
                   </select>
@@ -3851,7 +3839,7 @@
           </div>
         </section>
 
-        <!-- 设置 -->
+        <!-- 参数设置 -->
         <section class="tab" id="tab-settings">
           <div class="section">
             <div class="btn-row" style="justify-content: space-between">
@@ -4153,6 +4141,10 @@
               </form>
             </div>
           </div>
+        </section>
+
+        <!-- 运行配置 -->
+        <section class="tab" id="tab-runtime">
           <div class="section">
             <h2>运行配置（只读，脱敏）</h2>
             <div class="card">
@@ -4160,7 +4152,7 @@
             </div>
             <div class="hint" style="margin-top: 10px">
               这一块来自项目根目录
-              .env（端口、数据库、密钥等），修改后需重启机器人；上面可调的参数已单独存库，不用重启。
+              .env（端口、数据库、密钥等），修改后需重启机器人；参数设置里的可调项已单独存库，不用重启。
             </div>
           </div>
           <div class="section">

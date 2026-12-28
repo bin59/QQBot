@@ -87,7 +87,6 @@ export async function getApiOverview(this: LocalHttpServer, ctx: RouteContext): 
             shard: config.shard,
             commandPrefix: config.commandPrefix,
             logLevel: config.logLevel,
-            dataFile: config.dataFile,
             db: {
               enabled: config.db.enabled,
               host: config.db.host,

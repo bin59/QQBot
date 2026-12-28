@@ -288,13 +288,9 @@
     } catch (error) { showAlert(error.message, 'err'); }
   }
 
-  async function loadData() {
+  async function loadCountdowns() {
     try {
       var data = await api('/api/data');
-      $('checkinBody').innerHTML = data.checkins.map(function (item, index) {
-        return '<tr><td>' + (index + 1) + '</td><td>' + esc(item.name) + '</td><td class="mono"><b>' + item.points + '</b></td><td class="mono">' + item.streak + '</td><td class="mono">' + item.total + '</td><td class="mono">' + esc(item.last) + '</td></tr>';
-      }).join('') || '<tr><td colspan="6">还没有人签到</td></tr>';
-
       $('countdownBody').innerHTML = data.countdowns.map(function (item) {
         var days = item.days;
         var tag = days == null ? '<span class="tag red">无效日期</span>'
@@ -308,7 +304,7 @@
           var id = btn.dataset.delCd;
           if (!await uiConfirm('确定删除倒计时 ' + id + ' 吗？')) return;
           api('/api/data/countdown/delete', { method: 'POST', body: JSON.stringify({ id: id }) })
-            .then(function () { showAlert('已删除'); loadData(); })
+            .then(function () { showAlert('已删除'); loadCountdowns(); })
             .catch(function (error) { showAlert(error.message, 'err'); });
         };
       });
