@@ -15,3 +15,4 @@ deploy/deploy.env
 scripts/package-patch.sh
 /preview/
 .loomy-skill-learned-*/
+public/mcres-icons/

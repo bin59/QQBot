@@ -1,5 +1,14 @@
 # 变更记录
 
+## 2.85.20 (2026-12-28)
+
+- **新增一级菜单「🧰 MC工具与资源」**（放在「群玩法」后面），子菜单「🔗 资源导航」：
+  - 分类资源小卡片页：图标 + 标题 + 一句话简介 + 域名 + 分类 + 开源标记；搜索框（标题 / 简介 / 域名 / 标签）+ 分类 chip（带数量）；卡片 hover 青色描边并上浮，整张卡可点、新标签页打开。
+  - **后台可增删改**：`⚙ 管理资源` 展开表单 + 列表（编辑 / 停用 / 重拉图标 / 删除）；同一链接不允许重复收录。
+  - **数据**：新表 `mc_resources`（`title/url/description/category/tags/icon/oss/sort/enabled`）+ `src/db/mcres.ts` 读写方法；首次启动自动写入 **152 个**内置站点种子（10 个分类：服务端核心 / 插件与模组 / 启动器 / 工具与生成 / 地图与渲染 / 文档与百科 / 社区与论坛 / 开发与库 / 运维与面板 / 素材与光影），`meta.mc_resources_seed_v1` 幂等只灌一次。
+  - **图标自动拉 favicon 并缓存**（`src/features/mcresicon.ts`）：`/mcres-icons/<id>` 先试 `/favicon.ico`，再解析首页 `<link rel="icon">`，存 `public/mcres-icons/<id>.<ext>`；拉不到 10 分钟冷却，前端用「首字母色块」兜底；`icon` 字段可手填 emoji 覆盖。
+  - **接口**（`src/features/mcresapi.ts`）：`GET /api/mcres/list`（`?all=1` 含停用）、`POST /api/mcres/add|update|delete|toggle|refresh-icon`；新增 `tests/mcresapi.test.ts` 覆盖校验 / 重复链接 / 停用 / 改删。
+
 ## 2.85.19 (2026-12-28)
 
 - **发信息新增「🎨 自定义彩字」**（`public/index.html` + `public/js/send.js` + `public/admin.css`）：

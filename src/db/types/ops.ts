@@ -190,3 +190,36 @@ export interface ActivityStats {
   /** 出勤率 0~1，按「到场 / 有效报名」算 */
   rate: number;
 }
+
+/** 「MC工具与资源 · 资源导航」的一条资源。 */
+export interface McResourceRow {
+  id: number;
+  title: string;
+  url: string;
+  description: string;
+  category: string;
+  /** 搜索标签，逗号分隔 */
+  tags: string;
+  /** 手填 emoji 图标；留空则自动拉站点 favicon */
+  icon: string;
+  /** 是否开源项目 */
+  oss: boolean;
+  /** 排序：小的在前 */
+  sort: number;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 新增 / 修改资源时的输入。 */
+export interface McResourceInput {
+  title: string;
+  url: string;
+  description: string;
+  category: string;
+  tags: string;
+  icon: string;
+  oss: boolean;
+  sort: number;
+  enabled: boolean;
+}

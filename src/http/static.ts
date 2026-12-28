@@ -20,6 +20,7 @@ import { handleFortuneApi } from '../features/fortuneapi';
 import { handleFunApi } from '../features/funapi';
 import { handleWelcomeApi } from '../features/welcomeapi';
 import { handleSoupApi } from '../features/soupapi';
+import { ensureMcresIcon } from '../features/mcresicon';
 import { isOfficialMembersDenied, OFFICIAL_MEMBERS_DENIED_HINT } from '../features/membersync';
 import { findKickCandidates, hasKickFilter, normalizeKickCriteria } from '../features/memberkick';
 import { imageMime, mediaMime } from '../imageSize';
@@ -56,6 +57,27 @@ export async function getFaviconico(this: LocalHttpServer, ctx: RouteContext): P
   const { req, res, url, method } = ctx;
         res.writeHead(204);
         res.end();
+        return;
+}
+
+export async function getMcresIconWildcard(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url } = ctx;
+        const raw = decodeURIComponent(url.pathname.slice('/mcres-icons/'.length));
+        const id = Number(raw.replace(/\.\w+$/, ''));
+        if (!Number.isInteger(id) || id <= 0) {
+          json(res, 400, { ok: false, error: '图标 id 不合法' });
+          return;
+        }
+        const icon = await ensureMcresIcon(this.bot.db, id);
+        if (!icon) {
+          json(res, 404, { ok: false, error: '还没有这个资源的图标' });
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': icon.contentType,
+          'Cache-Control': 'public, max-age=86400',
+        });
+        fs.createReadStream(icon.file).pipe(res);
         return;
 }
 

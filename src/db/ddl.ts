@@ -781,5 +781,24 @@ export function tableStatements(this: Database): string[] {
       ' KEY idx_soup_scene (scene_key, status),' +
       ' KEY idx_soup_day (day)' +
     ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci',
+
+    // 「MC工具与资源 · 资源导航」：资源站点小卡片（标题 / 链接 / 简介 / 分类 / 标签 / 图标 / 开源 / 排序 / 启用）
+    `CREATE TABLE IF NOT EXISTS ${this.t('mc_resources')} (
+      \`id\` INT NOT NULL AUTO_INCREMENT,
+      \`title\` VARCHAR(120) NOT NULL,
+      \`url\` VARCHAR(500) NOT NULL,
+      \`description\` VARCHAR(600) NOT NULL DEFAULT '',
+      \`category\` VARCHAR(40) NOT NULL DEFAULT '',
+      \`tags\` VARCHAR(200) NOT NULL DEFAULT '',
+      \`icon\` VARCHAR(120) NOT NULL DEFAULT '',
+      \`oss\` TINYINT(1) NOT NULL DEFAULT 0,
+      \`sort\` INT NOT NULL DEFAULT 0,
+      \`enabled\` TINYINT(1) NOT NULL DEFAULT 1,
+      \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      \`updated_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+      PRIMARY KEY (\`id\`),
+      KEY \`idx_mcres_category\` (\`category\`),
+      KEY \`idx_mcres_sort\` (\`sort\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
   ];
 }

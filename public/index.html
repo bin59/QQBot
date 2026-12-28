@@ -120,6 +120,22 @@
               </button>
             </div>
           </div>
+          <div class="nav-group" data-group="mctools">
+            <button
+              class="nav-item nav-group-head"
+              type="button"
+              title="MC工具与资源"
+            >
+              <span class="ico">🧰</span
+              ><span class="lbl">MC工具与资源</span
+              ><span class="nav-caret">▾</span>
+            </button>
+            <div class="nav-group-body">
+              <button class="nav-item" data-tab="mcres" title="资源导航">
+                <span class="ico">🔗</span><span class="lbl">资源导航</span>
+              </button>
+            </div>
+          </div>
           <button class="nav-item" data-tab="gallery" title="图库">
             <span class="ico">🖼</span><span class="lbl">图库</span>
           </button>
@@ -3834,6 +3850,157 @@
           </div>
         </section>
 
+        <!-- MC工具与资源 · 资源导航 -->
+        <section class="tab" id="tab-mcres">
+          <div class="section">
+            <h2>MC工具与资源 · 资源导航</h2>
+            <div class="card">
+              <div class="input-row">
+                <input
+                  id="mcresSearch"
+                  placeholder="搜索标题 / 简介 / 域名 / 标签…"
+                  style="flex: 1 1 260px"
+                />
+                <button class="btn sm" id="mcresReload" title="重新加载列表">
+                  刷新
+                </button>
+                <button class="btn sm" id="mcresManageBtn">
+                  ⚙ 管理资源
+                </button>
+              </div>
+              <div class="mcres-chips" id="mcresChips"></div>
+              <div class="hint" id="mcresCount" style="margin: 6px 0 0">
+                加载中…
+              </div>
+            </div>
+            <div class="mcres-grid" id="mcresGrid"></div>
+            <div class="hint" id="mcresEmpty" hidden>
+              没有匹配的资源，换个关键词试试～
+            </div>
+          </div>
+
+          <div class="section" id="mcresManage" hidden>
+            <h2 id="mcresFormTitle">添加资源</h2>
+            <form id="mcresForm">
+              <div class="field">
+                <label for="mrTitle">标题</label>
+                <input
+                  id="mrTitle"
+                  maxlength="120"
+                  placeholder="例如：PaperMC"
+                  required
+                />
+              </div>
+              <div class="field">
+                <label for="mrUrl">链接</label>
+                <input
+                  id="mrUrl"
+                  maxlength="500"
+                  placeholder="https://papermc.io"
+                  required
+                />
+              </div>
+              <div class="field">
+                <label for="mrDesc">简介</label>
+                <textarea
+                  id="mrDesc"
+                  maxlength="600"
+                  placeholder="一句话介绍这个网站是干什么的"
+                ></textarea>
+              </div>
+              <div class="field">
+                <div class="input-row">
+                  <input
+                    id="mrCategory"
+                    list="mrCategoryList"
+                    maxlength="40"
+                    placeholder="分类（可新建）"
+                    style="flex: 1 1 160px"
+                  />
+                  <datalist id="mrCategoryList"></datalist>
+                  <input
+                    id="mrTags"
+                    maxlength="200"
+                    placeholder="标签（逗号隔开，可选）"
+                    style="flex: 1 1 200px"
+                  />
+                  <input
+                    id="mrIcon"
+                    maxlength="120"
+                    placeholder="图标 emoji（留空自动拉 favicon）"
+                    style="flex: 0 1 220px"
+                  />
+                </div>
+              </div>
+              <div class="field">
+                <div class="input-row">
+                  <label class="mcres-check"
+                    ><input type="checkbox" id="mrOss" /> 开源</label
+                  >
+                  <label class="mcres-check"
+                    ><input type="checkbox" id="mrEnabled" checked />
+                    启用</label
+                  >
+                  <input
+                    id="mrSort"
+                    type="number"
+                    placeholder="排序（小的在前）"
+                    style="max-width: 170px"
+                  />
+                </div>
+              </div>
+              <div class="btn-row">
+                <button class="btn primary" type="submit" id="mcresSubmit">
+                  添加资源
+                </button>
+                <button
+                  class="btn"
+                  type="button"
+                  id="mcresCancel"
+                  style="display: none"
+                >
+                  取消编辑
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div class="section" id="mcresListSection" hidden>
+            <h2>
+              资源列表 <span class="tag" id="mcresTotal">0 条</span>
+            </h2>
+            <div class="btn-row" style="margin-bottom: 10px">
+              <button class="btn sm" type="button" id="mcresRefreshIcons">
+                🔄 重拉全部图标
+              </button>
+              <span class="hint" style="margin: 0; align-self: center"
+                >图标按站点自动拉取并缓存；拉不到时用首字母色块兑底</span
+              >
+            </div>
+            <div class="card table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>标题</th>
+                    <th>分类</th>
+                    <th>链接</th>
+                    <th>开源</th>
+                    <th>排序</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="mcresBody">
+                  <tr>
+                    <td colspan="8">加载中…</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- 命令统计 -->
         <section class="tab" id="tab-usage">
           <div class="section">
@@ -4359,6 +4526,7 @@
     <script src="/js/fun.js"></script>
     <script src="/js/welcome-soup.js"></script>
     <script src="/js/send.js"></script>
+    <script src="/js/mcres.js"></script>
     <script src="/js/main.js"></script>
   </body>
 </html>

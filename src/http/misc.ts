@@ -19,6 +19,7 @@ import { handleFortuneApi } from '../features/fortuneapi';
 import { handleFunApi } from '../features/funapi';
 import { handleWelcomeApi } from '../features/welcomeapi';
 import { handleSoupApi } from '../features/soupapi';
+import { handleMcresApi } from '../features/mcresapi';
 import { isOfficialMembersDenied, OFFICIAL_MEMBERS_DENIED_HINT } from '../features/membersync';
 import { findKickCandidates, hasKickFilter, normalizeKickCriteria } from '../features/memberkick';
 import { imageMime, mediaMime } from '../imageSize';
@@ -372,5 +373,24 @@ export async function postApiSendTargetDelete(this: LocalHttpServer, ctx: RouteC
 export async function postSend(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
   const { req, res, url, method } = ctx;
         await this.handleSend(req, res, await readJson(req));
+        return;
+}
+
+export async function anyApiMcresWildcard(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url, method } = ctx;
+        const body = method === 'POST' ? await readJson(req) : {};
+        const handled = await handleMcresApi({
+          method,
+          pathname: url.pathname,
+          query: url.searchParams,
+          body,
+          db: this.bot.db,
+          log: this.log,
+        });
+        if (handled) {
+          json(res, handled.status, handled.data);
+          return;
+        }
+        json(res, 404, { ok: false, error: '接口不存在' });
         return;
 }

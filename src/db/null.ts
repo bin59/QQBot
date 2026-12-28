@@ -28,6 +28,8 @@ import {
   BondRow,
   LoveSaveRow,
   SoupGameRow,
+  McResourceRow,
+  McResourceInput,
   MessageRow,
   MessageConversationRow,
   MemberRow,
@@ -570,6 +572,15 @@ export class NullDatabase {
     return { total: 0, enabled: 0, morning: 0, night: 0, both: 0, used: 0 };
   }
   async counts(_only?: string[]): Promise<Record<string, number>> { return {}; }
+  // ---- MC工具与资源 · 资源导航（数据库没启用时只有空列表） ----
+  async listMcResources(): Promise<McResourceRow[]> { return []; }
+  async getMcResource(): Promise<McResourceRow | null> { return null; }
+  async addMcResource(): Promise<McResourceRow> { throw new Error('数据库没启用，资源导航用不了'); }
+  async updateMcResource(): Promise<number> { return 0; }
+  async deleteMcResource(): Promise<number> { return 0; }
+  async setMcResourceEnabled(): Promise<number> { return 0; }
+  async countMcResources(): Promise<number> { return 0; }
+  async seedMcResourcesOnce(): Promise<number> { return 0; }
   async close(): Promise<void> {}
 }
 

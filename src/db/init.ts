@@ -63,5 +63,11 @@ export async function initDatabase(this: Database): Promise<number> {
   }
   const imported = await this.migrate();
   await this.migrateUnifiedPoints();
+  // 「MC工具与资源 · 资源导航」首次启动写入内置种子（meta 标记幂等）
+  try {
+    await this.seedMcResourcesOnce();
+  } catch (error) {
+    this.log.warn('资源导航种子数据写入失败', { error: String(error) });
+  }
   return imported;
 }
