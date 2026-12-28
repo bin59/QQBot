@@ -9,6 +9,7 @@ import { NIGHT_PREFIX, sendNight } from './night';
 import { isActivitySchedule, sendActivityReminder } from './activity';
 import { runFunDigestTick } from './funpush';
 import { runGalleryPruneTick } from './galleryprune';
+import { runPumpkinExchangeTick } from './pumpkin';
 
 export { toMysqlDate };
 
@@ -158,6 +159,13 @@ export class Scheduler {
         await runGalleryPruneTick(this.db, this.log);
       } catch (error) {
         this.log.warn('图库过期链接自动清除失败', { error: String(error) });
+      }
+
+      // 积分兑换南瓜币：每日定时 / 周期定时默认关闭，开启后到点自动执行 1:N 兑换。
+      try {
+        await runPumpkinExchangeTick(this.bot, this.db, this.log);
+      } catch (error) {
+        this.log.warn('积分兑换南瓜币定时任务失败', { error: String(error) });
       }
     } catch (error) {
       this.log.warn('定时任务扫描失败', { error: String(error) });

@@ -15,6 +15,7 @@ import * as guild from './db/guild';
 import * as guildwar from './db/guildwar';
 import * as guildreq from './db/guildreq';
 import * as mcres from './db/mcres';
+import * as pumpkin from './db/pumpkin';
 import { initDatabase } from './db/init';
 import { NullDatabase } from './db/null';
 export * from './db/types';
@@ -38,6 +39,7 @@ type DomainExports = UnionToIntersection<
   | typeof guildwar
   | typeof guildreq
   | typeof mcres
+  | typeof pumpkin
 >;
 type DomainMethods = {
   [K in keyof DomainExports as DomainExports[K] extends (this: never, ...args: never[]) => unknown ? K : never]:
@@ -45,7 +47,7 @@ type DomainMethods = {
 };
 
 /** counts() 默认统计的全部表（按需传 only 时只查用到的那几张）。 */
-const ALL_TABLES = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'member_groups', 'groups', 'command_usage', 'mc_bindings', 'mc_players', 'mc_quota', 'group_config', 'send_targets', 'events', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'activities', 'activity_signups', 'activity_templates', 'greeting_images', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'guild_wars', 'settings', 'meta', 'favor_bot', 'favor_pairs', 'favor_logs', 'achievements', 'race_bets', 'wheel_logs', 'bombs', 'votes', 'vote_ballots', 'pets', 'bonds', 'love_saves', 'soup_games', 'mc_resources'] as const;
+const ALL_TABLES = ['checkins', 'countdowns', 'logs', 'messages', 'members', 'member_names', 'member_groups', 'groups', 'command_usage', 'mc_bindings', 'mc_players', 'mc_quota', 'group_config', 'send_targets', 'events', 'custom_commands', 'ai_sessions', 'ai_logs', 'mod_settings', 'mod_violations', 'mutes', 'schedules', 'activities', 'activity_signups', 'activity_templates', 'greeting_images', 'game_stats', 'feeds', 'member_profiles', 'gacha_logs', 'guilds', 'guild_members', 'guild_requests', 'guild_announcements', 'guild_wars', 'settings', 'meta', 'favor_bot', 'favor_pairs', 'favor_logs', 'achievements', 'race_bets', 'wheel_logs', 'bombs', 'votes', 'vote_ballots', 'pets', 'bonds', 'love_saves', 'soup_games', 'mc_resources', 'pumpkin_exchanges'] as const;
 
 /** MySQL 持久化层：建表、迁移、以及全部运行时数据的读写。 */
 export class Database {
@@ -162,6 +164,7 @@ Object.assign(Database.prototype,
   guildwar,
   guildreq,
   mcres,
+  pumpkin,
 );
 
 export type BotDatabase = Database | NullDatabase;

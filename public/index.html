@@ -63,6 +63,9 @@
             <button class="nav-sub-item" data-sv-go="mcsm" title="MCSM 面板">
               <span class="ico">🖥</span><span class="lbl">MCSM 面板</span>
             </button>
+            <button class="nav-sub-item" data-sv-go="exchange" title="兑换南瓜币">
+              <span class="ico">🎃</span><span class="lbl">兑换南瓜币</span>
+            </button>
           </div>
           <div class="nav-group" data-group="chat">
             <button class="nav-item nav-group-head" type="button" title="信息互动">
@@ -970,6 +973,9 @@
               <button class="sv-tab" data-sv-tab="mcsm" role="tab">
                 🖥 MCSM 面板
               </button>
+              <button class="sv-tab" data-sv-tab="exchange" role="tab">
+                🎃 兑换南瓜币
+              </button>
             </nav>
             <span class="sv-status" id="svStatus">数据来自 Plan 只读库</span>
           </div>
@@ -1549,6 +1555,111 @@
               ></iframe>
               <div class="mcsm-empty" id="mcsmEmpty">
                 还没有配置 MCSM 地址，在上面填好后点「保存并加载」。
+              </div>
+            </div>
+          </div>
+
+          <div class="sv-pane" id="svPane-exchange" hidden>
+            <div class="card" style="margin-bottom: 14px">
+              <div class="act-toolbar" style="margin-bottom: 10px">
+                <h3 style="margin: 0">🎃 兑换南瓜币</h3>
+                <span class="hint grow" id="peHint"
+                  >群内签到积分按 1 积分 = 2 南瓜币兑换，通过 MCQQBotBridge 在游戏内执行 eco give</span
+                >
+                <button class="btn sm primary" id="peRunBtn">立即转换</button>
+                <button class="btn sm" id="peReloadBtn">↻ 刷新</button>
+              </div>
+              <div class="settings-grid">
+                <div class="field">
+                  <label for="peEnabled">兑换总开关</label
+                  ><select id="peEnabled"><option value="1">开启</option><option value="0">关闭</option></select>
+                </div>
+                <div class="field">
+                  <label for="peRate">兑换比例（1 积分 = ? 南瓜币）</label
+                  ><input id="peRate" type="number" min="1" max="1000" step="1" />
+                </div>
+                <div class="field">
+                  <label for="peServer">执行服务器</label><select id="peServer"></select>
+                </div>
+                <div class="field">
+                  <label for="peMinPoints">最低兑换积分</label
+                  ><input id="peMinPoints" type="number" min="1" max="100000" step="1" />
+                </div>
+                <div class="field">
+                  <label for="peDailyEnabled">每日定时</label
+                  ><select id="peDailyEnabled"><option value="0">关闭</option><option value="1">开启</option></select>
+                </div>
+                <div class="field">
+                  <label for="peDailyTime">每日执行时间（东八区）</label
+                  ><input id="peDailyTime" type="time" />
+                </div>
+                <div class="field">
+                  <label for="peIntervalEnabled">周期定时</label
+                  ><select id="peIntervalEnabled"><option value="0">关闭</option><option value="1">开启</option></select>
+                </div>
+                <div class="field">
+                  <label for="peIntervalMin">每隔多少分钟</label
+                  ><input id="peIntervalMin" type="number" min="5" max="1440" step="5" />
+                </div>
+              </div>
+              <div class="btn-row" style="margin-top: 10px">
+                <button class="btn sm primary" id="peSaveBtn">保存配置</button>
+                <span class="hint" id="peSaveHint"></span>
+              </div>
+              <p class="hint" style="margin: 8px 0 0">
+                每日定时与周期定时默认关闭，需手动开启；转换时先原子扣积分，eco give 失败会自动退回积分并写流水。
+              </p>
+            </div>
+
+            <div class="card table-wrap" style="margin-bottom: 14px">
+              <div class="act-toolbar">
+                <h3 style="margin: 0">玩家积分榜</h3>
+                <span class="hint grow" id="peBoardHint"></span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>玩家</th>
+                    <th>积分</th>
+                    <th>可兑南瓜币</th>
+                    <th>绑定 MC 玩家</th>
+                    <th>状态</th>
+                  </tr>
+                </thead>
+                <tbody id="peBoardBody">
+                  <tr><td colspan="6">加载中…</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="card table-wrap">
+              <div class="act-toolbar">
+                <h3 style="margin: 0">兑换记录</h3>
+                <span class="hint grow" id="peRecordsHint"></span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>时间</th>
+                    <th>玩家</th>
+                    <th>MC 玩家</th>
+                    <th>服务器</th>
+                    <th>消耗积分</th>
+                    <th>南瓜币</th>
+                    <th>方式</th>
+                    <th>状态</th>
+                    <th>备注</th>
+                  </tr>
+                </thead>
+                <tbody id="peRecordsBody">
+                  <tr><td colspan="9">加载中…</td></tr>
+                </tbody>
+              </table>
+              <div class="sch-pager">
+                <button class="btn sm" id="pePrevBtn">← 上一页</button>
+                <span class="hint" id="pePageHint">—</span>
+                <button class="btn sm" id="peNextBtn">下一页 →</button>
               </div>
             </div>
           </div>
@@ -4555,6 +4666,7 @@
     <script src="/js/send.js"></script>
     <script src="/js/mcres.js"></script>
     <script src="/js/mcitems.js"></script>
+    <script src="/js/pumpkin.js"></script>
     <script src="/js/main.js"></script>
   </body>
 </html>

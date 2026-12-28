@@ -42,6 +42,7 @@
       : name === 'mcsm' ? '内嵌已部署的 MCSManager 网页，登录用面板自己的账号'
       : name === 'guild' ? '公会数据存在本地 MySQL，不走 Plan'
       : name === 'mcbind' ? '绑定关系存在本地 MySQL，不走 Plan'
+      : name === 'exchange' ? '群内积分按 1:N 兑换南瓜币，兑换记录存本地 MySQL'
       : '数据来自 Plan 只读库，不连服务器进程';
     if (currentTab === 'server' && typeof tabRender === 'function') {
       tabSave();
@@ -51,7 +52,7 @@
   }
 
   function loadServerModule() {
-    var allowed = ['overview', 'players', 'ranks', 'groups', 'commands', 'guild', 'mcbind', 'bridge', 'mcsm'];
+    var allowed = ['overview', 'players', 'ranks', 'groups', 'commands', 'guild', 'mcbind', 'bridge', 'mcsm', 'exchange'];
     var requested = pendingServerTab || new URLSearchParams(location.search).get('svtab') || 'overview';
     pendingServerTab = null;
     svSwitchTab(allowed.indexOf(requested) >= 0 ? requested : 'overview');
@@ -68,6 +69,7 @@
       else if (name === 'mcbind') await loadMcBind();
       else if (name === 'bridge') await svLoadBridge();
       else if (name === 'mcsm') await svLoadMcsm(force);
+      else if (name === 'exchange' && typeof loadPumpkinExchange === 'function') await loadPumpkinExchange();
     } catch (error) {
       $('svStatus').textContent = '加载失败';
       showAlert(error.message, 'err');

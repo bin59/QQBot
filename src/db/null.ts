@@ -581,6 +581,34 @@ export class NullDatabase {
   async setMcResourceEnabled(): Promise<number> { return 0; }
   async countMcResources(): Promise<number> { return 0; }
   async seedMcResourcesOnce(): Promise<number> { return 0; }
+  // ---- 服务器 · 兑换南瓜币（数据库没启用时只有空列表） ----
+  async getPumpkinExchangeConfig(): Promise<{
+    enabled: boolean; rate: number; serverId: string; minPoints: number;
+    dailyEnabled: boolean; dailyTime: string; intervalEnabled: boolean; intervalMin: number;
+    lastAt: string; lastSummary: string;
+  }> {
+    return {
+      enabled: true, rate: 2, serverId: '', minPoints: 1,
+      dailyEnabled: false, dailyTime: '20:00', intervalEnabled: false, intervalMin: 60,
+      lastAt: '', lastSummary: '',
+    };
+  }
+  async savePumpkinExchangeConfig(input: Record<string, unknown>): Promise<{
+    enabled: boolean; rate: number; serverId: string; minPoints: number;
+    dailyEnabled: boolean; dailyTime: string; intervalEnabled: boolean; intervalMin: number;
+    lastAt: string; lastSummary: string;
+  }> {
+    return {
+      enabled: input.enabled !== false, rate: Number(input.rate) || 2, serverId: String(input.serverId ?? ''),
+      minPoints: Number(input.minPoints) || 1,
+      dailyEnabled: input.dailyEnabled === true, dailyTime: String(input.dailyTime ?? '20:00'),
+      intervalEnabled: input.intervalEnabled === true, intervalMin: Number(input.intervalMin) || 60,
+      lastAt: '', lastSummary: '',
+    };
+  }
+  async listPumpkinExchanges(): Promise<Array<Record<string, unknown>>> { return []; }
+  async countPumpkinExchanges(): Promise<number> { return 0; }
+  async addPumpkinExchange(): Promise<number> { return 0; }
   async close(): Promise<void> {}
 }
 

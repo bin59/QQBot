@@ -800,5 +800,24 @@ export function tableStatements(this: Database): string[] {
       KEY \`idx_mcres_category\` (\`category\`),
       KEY \`idx_mcres_sort\` (\`sort\`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+    // 「服务器 · 兑换南瓜币」：群内积分按 1:N 兑换游戏南瓜币的流水记录
+    `CREATE TABLE IF NOT EXISTS ${this.t('pumpkin_exchanges')} (
+      \`id\` BIGINT NOT NULL AUTO_INCREMENT,
+      \`key\` VARCHAR(255) NOT NULL,
+      \`name\` VARCHAR(255) NOT NULL DEFAULT '',
+      \`player_name\` VARCHAR(64) NOT NULL DEFAULT '',
+      \`server_id\` VARCHAR(64) NOT NULL DEFAULT '',
+      \`points\` INT NOT NULL DEFAULT 0,
+      \`coins\` INT NOT NULL DEFAULT 0,
+      \`rate\` DECIMAL(10,2) NOT NULL DEFAULT 2.00,
+      \`mode\` VARCHAR(16) NOT NULL DEFAULT 'manual',
+      \`status\` VARCHAR(16) NOT NULL DEFAULT 'success',
+      \`detail\` VARCHAR(1000) NOT NULL DEFAULT '',
+      \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      PRIMARY KEY (\`id\`),
+      KEY \`idx_pumpkin_created\` (\`created_at\`),
+      KEY \`idx_pumpkin_key\` (\`key\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
   ];
 }
