@@ -2,6 +2,12 @@
 
 ## 2.85.32 (2026-12-29)
 
+- **所有列表表格统一分页 / 排序 / 筛选与外观**：
+  - 新增 `public/js/unitable.js` 自动增强后台全部 `<table>`：统一工具条（整表关键字搜索、自动识别枚举列筛选下拉、命中条数、一键清空）、点击表头排序（数字 / 日期智能解析，▲/▼ 指示）、统一分页条（每页 10~500 条 + 首页/上一页/下一页/末页 + 「共 N 条 · 第 X–Y 条」）。
+  - 已有独立分页的 8 张表沿用原分页，统一美化 `.tbl-pager` / `.pe-pager`；新分页偏好存 localStorage。
+  - 通过重排 / 隐藏现有行 DOM 实现，不重建行内容，保留行内按钮与详情抽屉事件；MutationObserver 监听异步刷新并自动重算，支持 JS 动态填充表头（如好感榜）。
+  - `admin.css` 增加统一表头、斑马纹、悬浮高亮、排序箭头、空态与工具条样式，适配深 / 浅色主题与紧凑档案表；同步更新 README。
+
 - **补齐所有积分展示与消费的总积分口径**（修复「有的只显示签到积分、看不到钓鱼积分」）：
   - 新增 `unifiedCheckinSql` / `getUnifiedCheckin` / `listUnifiedCheckins` / `countUnifiedCheckins` / `spendTotalPoints`，按 openid 汇总 `bot_checkins` 所有账户（群聊 / 私聊 / 旧裸 key）的 `points`、`spent_points`、`fish_points`、`streak`、`total`、`last`。
   - 群友档案列表与详情、群成员列表、CSV 导出、`/积分榜`、`/签到`、`/我的战绩`、`/钓鱼`、签到卡片与积分榜 Markdown 模板全部改为总积分；`/我的积分` 额外显示钓鱼积分来源。
