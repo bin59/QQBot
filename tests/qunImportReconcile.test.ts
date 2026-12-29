@@ -15,6 +15,15 @@ function fakeDb(rows: Array<{ openid: string; group: string; qqUin: string; inGr
         return state.filter((r) => r.group === params[0] && r.inGroup === 1)
           .map((r) => ({ openid: r.openid, qqUin: r.qqUin }));
       }
+      if (/UPDATE [\s\S]*SET mg/.test(sql)) {
+        const group = params[0];
+        const uinOf = new Map<string, string>();
+        for (const r of state) if (r.qqUin) uinOf.set(r.openid, r.qqUin);
+        for (const r of state) {
+          if (r.group === group && r.inGroup === 1 && !r.qqUin && uinOf.has(r.openid)) r.qqUin = uinOf.get(r.openid)!;
+        }
+        return { affectedRows: 0 };
+      }
       if (/UPDATE [\s\S]*in_group/.test(sql)) {
         const group = params[0];
         const ids = new Set(params.slice(1).map(String));
@@ -84,4 +93,20 @@ test('同一 QQ 号 / 同一个人按 QQ 号认，不被标成已退群；名单
   const tiny = await markMissingQunUins.call(db2, 'G1', ['88888'], []);
   assert.equal(tiny.left, 0);
   assert.match(tiny.skipped, /不足 10 人/);
+});
+
+test('跨群同人不同昵称：认领按本群群名片，对账按 QQ 号认人不会误标', async () => {
+  // 静态守门：Q群导入认领候选必须用本群 group_card，不能拿全局 group_name 跨群比
+  const src = (await import('node:fs')).readFileSync('src/db/membergroups/qunimport.ts', 'utf8');
+  assert.ok(src.includes('NULLIF(mg.') && src.includes('group_card'), '认领候选应以本群 group_card 优先');
+
+  const { db, state } = fakeDb([
+    { openid: 'SAME_OPENID', group: 'G1', qqUin: '77777', inGroup: 1 },
+    { openid: 'SAME_OPENID', group: 'G2', qqUin: '', inGroup: 1 },
+  ]);
+  const many = Array.from({ length: 12 }, (_, i) => String(30000 + i));
+  // 名单里有 77777（同一个人在 G1 的昵称与 G2 不同），G2 那行靠回填后的 QQ 号认出
+  const out = await markMissingQunUins.call(db, 'G2', [...many, '77777'], []);
+  assert.equal(out.left, 0);
+  assert.equal(state.find((r) => r.group === 'G2')!.inGroup, 1);
 });

@@ -153,9 +153,11 @@ export async function importQunMembers(this: Database, input: {
     }
 
     // 2) 本群里还没绑 QQ 号的老档案，作为「认领」候选
+    // 认领必须用**本群群名片** mg.group_card（同一人在不同群昵称不同），不能用全局 m.group_name。
     const candidates = await this.q<RowDataPacket[]>(
       `SELECT mg.\`openid\`, mg.\`qq_uin\` AS \`uin\`, mg.\`in_group\` AS \`inGroup\`,
-              COALESCE(m.\`group_name\`, '') AS \`card\`, COALESCE(m.\`name\`, '') AS \`name\`
+              COALESCE(NULLIF(mg.\`group_card\`, ''), m.\`group_name\`, m.\`name\`, '') AS \`card\`,
+              COALESCE(m.\`name\`, '') AS \`name\`
        FROM ${this.t('member_groups')} mg
        LEFT JOIN ${this.t('members')} m ON m.\`openid\` = mg.\`openid\`
        WHERE mg.\`group_openid\` = ?`,
@@ -373,6 +375,20 @@ export async function markMissingQunUins(
   const keepOpenids = new Set((openids ?? []).map((id) => String(id ?? '').trim()).filter(Boolean));
   for (const uin of keepUins) keepOpenids.add(`qun:${uin}`);
   if (!group || keepUins.size < 10) return { left: 0, skipped: '累积名单不足 10 人，跳过对账以防误标' };
+  // 官方同步建档的本群行可能没带 qq_uin：先从全库 members 与同 openid 其他群的 member_groups 回填，
+  // 避免「同一人在不同群昵称不同 / 某群没跑过 Q群导入」时被误判缺席。
+  await this.q(
+    `UPDATE ${this.t('member_groups')} mg
+     LEFT JOIN (SELECT \`openid\`, MAX(\`qq_uin\`) AS \`uin\` FROM (
+       SELECT \`openid\`, \`qq_uin\` FROM ${this.t('members')} WHERE \`qq_uin\` <> ''
+       UNION ALL
+       SELECT \`openid\`, \`qq_uin\` FROM ${this.t('member_groups')} WHERE \`qq_uin\` <> ''
+     ) x GROUP BY \`openid\`) u ON u.\`openid\` = mg.\`openid\`
+     SET mg.\`qq_uin\` = u.\`uin\`
+     WHERE mg.\`group_openid\` = ? AND mg.\`in_group\` = 1
+       AND (mg.\`qq_uin\` IS NULL OR mg.\`qq_uin\` = '') AND u.\`uin\` IS NOT NULL`,
+    [group],
+  );
   const activeRows = await this.q<RowDataPacket[]>(
     `SELECT \`openid\`, COALESCE(\`qq_uin\`, '') AS \`qqUin\` FROM ${this.t('member_groups')}
      WHERE \`group_openid\` = ? AND \`in_group\` = 1`,
