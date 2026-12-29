@@ -235,7 +235,7 @@
       var data = results[0];
       if (results[1] && results[1].stats) memberStats = results[1].stats;
       memberCache = data.members;
-      await fillGroupSelect($('memberScope'), '全部群聊与私聊', $('memberScope').value, function () { loadMembers(); });
+      await fillGroupSelect($('memberScope'), '全部群聊与私聊', $('memberScope').value, function () { resetMemberPage(); loadMembers(); });
       await ensureKickGroups();
       var scopeVal = $('memberScope').value;
       if (scopeVal.indexOf('group:') === 0 && $('kickGroup')) $('kickGroup').value = scopeVal.slice(6);

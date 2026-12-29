@@ -172,19 +172,34 @@
     return out.join(' ');
   }
   function memberPickAllVisible(checked) {
-    filteredMembers().forEach(function (m) {
+    memberPageRows.forEach(function (m) {
       var key = memberPickKey(m.openid, m.scene);
       if (checked) memberPicked[key] = { openid: m.openid, scene: m.scene, name: m.groupName || m.c2cName || m.name || '' };
       else delete memberPicked[key];
     });
     renderMemberTable();
   }
-  // 群友表分块渲染：后端仍返回全量（limit=all），前端先渲染 200 行，滚到底 / 点按钮再追加，
-  // 避免 1000+ 行一次性 innerHTML + 绑事件（筛选、全选、批量踢出语义不变）。
-  var MEMBER_PAGE_SIZE = 200;
-  var memberRenderRows = [];
-  var memberRenderShown = 0;
-  var memberMoreObserver = null;
+  // 群友表分页：后端仍按全量（limit=all）返回，前端按通用分页组件每页渲染指定条数，
+  // 避免 1000+ 行一次性 innerHTML + 绑事件；页大小 / 排序偏好存 localStorage。
+  var memberPage = tblReadPref('members', { size: 50, sort: '', dir: 'desc' });
+  var memberPageRows = [];
+  var memberPagerReady = false;
+  function initMemberPager() {
+    if (memberPagerReady) return;
+    var sizeEl = $('memberSize');
+    if (sizeEl) {
+      sizeEl.innerHTML = tblSizeHtml(memberPage.size);
+      sizeEl.onchange = function () {
+        tblSetSize('members', memberPage, sizeEl.value);
+        renderMemberTable();
+      };
+    }
+    tblWirePager('member', memberPage, renderMemberTable);
+    memberPagerReady = true;
+  }
+  function resetMemberPage() {
+    memberPage.page = 1;
+  }
 
   function memberRowHtml(m) {
     var lv = memberLevel(Number(m.exp) || 0);
@@ -231,18 +246,10 @@
       '<td><button class="star' + (m.favorite ? ' on' : '') + '" data-star="' + esc(m.openid) + '" data-star-scene="' + esc(m.scene) + '" title="切换收藏">' + (m.favorite ? '★' : '☆') + '</button></td></tr>';
   }
 
-  function updateMemberHintText() {
-    var total = memberRenderRows.length;
-    var more = memberRenderShown < total;
-    $('memberHint').textContent = '已显示 ' + memberRenderShown + ' / ' + total + ' 位（共 ' + memberCache.length + ' 位）' +
-      (more ? ' · 滚动到底自动加载' : '') +
-      ' · 点击任意一行看完整档案（ID / 每项资料变更历史）· 勾选左侧可批量踢出';
-  }
-
   function memberSyncPickAll() {
     var pickAll = $('memberPickAll');
     if (!pickAll) return;
-    pickAll.checked = memberRenderRows.length > 0 && memberRenderRows.every(function (x) {
+    pickAll.checked = memberPageRows.length > 0 && memberPageRows.every(function (x) {
       return !!memberPicked[memberPickKey(x.openid, x.scene)];
     });
     pickAll.onchange = function () { memberPickAllVisible(pickAll.checked); };
@@ -275,59 +282,17 @@
     });
   }
 
-  function appendMemberChunk() {
-    var tbody = $('memberBody');
-    if (!tbody) return;
-    if (memberRenderShown >= memberRenderRows.length) {
-      updateMemberHintText();
-      return;
-    }
-    if (memberMoreObserver) { memberMoreObserver.disconnect(); memberMoreObserver = null; }
-    var oldMore = tbody.querySelector('.member-more-row');
-    if (oldMore) oldMore.remove();
-    var start = memberRenderShown;
-    var end = Math.min(memberRenderRows.length, start + MEMBER_PAGE_SIZE);
-    var slice = memberRenderRows.slice(start, end);
-    memberRenderShown = end;
-    var remain = memberRenderRows.length - memberRenderShown;
-    var html = slice.map(memberRowHtml).join('');
-    if (remain > 0) {
-      html += '<tr class="member-more-row"><td colspan="11">' +
-        '<button class="btn sm" id="memberMoreBtn">继续加载（还有 ' + remain + ' 位）</button>' +
-        '<span class="hint" style="margin-left:8px">继续向下滚动也会自动加载</span></td></tr>';
-    }
-    tbody.insertAdjacentHTML('beforeend', html);
-    bindMemberRows(tbody);
-    updateMemberHintText();
-    var moreRow = tbody.querySelector('.member-more-row');
-    if (moreRow) {
-      var btn = $('memberMoreBtn');
-      if (btn) btn.onclick = function () { appendMemberChunk(); };
-      if (typeof IntersectionObserver === 'function') {
-        memberMoreObserver = new IntersectionObserver(function (entries) {
-          if (entries.some(function (entry) { return entry.isIntersecting; })) appendMemberChunk();
-        }, { rootMargin: '200px 0px' });
-        memberMoreObserver.observe(moreRow);
-      }
-    }
-  }
-
   function renderMemberTable() {
-    var rows = filteredMembers();
-    memberRenderRows = rows;
-    memberRenderShown = 0;
-    if (memberMoreObserver) { memberMoreObserver.disconnect(); memberMoreObserver = null; }
+    initMemberPager();
+    var view = tblSlice(filteredMembers(), memberPage);
+    memberPageRows = view.rows;
     var tbody = $('memberBody');
     if (!tbody) return;
-    tbody.innerHTML = '';
-    if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="11">没有符合条件的群友</td></tr>';
-      updateMemberHintText();
-      memberSyncPickAll();
-      renderMemberBatchBar();
-      return;
-    }
-    appendMemberChunk();
+    tbody.innerHTML = memberPageRows.length
+      ? memberPageRows.map(memberRowHtml).join('')
+      : '<tr><td colspan="11">没有符合条件的群友</td></tr>';
+    bindMemberRows(tbody);
+    tblPaintPager('member', view, '位');
     memberSyncPickAll();
     renderMemberBatchBar();
   }

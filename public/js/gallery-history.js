@@ -324,10 +324,10 @@
       }
     }
   });
-  $('memberSearch').oninput = renderMemberTable;
-  $('memberSort').onchange = loadMembers;
-  $('memberFavOnly').onchange = renderMemberTable;
-  $('memberBoundOnly').onchange = renderMemberTable;
+  $('memberSearch').oninput = function () { resetMemberPage(); renderMemberTable(); };
+  $('memberSort').onchange = function () { resetMemberPage(); loadMembers(); };
+  $('memberFavOnly').onchange = function () { resetMemberPage(); renderMemberTable(); };
+  $('memberBoundOnly').onchange = function () { resetMemberPage(); renderMemberTable(); };
   $('memberExportBtn').onclick = exportMembersCsv;
   // 用官方名单对账：新人补档 + 官方没有的人标成已退群（进群/退群事件没订阅时的兜底）
   $('memberSyncBtn').onclick = async function () {

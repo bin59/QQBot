@@ -2515,7 +2515,7 @@
                       <input
                         type="checkbox"
                         id="memberPickAll"
-                        title="全选当前筛选结果"
+                        title="全选当前页"
                       />
                     </th>
                     <th>群友 / QQ</th>
@@ -2536,11 +2536,22 @@
                   </tr>
                 </tbody>
               </table>
+              <div class="tbl-pager" id="memberPager">
+                <span class="hint" id="memberInfo">—</span>
+                <div class="tbl-pager-btns">
+                  <select class="tbl-size" id="memberSize" title="每页显示条数"></select>
+                  <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                  <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                  <span class="pg-now" id="memberPage">1 / 1</span>
+                  <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                  <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
+                </div>
+              </div>
             </div>
             <div class="member-batch" id="memberBatchBar">
               <span
                 >已选
-                <b id="memberPickCount">0</b> 人（表头可全选当前筛选结果）</span
+                <b id="memberPickCount">0</b> 人（表头可全选当前页，翻页累加）</span
               >
               <button class="btn sm danger" id="memberKickBtn" disabled>
                 批量踢出所选

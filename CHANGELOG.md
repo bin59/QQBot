@@ -2,6 +2,8 @@
 
 ## 2.85.32 (2026-12-29)
 
+- **群友档案改成分页**：从「首屏 200 行 + 滚到底自动追加 / 继续加载按钮」改为通用表格分页（首页 / 上一页 / 下一页 / 末页 + 每页 10~1000 条，默认 50，页大小存 localStorage），显示「共 N 位 · 第 X–Y 位」；表头全选改为「全选当前页、翻页累加」，搜索 / 筛选 / 排序变化时回到第 1 页；后端 `/api/members?limit=all` 与统计 / CSV 导出口径不变。同步更新 README 与样式。
+
 - **新人欢迎 / 进群退群收不到事件的排查与配置补齐**：
   - 默认 `QQBOT_INTENTS=GROUP_AND_C2C_EVENT` 不含 `1<<24`（官方 `GROUP_MEMBER_EVENT`，即平台「其他群友状态事件」），因此收不到 `GROUP_MEMBER_ADD` / `GROUP_MEMBER_REMOVE`，既没有新人欢迎也没有退群记录。
   - `INTENT_FLAGS` 新增官方名 `GROUP_MEMBER_EVENT`（与 `GROUP_MEMBER` 同义）；启动提示改为按 intents 位判断并区分 WebSocket / Webhook 模式；网关 4014 给出具体授权提示。
