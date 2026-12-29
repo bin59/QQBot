@@ -97,7 +97,8 @@
       if (sel.value !== (c.serverId || '')) sel.value = '';
     }
     var online = servers.filter(function (s) { return s.connected; }).length;
-    peText('peHint', '1 积分 = ' + (c.rate || 2) + ' 南瓜币 · 通过 MCQQBotBridge 执行 eco give'
+    peText('peHint', '总积分（签到 / 钓鱼 / 游戏 / 活动全部累加，含群聊与私聊账户）按 1 积分 = '
+      + (c.rate || 2) + ' 南瓜币兑换 · 通过 MCQQBotBridge 执行 eco give'
       + (servers.length ? ' · 在线服务器 ' + online + '/' + servers.length : ' · 暂无桥接服务器'));
     if (c.lastAt) peText('peSaveHint', '上次执行 ' + c.lastAt + '：' + (c.lastSummary || ''));
     peSetVal('peBoardSize', String(peState.boardSize));
@@ -116,7 +117,7 @@
     var rate = (config && config.rate) || 2;
     var grouped = Boolean(config && config.groupId);
     if (!rows || !rows.length) {
-      body.innerHTML = '<tr><td colspan="7">' + (grouped ? '该群还没有角色绑定的玩家' : '还没有积分数据') + '</td></tr>';
+      body.innerHTML = '<tr><td colspan="7">' + (grouped ? '该群还没有角色绑定的玩家' : '还没有总积分数据') + '</td></tr>';
       peText('peBoardHint', (grouped ? '群内绑定 0 人' : '总积分 0 人') + ' · 比例 1:' + rate);
     } else {
       peText('peBoardHint', (grouped ? '群内绑定玩家 ' : '总积分玩家 ') + total + ' 人 · 可兑换 ' + ready + ' 人 · 比例 1:' + rate + ' · 单人兑换后 @ 通知');
@@ -155,7 +156,7 @@
       body.innerHTML = '<tr><td colspan="9">还没有兑换记录</td></tr>';
       return;
     }
-    var modeName = { manual: '手动', daily: '每日定时', interval: '周期定时' };
+    var modeName = { manual: '手动', daily: '每日定时', interval: '周期定时', single: '单人兑换' };
     body.innerHTML = rows.map(function (r) {
       var status = r.status === 'success'
         ? '<span style="color: var(--accent)">成功</span>'

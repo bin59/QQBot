@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { loadConfig } from '../src/config';
 import { Logger } from '../src/logger';
 import { Database } from '../src/db';
-import { exchangeSinglePumpkin, pumpkinBoard, runPumpkinExchange, runPumpkinExchangeTick } from '../src/features/pumpkin';
+import { exchangeSinglePumpkin, pumpkinBoard, runPumpkinExchange, runPumpkinExchangeTick, stripScenePrefix } from '../src/features/pumpkin';
 import { handlePumpkinApi } from '../src/features/pumpkinapi';
 
 function fixture(overrides: Record<string, unknown> = {}) {
@@ -438,4 +438,86 @@ test('总积分档案与排行榜按 openid 汇总所有账户（含钓鱼积分
   } finally {
     await (db as any).pool.end();
   }
+});
+
+test('全表总积分明细按 openid 汇总所有账户（含钓鱼来源）且不作行数截断', async () => {
+  const config = loadConfig({ dryRun: true }, { ...process.env, QQBOT_DB_ENABLED: 'false' });
+  const db = new Database(config, new Logger('error'));
+  const rows: Array<Record<string, unknown>> = [
+    { key: 'group:U1', name: '南瓜', points: 20, fish_points: 12 },
+    { key: 'c2c:U1', name: '南瓜', points: 8, fish_points: 5 },
+  ];
+  // 额外造 250 个账户，验证不像旧 getCheckins(8000) 那样按行数截断漏算私聊账户
+  for (let i = 0; i < 250; i++) {
+    rows.push({ key: `group:N${i}`, name: `玩家${i}`, points: 100 + i, fish_points: 0 });
+    rows.push({ key: `c2c:N${i}`, name: `玩家${i}`, points: 1, fish_points: 1 });
+  }
+  // 未知前缀账户：只应留在自己的 key 下，不能并进 N0 的总积分
+  rows.push({ key: 'guild:N0', name: '玩家0', points: 999, fish_points: 0 });
+  const exactOpenid = (key: string): string => {
+    if (key.startsWith('group:')) return key.slice(6);
+    if (key.startsWith('c2c:')) return key.slice(4);
+    return key;
+  };
+  (db as any).q = async (sql: string) => {
+    if (sql.includes('GROUP BY')) {
+      return [{
+        openid: 'U1', name: '南瓜', points: 28, spentPoints: 0, fishPoints: 17,
+        streak: 3, total: 7, last: '2026-12-29',
+      }];
+    }
+    return rows.map((row) => ({
+      ...row,
+      fishPoints: row.fish_points,
+      openid: exactOpenid(String(row.key)),
+    }));
+  };
+  try {
+    const accounts = await db.listUnifiedPointAccounts();
+    assert.equal(accounts.length, 252);
+    const u1 = accounts.find((item) => item.openid === 'U1');
+    assert.equal(u1?.points, 28);
+    assert.equal(u1?.fishPoints, 17);
+    assert.deepEqual(u1?.entries.map((e) => e.key), ['group:U1', 'c2c:U1']);
+    const n249 = accounts.find((item) => item.openid === 'N249');
+    assert.equal(n249?.points, 350); // 349 + 1，末尾私聊账户没有被截断
+    const n0 = accounts.find((item) => item.openid === 'N0');
+    assert.equal(n0?.points, 101); // 100 + 1，不能把 guild:N0 的 999 误并进来
+    assert.ok(accounts.some((item) => item.openid === 'guild:N0'));
+  } finally {
+    await (db as any).pool.end();
+  }
+});
+
+test('场景前缀只剥离 group:/c2c:，其他前缀原样保留（与 /我的积分 口径一致）', () => {
+  assert.equal(stripScenePrefix('group:U1'), 'U1');
+  assert.equal(stripScenePrefix('c2c:U1'), 'U1');
+  assert.equal(stripScenePrefix('U1'), 'U1');
+  assert.equal(stripScenePrefix('qun:U1'), 'qun:U1');
+  assert.equal(stripScenePrefix('guild:U1'), 'guild:U1');
+});
+
+test('兑换南瓜币榜在全部群与选群模式都显示统一总积分（即使绑定行只带签到账户）', async () => {
+  const accounts = [
+    { openid: 'U1', name: '南瓜', points: 50, fishPoints: 30, entries: [{ key: 'group:U1', points: 20 }, { key: 'c2c:U1', points: 30 }] },
+    { openid: 'U2', name: '鱼片', points: 6, fishPoints: 0, entries: [{ key: 'group:U2', points: 6 }] },
+  ];
+  const f = fixture();
+  f.db.listUnifiedPointAccounts = async () => accounts.map((item) => ({ ...item, entries: item.entries.map((e) => ({ ...e })) }));
+  // 模拟绑定子查询只含签到账户（漏掉 c2c 钓鱼账户）时，榜单仍应取统一总积分 50
+  f.db.getCheckins = async () => [{ key: 'group:U1', name: '南瓜', points: 20, streak: 1, total: 1 }];
+  const all = await pumpkinBoard(f.db, f.config);
+  assert.equal(all[0]!.points, 50);
+  assert.equal(all[0]!.coins, 100);
+  assert.deepEqual(all[0]!.entries.map((e) => e.key), ['group:U1', 'c2c:U1']);
+
+  f.config.groupId = 'G1';
+  f.db.listPumpkinGroupBindings = async () => [
+    { openid: 'U1', name: '南瓜', qqUin: '10001', points: 20, checkinKey: 'group:U1', checkinKeys: 'group:U1=20', platform: 'java', playerName: 'PumpkinKing', uuid: '', boundAt: '2026-12-02 10:00:00', isDirect: 1 },
+  ];
+  const grouped = await pumpkinBoard(f.db, f.config);
+  assert.equal(grouped.length, 1);
+  assert.equal(grouped[0]!.points, 50);
+  assert.equal(grouped[0]!.coins, 100);
+  assert.deepEqual(grouped[0]!.entries.map((e) => e.key), ['group:U1', 'c2c:U1']);
 });

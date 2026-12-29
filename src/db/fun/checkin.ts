@@ -90,8 +90,13 @@ export async function spendCheckinPoints(this: Database, key: string, amount: nu
     return result.affectedRows > 0;
   }
 
-/** `bot_checkins.key` 去掉 scene 前缀后的 openid 表达式（与南瓜币汇总口径一致）。 */
-const CHECKIN_OPENID_SQL = `CASE WHEN LOCATE(':', \`key\`) > 0 THEN SUBSTRING(\`key\`, LOCATE(':', \`key\`) + 1) ELSE \`key\` END`;
+/**
+ * `bot_checkins.key` 归一为 openid 的表达式：只剥离 `group:` / `c2c:` 两种场景前缀，
+ * 其余 key（旧裸 key、`qun:` / `guild:` 等未知前缀）原样保留。
+ * 与 `getUnifiedPoints` 的 `key IN (openid, 'group:'+openid, 'c2c:'+openid)` 精确等价，
+ * 避免旧写法 `SUBSTRING(key, LOCATE(':', key)+1)` 把任意带冒号前缀的账户误并入某个 openid。
+ */
+export const CHECKIN_OPENID_SQL = `CASE WHEN \`key\` LIKE 'group:%' THEN SUBSTRING(\`key\`, 7) WHEN \`key\` LIKE 'c2c:%' THEN SUBSTRING(\`key\`, 5) ELSE \`key\` END`;
 
 /**
  * 按 openid 汇总所有积分账户的子查询（签到 / 钓鱼 / 游戏 / 活动、群聊 / 私聊全部累加）。
@@ -109,6 +114,55 @@ export function unifiedCheckinSql(this: Database): string {
             FROM ${this.t('checkins')}
             GROUP BY ${CHECKIN_OPENID_SQL}`;
   }
+
+export interface UnifiedPointAccountRow {
+  openid: string;
+  name: string;
+  /** 该 openid 名下所有账户的积分之和（与 unifiedCheckinSql.points 同源） */
+  points: number;
+  /** 其中来自钓鱼的累计积分（仅作来源展示，已包含在 points 内） */
+  fishPoints: number;
+  /** 所有 points > 0 的账户明细，供原子扣分使用 */
+  entries: PointEntry[];
+}
+
+/**
+ * 与 `unifiedCheckinSql()` 同源的全表总积分明细（不设行数截断）：
+ * 按 openid 汇总 `bot_checkins` 所有账户（群聊 / 私聊 / 旧裸 key）的 points 与 fish_points，
+ * 同时保留每个账户 key 的余额，供兑换南瓜币等场景原子扣分。
+ * 后台总积分榜、群友档案与本函数使用同一份口径，避免截断导致「只显示签到积分」。
+ */
+export async function listUnifiedPointAccounts(this: Database): Promise<UnifiedPointAccountRow[]> {
+  const rows = await this.q<RowDataPacket[]>(
+    `SELECT ${CHECKIN_OPENID_SQL} AS \`openid\`,
+            \`key\`, \`name\`, \`points\`, COALESCE(\`fish_points\`, 0) AS \`fishPoints\`
+     FROM ${this.t('checkins')}
+     ORDER BY \`points\` DESC, \`total\` DESC`,
+  );
+  const byOpenid = new Map<string, UnifiedPointAccountRow>();
+  for (const row of rows) {
+    const openid = String(row.openid ?? '').trim();
+    const key = String(row.key ?? '').trim();
+    if (!openid || !key) continue;
+    const points = Math.max(0, Math.trunc(Number(row.points) || 0));
+    const name = String(row.name ?? '').trim();
+    let item = byOpenid.get(openid);
+    if (!item) {
+      item = { openid, name, points: 0, fishPoints: 0, entries: [] };
+      byOpenid.set(openid, item);
+    }
+    if (!item.name && name) item.name = name;
+    item.points += points;
+    item.fishPoints += Math.max(0, Math.trunc(Number(row.fishPoints) || 0));
+    if (points > 0) item.entries.push({ key, points });
+  }
+  const accounts = Array.from(byOpenid.values());
+  for (const item of accounts) {
+    item.entries.sort((a, b) =>
+      Number(b.key.startsWith('group:')) - Number(a.key.startsWith('group:')) || a.key.localeCompare(b.key));
+  }
+  return accounts.sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, 'zh-Hans-CN'));
+}
 
 /** 取某人所有积分账户（群聊 / 私聊 / 旧裸 key）的总积分与明细。 */
 export async function getUnifiedPoints(this: Database, openid: string): Promise<UnifiedPoints> {

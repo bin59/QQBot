@@ -4,6 +4,7 @@
  */
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import type { Database } from '../db';
+import { CHECKIN_OPENID_SQL } from './fun/checkin';
 
 const PUMPKIN_EXCHANGE_SETTING = 'pumpkin.exchange';
 
@@ -172,12 +173,12 @@ export async function listPumpkinGroupBindings(
      FROM ${this.t('member_groups')} mg
      LEFT JOIN ${this.t('members')} m ON m.\`openid\` = mg.\`openid\`
      LEFT JOIN (
-       SELECT CASE WHEN LOCATE(':', \`key\`) > 0 THEN SUBSTRING(\`key\`, LOCATE(':', \`key\`) + 1) ELSE \`key\` END AS \`openid\`,
+       SELECT ${CHECKIN_OPENID_SQL} AS \`openid\`,
               SUM(\`points\`) AS \`points\`,
               GROUP_CONCAT(CONCAT(\`key\`, '=', \`points\`) ORDER BY \`key\` SEPARATOR ',') AS \`accounts\`
        FROM ${this.t('checkins')}
        WHERE \`points\` > 0
-       GROUP BY CASE WHEN LOCATE(':', \`key\`) > 0 THEN SUBSTRING(\`key\`, LOCATE(':', \`key\`) + 1) ELSE \`key\` END
+       GROUP BY ${CHECKIN_OPENID_SQL}
      ) cp ON cp.\`openid\` = mg.\`openid\`
      JOIN ${this.t('mc_bindings')} b
        ON b.\`qq_openid\` = mg.\`openid\`

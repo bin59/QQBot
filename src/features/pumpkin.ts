@@ -177,11 +177,15 @@ export function pumpkinHHMM(nowMs = Date.now()): string {
   return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 }
 
-/** 去掉 bot_checkins.key 的 scene 前缀：`group:<openid>` / `c2c:<openid>` → `<openid>`。 */
+/**
+ * 去掉 bot_checkins.key 的 scene 前缀：只识别 `group:<openid>` / `c2c:<openid>` → `<openid>`，
+ * 其他前缀（`qun:` / `guild:` 等）原样保留，与 `getUnifiedPoints` / `CHECKIN_OPENID_SQL` 口径一致。
+ */
 export function stripScenePrefix(value: string): string {
   const text = String(value ?? '').trim();
-  const index = text.indexOf(':');
-  return index > 0 ? text.slice(index + 1) : text;
+  if (text.startsWith('group:')) return text.slice(6);
+  if (text.startsWith('c2c:')) return text.slice(4);
+  return text;
 }
 
 /** 同一玩家多条绑定的优先级：当前 openid 直接绑定 > 旧 qun 绑定；Java > 基岩；最近绑定。 */
@@ -232,15 +236,51 @@ function makeBoardRow(
   };
 }
 
+interface UnifiedAccountLite {
+  openid: string;
+  name: string;
+  points: number;
+  entries: PointEntry[];
+}
+
+/** 取全站按 openid 汇总的总积分账户明细（与后台总积分榜同源，不设行数截断；fixture 回退旧读取）。 */
+async function loadUnifiedPointAccounts(db: BotDatabase): Promise<UnifiedAccountLite[]> {
+  if (typeof db.listUnifiedPointAccounts === 'function') {
+    return db.listUnifiedPointAccounts();
+  }
+  const checkins = await db.getCheckins(100_000);
+  const byOpenid = new Map<string, UnifiedAccountLite>();
+  for (const row of checkins) {
+    const key = String(row.key ?? '');
+    const openid = stripScenePrefix(key);
+    if (!openid) continue;
+    const points = Math.max(0, Math.trunc(Number(row.points) || 0));
+    const name = String(row.name ?? '');
+    let item = byOpenid.get(openid);
+    if (!item) {
+      item = { openid, name, points: 0, entries: [] };
+      byOpenid.set(openid, item);
+    }
+    if (!item.name && name) item.name = name;
+    item.points += points;
+    if (points > 0) item.entries.push({ key, points });
+  }
+  return Array.from(byOpenid.values());
+}
+
 /**
  * 统一总积分榜 + 绑定关系 + 按当前汇率折算的南瓜币。
  * 总积分 = 同一 openid 名下所有积分账户之和（签到 / 钓鱼 / 游戏 / 活动都进 bot_checkins.points，
- * 群聊与私聊账户一并累加），兑换时所有账户一起原子扣除。
+ * 群聊与私聊账户一并累加），直接复用 `listUnifiedPointAccounts`（与后台积分榜 / 群友档案同源，
+ * 全表汇总不截断），兑换时所有账户一起原子扣除。
  * - 配置了 groupId：取该群「有角色绑定数据」的玩家（兼容直接 openid 绑定与旧 EasyBot 的 qun:<QQ号> 绑定）。
  * - 未配置 groupId：取全部积分账户，按去掉 scene 前缀后的 openid 汇总并匹配绑定。
  */
 export async function pumpkinBoard(db: BotDatabase, config: PumpkinExchangeConfig, limit = 2000): Promise<PumpkinBoardRow[]> {
   const size = Math.min(5000, Math.max(1, Math.trunc(limit)));
+  const accounts = await loadUnifiedPointAccounts(db);
+  const accountMap = new Map(accounts.map((item) => [item.openid, item]));
+
   if (config.groupId) {
     const raw: PumpkinBoundMemberRow[] = typeof db.listPumpkinGroupBindings === 'function'
       ? await db.listPumpkinGroupBindings(config.groupId, 2000).catch(() => [])
@@ -251,19 +291,21 @@ export async function pumpkinBoard(db: BotDatabase, config: PumpkinExchangeConfi
     for (const item of raw) {
       const openid = stripScenePrefix(item.openid);
       if (!openid) continue;
-      const entries = parseCheckinKeys(item.checkinKeys || (item.checkinKey ? `${item.checkinKey}=${item.points}` : ''));
+      // 真实库：积分一律取全站统一总积分明细，避免因选群 SQL 漏掉私聊 / 钓鱼账户
+      // 轻量 fixture（无 listUnifiedPointAccounts）：沿用绑定行自带的 checkinKeys
+      const account = accountMap.get(openid);
+      const unified = typeof db.listUnifiedPointAccounts === 'function' ? account : undefined;
+      const entries = unified
+        ? unified.entries
+        : parseCheckinKeys(item.checkinKeys || (item.checkinKey ? `${item.checkinKey}=${item.points}` : ''));
+      const points = unified ? unified.points : item.points;
       const prev = merged.get(openid);
       if (!prev) {
         merged.set(openid, {
-          openid, key: item.checkinKey || entries[0]?.key || '', entries,
-          name: item.name, points: item.points, best: item,
+          openid, key: entries[0]?.key || item.checkinKey || '', entries,
+          name: item.name || account?.name || '', points, best: item,
         });
         continue;
-      }
-      if (item.points > prev.points || entries.length > prev.entries.length) {
-        prev.points = Math.max(prev.points, item.points);
-        prev.entries = entries.length ? entries : prev.entries;
-        prev.key = item.checkinKey || entries[0]?.key || prev.key;
       }
       if (!prev.name && item.name) prev.name = item.name;
       const better = bindingScore(item) > bindingScore(prev.best)
@@ -283,10 +325,7 @@ export async function pumpkinBoard(db: BotDatabase, config: PumpkinExchangeConfi
     return rows.slice(0, size);
   }
 
-  const [checkins, bindings] = await Promise.all([
-    db.getCheckins(Math.min(100_000, Math.max(5000, size * 4))),
-    db.getMcBindings(undefined, 1000).catch(() => [] as McBindingRow[]),
-  ]);
+  const bindings = await db.getMcBindings(undefined, 1000).catch(() => [] as McBindingRow[]);
   const byOpenid = new Map<string, McBindingRow>();
   for (const row of bindings) {
     const qq = String(row.qqOpenid ?? '').trim();
@@ -295,32 +334,14 @@ export async function pumpkinBoard(db: BotDatabase, config: PumpkinExchangeConfi
     const prev = byOpenid.get(openid);
     if (!prev || bindingScore(row) > bindingScore(prev)) byOpenid.set(openid, row);
   }
-  // 同一 openid 可能有 group: / c2c: / 旧裸 key 多份积分账户，全部累加成一行总积分
-  const deduped = new Map<string, { entries: PointEntry[]; name: string }>();
-  for (const row of checkins) {
-    const key = String(row.key ?? '');
-    const openid = stripScenePrefix(key);
-    if (!openid) continue;
-    const points = Math.max(0, Math.trunc(Number(row.points) || 0));
-    if (points <= 0) continue;
-    const prev = deduped.get(openid);
-    if (!prev) {
-      deduped.set(openid, { entries: [{ key, points }], name: String(row.name ?? '') });
-    } else {
-      prev.entries.push({ key, points });
-      if (!prev.name && row.name) prev.name = String(row.name);
-    }
-  }
-  const rows = Array.from(deduped.entries()).map(([openid, item]) => {
-    const entries = parseCheckinKeys(item.entries.map((e) => `${e.key}=${e.points}`).join(','));
-    return makeBoardRow(config, {
-      openid,
-      key: entries[0]?.key || '',
-      entries,
-      name: item.name,
-      bind: byOpenid.get(openid),
-    });
-  });
+  const rows = accounts.map((account) => makeBoardRow(config, {
+    openid: account.openid,
+    key: account.entries[0]?.key || '',
+    entries: account.entries,
+    name: account.name,
+    points: account.points,
+    bind: byOpenid.get(account.openid),
+  }));
   rows.sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, 'zh-Hans-CN'));
   rows.forEach((row, index) => { row.rank = index + 1; });
   return rows.slice(0, size);

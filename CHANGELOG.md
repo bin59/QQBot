@@ -2,6 +2,13 @@
 
 ## 2.85.32 (2026-12-29)
 
+- **修复总积分口径不一致（群友档案 / `/积分榜` / 兑换南瓜币显示偏小或只显示签到积分，只有 `/我的积分` 正确）**：
+  - 根因：`/我的积分` 走 `getUnifiedPoints()`，只认 `openid`、`group:openid`、`c2c:openid` 三个精确账户；而群友档案 / `/积分榜` 的 `unifiedCheckinSql()` 与南瓜币汇总用 `SUBSTRING(key, LOCATE(':', key)+1)` 剥离**所有**冒号前缀，把 `qun:` / `guild:` 等其他前缀账户误并入同一 openid，且 `pumpkinBoard()` 全部群模式用 `getCheckins(8000)` 截断，账户行数多时漏掉私聊 / 钓鱼账户。
+  - `CHECKIN_OPENID_SQL`、`listPumpkinGroupBindings` 与 `stripScenePrefix` 统一改为只剥离 `group:` / `c2c:` 前缀，其他 key 原样保留，与 `/我的积分` 严格同源。
+  - 新增 `listUnifiedPointAccounts()`（全表按 openid 汇总全部账户明细，不设截断），`pumpkinBoard()` 全部群与选群两条分支共用同一份总积分，兑换时仍按账户明细原子扣分。
+  - 前端「兑换南瓜币」恢复总积分说明、兑换记录表头改为「消耗总积分」、`mode=single` 显示「单人兑换」，`pumpkin.js` 加 `?v=2.85.32` 破浏览器缓存；`check-frontend.mjs` 支持带 query 的资源引用。
+  - 补 4 条测试（精确前缀口径、全表不截断、兑换南瓜币双分支同源、场景前缀剥离），全量通过。
+
 - **修复 `/api/members?limit=all` 报 `Unknown column 'c.spent_points' in 'SELECT'`**：`memberSelectSql()` 改为 JOIN 总积分子查询后仍引用旧列名 `c.spent_points` / `c.fish_points`，与 `unifiedCheckinSql()` 输出的 `spentPoints` / `fishPoints` 不一致；现统一为别名列，并补 SQL 列引用一致性测试防止回归。
 
 - **所有列表表格统一分页 / 排序 / 筛选与外观**：

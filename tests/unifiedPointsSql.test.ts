@@ -21,6 +21,14 @@ function joinedColumns(sql: string): string[] {
   return Array.from(sql.matchAll(/\bc\.`([^`]+)`/g), (m) => m[1]!);
 }
 
+test('总积分只剥离 group:/c2c: 前缀，其他前缀账户不误并入 openid', () => {
+  const ctx = fakeDb();
+  const sub = unifiedCheckinSql.call(ctx);
+  assert.ok(!sub.includes("LOCATE(':')"), '不应再用通用冒号截断所有前缀');
+  assert.ok(sub.includes("LIKE 'group:%'"));
+  assert.ok(sub.includes("LIKE 'c2c:%'"));
+});
+
 test('JOIN 总积分子查询时引用的别名列必须存在（防止 Unknown column）', () => {
   const ctx = fakeDb();
   const sub = unifiedCheckinSql.call(ctx);

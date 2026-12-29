@@ -13,8 +13,9 @@ const refs = [...html.matchAll(/<(?:link rel="stylesheet" href|script src)="([^"
 if (refs.length === 0) throw new Error('index.html 里没有找到静态资源引用');
 
 for (const ref of refs) {
-  const file = path.join(root, 'public', ref.replace(/^\//, ''));
+  // 允许带 ?v= 缓存版本号
+  const file = path.join(root, 'public', ref.replace(/^\//, '').split('?')[0]);
   if (!fs.existsSync(file)) throw new Error(`前端资源缺失：${ref}`);
   if (ref.endsWith('.js')) execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' });
 }
-console.log(`前端检查通过：${refs.length} 个引用，${refs.filter((r) => r.endsWith('.js')).length} 个 JS 语法合法`);
+console.log(`前端检查通过：${refs.length} 个引用，${refs.filter((r) => r.split('?')[0].endsWith('.js')).length} 个 JS 语法合法`);

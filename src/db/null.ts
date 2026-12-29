@@ -120,6 +120,9 @@ export class NullDatabase {
     return { points: 0, fishPoints: 0, entries: [] };
   }
   async getUnifiedCheckin(): Promise<CheckinRow | null> { return null; }
+  async listUnifiedPointAccounts(): Promise<Array<{ openid: string; name: string; points: number; fishPoints: number; entries: Array<{ key: string; points: number }> }>> {
+    return [];
+  }
   async listUnifiedCheckins(): Promise<CheckinRow[]> { return []; }
   async countUnifiedCheckins(): Promise<number> { return 0; }
   async spendUnifiedPoints(): Promise<boolean> { return false; }
