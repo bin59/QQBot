@@ -122,7 +122,7 @@ DELETED="${TMP}/deleted.txt"
 comm -23 <(LC_ALL=C sort "${CURRENT}") "${BASELINE}" | cut -d' ' -f1 > "${CHANGED}"
 comm -13 <(LC_ALL=C sort "${CURRENT}") "${BASELINE}" | cut -d' ' -f1 > "${DELETED}"
 # 删除清单只保留真正被删的文件（内容变更的旧哈希不算删除），且限当前维护范围
-grep -E '^(dist/|public/|data/join-times\.json$|CHANGELOG\.md$|README\.md$|deploy/schema\.sql$)' "${DELETED}" | \
+grep -E '^(dist/|public/|CHANGELOG\.md$|README\.md$|deploy/schema\.sql$)' "${DELETED}" | \
   grep -v -E '^public/(cards|greetings|msg-media|mcres-icons)/' | \
   comm -23 <(LC_ALL=C sort) <(LC_ALL=C sort "${CHANGED}") > "${TMP}/delete-filtered.txt" || true
 
