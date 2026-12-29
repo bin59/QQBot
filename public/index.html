@@ -396,7 +396,7 @@
                       >
                       <label
                         ><input type="radio" name="msgType" value="custom" />🎨
-                        自定义彩字</label
+                        自定义文字</label
                       >
                     </div>
                   </div>
@@ -454,6 +454,11 @@
                     ></textarea>
                   </div>
                   <div class="field" id="sendCustomField" style="display: none">
+                    <div class="custom-mode-row">
+                      <label><input type="radio" name="customMode" value="color" checked /> 🎨 彩字（生成 PNG 图片，手机 / 电脑都显示）</label>
+                      <label><input type="radio" name="customMode" value="text" /> 📝 文本（官方自定义 Markdown，msg_type=2）</label>
+                    </div>
+                    <div id="customColorPanel">
                     <label for="customText"
                       >彩字内容（换行分成多行，发送时生成 PNG 图片）</label
                     >
@@ -520,6 +525,83 @@
                     </div>
                     <div class="hint">
                       预览实时更新；发送时按预览生成 PNG 图片，走富媒体（msg_type=7）发出。
+                    </div>
+                    </div>
+
+                    <div id="customTextPanel" style="display: none">
+                      <label for="customMdText">文本内容（官方自定义 Markdown，直接发 msg_type=2）</label>
+                      <textarea id="customMdText" rows="7" placeholder="点下面的语法按钮插入，或直接手写官方 Markdown…"># 自定义文字
+
+**加粗** · _斜体_ · ~~删除线~~ · <https://qun.qq.com></textarea>
+                      <div class="custom-md-toolbar">
+                        <span class="hint" style="margin:0">官方语法速插：</span>
+                        <button class="btn sm" type="button" data-md-insert="# {sel:一号标题}">标题 H1</button>
+                        <button class="btn sm" type="button" data-md-insert="## {sel:二号标题}">H2</button>
+                        <button class="btn sm" type="button" data-md-insert="### {sel:三号标题}">H3</button>
+                        <button class="btn sm" type="button" data-md-insert="#### {sel:四号标题}">H4</button>
+                        <button class="btn sm" type="button" data-md-insert="##### {sel:五号标题}">H5</button>
+                        <button class="btn sm" type="button" data-md-insert="###### {sel:六号标题}">H6</button>
+                        <button class="btn sm" type="button" data-md-insert="**{sel:加粗文本}**">加粗</button>
+                        <button class="btn sm" type="button" data-md-insert="__{sel:下划线加粗}__">下划线加粗</button>
+                        <button class="btn sm" type="button" data-md-insert="_{sel:斜体文本}_">斜体</button>
+                        <button class="btn sm" type="button" data-md-insert="*{sel:星号斜体}*">星号斜体</button>
+                        <button class="btn sm" type="button" data-md-insert="***{sel:加粗斜体}***">加粗斜体</button>
+                        <button class="btn sm" type="button" data-md-insert="~~{sel:删除线文本}~~">删除线</button>
+                        <button class="btn sm" type="button" data-md-insert="[{sel:腾讯网}](https://www.qq.com)">链接</button>
+                        <button class="btn sm" type="button" data-md-insert="<https://qun.qq.com>">裸链接</button>
+                        <button class="btn sm" type="button" data-md-insert="![{sel:说明} #208px #320px](https://example.com/a.png)">图片</button>
+                        <button class="btn sm" type="button" data-md-insert="1. {sel:第一项}
+2. 第二项">有序列表</button>
+                        <button class="btn sm" type="button" data-md-insert="- {sel:列表项一}
+- 列表项二">无序列表</button>
+                        <button class="btn sm" type="button" data-md-insert="1. 嵌套一层
+    - {sel:嵌套无序列表}
+2. 嵌套二层">列表嵌套</button>
+                        <button class="btn sm" type="button" data-md-insert="&gt; {sel:引用内容}">块引用</button>
+                        <button class="btn sm" type="button" data-md-insert="***">分割线 ***</button>
+                        <button class="btn sm" type="button" data-md-insert="----">分割线 ----</button>
+                        <button class="btn sm" type="button" data-md-insert="\u200B">空行占位</button>
+                        <button class="btn sm" type="button" data-md-insert="| 列1 | 列2 | 列3 |
+| --- | --- | --- |
+| {sel:行1} | 单元格1 | 单元格2 |">表格</button>
+                        <button class="btn sm" type="button" data-md-insert="`{sel:行内代码}`">行内代码</button>
+                        <button class="btn sm" type="button" data-md-insert="```python
+{sel:print(&quot;Hello, World!&quot;)}
+```">代码块</button>
+                        <button class="btn sm" type="button" data-md-insert="- [x] {sel:已完成任务}
+- [ ] 未完成任务">任务列表</button>
+                        <button class="btn sm" type="button" data-md-insert="${sel:E = mc^2}$">行内公式</button>
+                        <button class="btn sm" type="button" data-md-insert="$$
+{sel:E=mc^2}
+$$">独立公式</button>
+                        <button class="btn sm" type="button" data-md-insert="'''{sel:哈哈哈哈}'''">特殊文本 '''</button>
+                        <button class="btn sm" type="button" data-md-insert="$\Huge{{sel:示例文字}}$">超大字</button>
+                        <button class="btn sm" type="button" data-md-insert="$\small{{sel:小字}}$">小字</button>
+                        <button class="btn sm" type="button" data-md-insert="$\tiny{{sel:极小}}$">极小字</button>
+                        <button class="btn sm" type="button" data-md-insert="$\boxed{{sel:重点内容}}$">加框高亮</button>
+                        <button class="btn sm" type="button" data-md-insert="$\underline{\text{{sel:下划线}}}$">下划线</button>
+                        <button class="btn sm" type="button" data-md-insert="$\cancel{{sel:划掉的文字}}$">划掉</button>
+                        <button class="btn sm" type="button" data-md-insert="$\overset{hàn}{\text{{sel:汉}}}\overset{zì}{\text{字}}$">拼音标注</button>
+                        <button class="btn sm" type="button" data-md-insert="<qqbot-cmd-input text=&quot;/签到&quot; show=&quot;{sel:点我签到}&quot; reference=&quot;false&quot;/>">交互文本</button>
+                        <button class="btn sm" type="button" data-md-insert="<qqbot-at-user id=&quot;&quot; />">@群友</button>
+                      </div>
+                      <div class="custom-md-color">
+                        <span class="hint" style="margin:0">文字颜色（官方 LaTeX 写法）：</span>
+                        <input type="color" id="mdColorHex" value="#E5484D" title="选颜色" />
+                        <button class="btn sm" type="button" id="mdInsertColorBtn">插入彩色文字</button>
+                        <button class="btn sm" type="button" data-md-insert="$\color{red}{\text{{sel:红色文字}}}$">红</button>
+                        <button class="btn sm" type="button" data-md-insert="$\color{blue}{\text{{sel:蓝色文字}}}$">蓝</button>
+                        <button class="btn sm" type="button" data-md-insert="$\color{green}{\text{{sel:绿色文字}}}$">绿</button>
+                        <button class="btn sm" type="button" data-md-insert="$\textcolor{#E74C3C}{\text{{sel:红}}}\textcolor{#27AE60}{\text{{sel:绿}}}\textcolor{#FF8C00}{\text{{sel:橙}}}$">彩虹字</button>
+                        <button class="btn sm" type="button" data-md-insert="<font color=&quot;red&quot;>{sel:红字（仅电脑端）}</font>" title="电脑版 QQNT 兼容 HTML 标签，手机 QQ 不会显示颜色">HTML font（仅电脑）</button>
+                      </div>
+                      <div class="custom-toggles">
+                        <label><input type="checkbox" id="mdMobileSafe" /> 手机兼容（发送时去掉颜色 / LaTeX 特殊效果，避免手机端显示异常）</label>
+                      </div>
+                      <div class="custom-md-preview" id="customMdPreview"></div>
+                      <div class="hint">
+                        完整支持官方 Markdown 消息与扩展语法（标题、文字样式、链接、图片、列表、引用、分割线、表格、代码块、任务列表、LaTeX 公式 / 颜色 / 下划线 / 拼音 / 加框、交互文本、@群友）。<b>手机兼容提示</b>：电脑版 QQNT 支持 HTML <code>&lt;font color=&quot;red&quot;&gt;</code> 所以能看到红字，手机 QQ 不渲染 HTML 颜色标签；官方推荐用 LaTeX <code>$\\textcolor{#E5484D}{\\text{红字}}$</code>，但部分手机版本仍可能不显色。需要红字在手机和电脑都稳定显示，请切回「彩字」模式发 PNG。
+                      </div>
                     </div>
                   </div>
                   <div
@@ -4735,6 +4817,7 @@
     <script src="/js/fun.js"></script>
     <script src="/js/welcome-soup.js"></script>
     <script src="/js/poke.js"></script>
+    <script src="/js/markdown-text.js"></script>
     <script src="/js/send.js"></script>
     <script src="/js/mcres.js"></script>
     <script src="/js/mcitems.js"></script>

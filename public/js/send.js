@@ -319,17 +319,74 @@
     });
   }
 
+  function customModeOf() {
+    var el = document.querySelector('input[name="customMode"]:checked');
+    return el ? el.value : 'color';
+  }
+
+  /** 把官方语法片段插到光标处；{sel:默认} 用选中的文字替换，没有选中就用默认值。 */
+  function mdInsertSnippet(snippet) {
+    var box = $('customMdText');
+    if (!box) return;
+    var sel = box.value.slice(box.selectionStart, box.selectionEnd);
+    var text = snippet.replace(/\{sel:([^}]*)\}/g, function (_, fallback) { return sel || fallback; });
+    text = text.replace(/\\u200B/g, '\u200B');
+    var start = box.selectionStart;
+    var end = box.selectionEnd;
+    box.value = box.value.slice(0, start) + text + box.value.slice(end);
+    box.focus();
+    box.setSelectionRange(start + text.length, start + text.length);
+    renderMdPreview();
+  }
+
+  /** 轻量预览（纯文本转义后套基础样式，实际渲染以 QQ 客户端为准）。 */
+  function renderMdPreview() {
+    var box = $('customMdPreview');
+    if (!box) return;
+    var raw = $('customMdText').value;
+    if (!raw.trim()) { box.innerHTML = '<span class="hint">输入内容后在这里预览…</span>'; return; }
+    var lines = esc(raw.replace(/\u200B/g, '')).split('\n');
+    var html = lines.map(function (line) {
+      var h = /^(#{1,6})\s+(.*)$/.exec(line);
+      if (h) return '<h' + h[1].length + '>' + h[2] + '</h' + h[1].length + '>';
+      if (/^>\s?/.test(line)) return '<blockquote>' + line.replace(/^>\s?/, '') + '</blockquote>';
+      if (/^\s*```/.test(line)) return '<code>' + (line.trim() || '代码块') + '</code>';
+      return line;
+    }).join('\n');
+    var risk = QQMarkdownText.hasCompatibilityRisk(raw);
+    if (risk) html += '\n<div class="md-warn">⚠ 含颜色 / LaTeX / HTML 效果：电脑 QQ 可能显示，手机 QQ 可能不显色或原样显示标签；可勾选「手机兼容」或改用「彩字」PNG。</div>';
+    box.innerHTML = html;
+  }
+
+  if ($('customMdText')) {
+    $('customMdText').addEventListener('input', renderMdPreview);
+    document.querySelectorAll('[data-md-insert]').forEach(function (btn) {
+      btn.addEventListener('click', function () { mdInsertSnippet(btn.getAttribute('data-md-insert')); });
+    });
+    var mdColorBtn = $('mdInsertColorBtn');
+    if (mdColorBtn) mdColorBtn.addEventListener('click', function () {
+      var hex = ($('mdColorHex').value || '#E5484D').toUpperCase();
+      mdInsertSnippet('$\\textcolor{' + hex + '}{\\text{{sel:彩色文字}}}$');
+    });
+    var mdMobileSafe = $('mdMobileSafe');
+    if (mdMobileSafe) mdMobileSafe.addEventListener('change', renderMdPreview);
+    renderMdPreview();
+  }
+
   function updateSendFields() {
     var msgType = document.querySelector('input[name="msgType"]:checked').value;
     var isImage = msgType === '7';
     var isAudio = msgType === 'audio';
     var isMedia = isImage || isAudio;
     var isCustom = msgType === 'custom';
+    var customMode = customModeOf();
     var canSuggest = !isMedia && !isCustom && currentSendScene() === 'c2c';
     $('sendImageField').style.display = isMedia ? '' : 'none';
     $('sendContentField').style.display = isMedia || isCustom ? 'none' : '';
     $('sendCustomField').style.display = isCustom ? '' : 'none';
     $('sendSuggestField').style.display = canSuggest ? '' : 'none';
+    if ($('customColorPanel')) $('customColorPanel').style.display = customMode === 'text' ? 'none' : '';
+    if ($('customTextPanel')) $('customTextPanel').style.display = customMode === 'text' ? '' : 'none';
     $('sendContent').required = !isMedia && !isCustom;
     $('sendImage').required = isMedia && !pickedMedia && !pickedGallery;
     if ($('sendMediaHint')) {
@@ -338,13 +395,19 @@
         : '支持 png/jpg/gif/webp/bmp 图片与 mp4/mov/webm/mkv 视频；选了文件就优先用文件，不填来源也行。点「从图库选择」可以直接挑图库里存好的图。';
     }
     if (!isMedia && $('sendGalleryPicker')) $('sendGalleryPicker').hidden = true;
-    if (isCustom) drawCustomPreview();
+    if (isCustom) {
+      if (customMode === 'text') renderMdPreview();
+      else drawCustomPreview();
+    }
   }
   document.querySelectorAll('input[name="msgType"]').forEach(function (el) {
     el.addEventListener('change', function () {
       if (pickedMedia || pickedGallery) { pickedMedia = null; pickedGallery = null; $('mediaFile').value = ''; $('mediaPickInfo').textContent = ''; $('clearMediaBtn').style.display = 'none'; }
       updateSendFields();
     });
+  });
+  document.querySelectorAll('input[name="customMode"]').forEach(function (el) {
+    el.addEventListener('change', updateSendFields);
   });
   updateSendFields();
 
@@ -387,12 +450,20 @@
     if (!openid) { showAlert('目标 OpenID 不能为空', 'err'); return; }
     var payload = { scene: scene, openid: openid, msg_type: Number(msgType) };
     if (msgType === 'custom') {
-      if (!$('customText').value.trim()) { showAlert('彩字内容不能为空', 'err'); return; }
-      drawCustomPreview();
-      var dataUrl = customCanvas.toDataURL('image/png');
-      payload.msg_type = 7;
-      payload.media_type = 'image';
-      payload.media_base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      if (customModeOf() === 'text') {
+        var md = $('customMdText').value;
+        if (!md.trim()) { showAlert('文本内容不能为空', 'err'); return; }
+        if ($('mdMobileSafe').checked) md = QQMarkdownText.mobileSafe(md);
+        payload.msg_type = 2;
+        payload.markdown = md;
+      } else {
+        if (!$('customText').value.trim()) { showAlert('彩字内容不能为空', 'err'); return; }
+        drawCustomPreview();
+        var dataUrl = customCanvas.toDataURL('image/png');
+        payload.msg_type = 7;
+        payload.media_type = 'image';
+        payload.media_base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      }
     } else if (msgType === '7' || msgType === 'audio') {
       var wantAudio = msgType === 'audio';
       if (wantAudio) {
