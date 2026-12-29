@@ -115,6 +115,10 @@ export class NullDatabase {
   async getCheckins(): Promise<CheckinRow[]> { return []; }
   async countCheckins(): Promise<number> { return 0; }
   async spendCheckinPoints(): Promise<boolean> { return false; }
+  async getUnifiedPoints(): Promise<{ points: number; entries: Array<{ key: string; points: number }> }> {
+    return { points: 0, entries: [] };
+  }
+  async spendUnifiedPoints(): Promise<boolean> { return false; }
   async addCheckinPoints(): Promise<number> { return 0; }
   async checkin(): Promise<string> { return '数据库未启用'; }
   async resetCheckins(): Promise<void> {}

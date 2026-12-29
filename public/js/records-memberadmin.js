@@ -235,7 +235,7 @@
     if (flagHtml) out.push('<div style="margin:6px 0 2px">' + flagHtml + '</div>');
     out.push('<div class="kv">' +
       '<div><b>' + (m.messageCount || 0) + '</b><span>总发言</span></div>' +
-      '<div><b>' + (d.checkin ? d.checkin.points : 0) + '</b><span>签到积分</span></div>' +
+      '<div><b>' + (d.checkin ? d.checkin.points : 0) + '</b><span>总积分</span></div>' +
       '<div><b>' + (d.checkin ? d.checkin.streak : 0) + '</b><span>连续签到</span></div>' +
       '<div><b>' + d.activeDays + '</b><span>活跃天数</span></div>' +
       '<div><b>' + d.weekMessages + '</b><span>近 7 天发言</span></div>' +
@@ -316,7 +316,7 @@
     out.push('<div class="block-title">等级 · Lv.' + d.level + ' ' + esc(d.levelName) + '　经验 ' + d.exp + '</div>');
     var expPct = d.expNext > d.expCurrent ? Math.max(0, Math.min(100, Math.round((d.exp - d.expCurrent) / (d.expNext - d.expCurrent) * 100))) : 100;
     out.push('<div class="exp-track"><i style="width:' + expPct + '%"></i></div>' +
-      '<div class="hint">距下一级还差 ' + Math.max(0, d.expNext - d.exp) + ' 经验 · 发言 +1 / 签到积分 +2 / 命令 +3 / 钓鱼积分按 20% 计</div>');
+      '<div class="hint">距下一级还差 ' + Math.max(0, d.expNext - d.exp) + ' 经验 · 发言 +1 / 总积分 +2 / 命令 +3 / 钓鱼部分按 20% 计</div>');
 
     out.push('<div class="block-title">禁言</div>');
     if (mute) {

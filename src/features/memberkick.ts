@@ -19,7 +19,7 @@ export interface KickCriteria {
   joinedBeforeDays?: number;
   /** 本群发言数 ≤ N */
   maxMessages?: number;
-  /** 签到积分 ≤ N */
+  /** 总积分 ≤ N */
   maxPoints?: number;
   /** MC 最后上线早于 N 天前（只筛有 MC 绑定的人；从未上线也算） */
   lastMcOnlineDays?: number;

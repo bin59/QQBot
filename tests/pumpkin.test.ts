@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pumpkinBoard, runPumpkinExchange, runPumpkinExchangeTick } from '../src/features/pumpkin';
+import { loadConfig } from '../src/config';
+import { Logger } from '../src/logger';
+import { Database } from '../src/db';
+import { exchangeSinglePumpkin, pumpkinBoard, runPumpkinExchange, runPumpkinExchangeTick } from '../src/features/pumpkin';
 import { handlePumpkinApi } from '../src/features/pumpkinapi';
 
 function fixture(overrides: Record<string, unknown> = {}) {
@@ -231,4 +234,148 @@ test('HTTP 接口：配置读写与概览', async () => {
   assert.equal((saved!.data as any).config.rate, 3);
   assert.equal((saved!.data as any).config.dailyTime, '21:30');
   assert.deepEqual((saved!.data as any).config.pushGroups, ['G1', 'G2']);
+});
+
+test('总积分跨群聊与私聊账户累加，兑换时多个账户一起扣完', async () => {
+  const f = fixture();
+  f.db.getCheckins = async () => [
+    { key: 'group:U1', name: '南瓜', points: 10, streak: 3, total: 5 },
+    { key: 'c2c:U1', name: '南瓜', points: 8, streak: 1, total: 1 },
+    { key: 'group:U2', name: '鱼片', points: 6, streak: 1, total: 2 },
+  ];
+  f.balances.set('group:U1', 10);
+  f.balances.set('c2c:U1', 8);
+  f.balances.set('group:U2', 6);
+  f.db.spendCheckinPoints = async (key: string, amount: number) => {
+    const cur = f.balances.get(key) ?? 0;
+    if (cur < amount) return false;
+    f.balances.set(key, cur - amount);
+    return true;
+  };
+  const board = await pumpkinBoard(f.db, f.config);
+  assert.equal(board.length, 2);
+  assert.equal(board[0]!.openid, 'U1');
+  assert.equal(board[0]!.points, 18);
+  assert.equal(board[0]!.coins, 36);
+  assert.deepEqual(board[0]!.entries.map((e) => e.key), ['group:U1', 'c2c:U1']);
+
+  const result = await runPumpkinExchange(f.bot, f.db, 'manual');
+  assert.equal(result.succeeded, 2);
+  assert.deepEqual(f.commands, ['S1:eco give PumpkinKing 36', 'S1:eco give .Fish 12']);
+  assert.equal(f.balances.get('group:U1'), 0);
+  assert.equal(f.balances.get('c2c:U1'), 0);
+  assert.equal(f.balances.get('group:U2'), 0);
+});
+
+test('选择群模式也按总积分汇总，且单人兑换 @ 通知本人', async () => {
+  const f = fixture({ groupId: 'G1', pushEnabled: false, pushGroups: [] });
+  f.db.listPumpkinGroupBindings = async () => [
+    { openid: 'U1', name: '南瓜', qqUin: '10001', points: 18, checkinKey: 'group:U1', checkinKeys: 'group:U1=10,c2c:U1=8', platform: 'java', playerName: 'PumpkinKing', uuid: '', boundAt: '2026-12-02 10:00:00', isDirect: 1 },
+  ];
+  f.balances.set('group:U1', 10);
+  f.balances.set('c2c:U1', 8);
+  f.db.spendCheckinPoints = async (key: string, amount: number) => {
+    const cur = f.balances.get(key) ?? 0;
+    if (cur < amount) return false;
+    f.balances.set(key, cur - amount);
+    return true;
+  };
+  f.db.getMemberGroups = async () => [
+    { groupOpenid: 'G1', inGroup: 1, lastSeen: '2026-12-29 15:00:00' },
+  ];
+  const board = await pumpkinBoard(f.db, f.config);
+  assert.equal(board[0]!.points, 18);
+  assert.equal(board[0]!.coins, 36);
+
+  const res = await exchangeSinglePumpkin(f.bot, f.db, { openid: 'U1' });
+  assert.equal(res.ok, true);
+  assert.equal(res.coins, 36);
+  assert.equal(res.notified, 1);
+  assert.deepEqual(f.commands, ['S1:eco give PumpkinKing 36']);
+  assert.equal(f.balances.get('group:U1'), 0);
+  assert.equal(f.balances.get('c2c:U1'), 0);
+  assert.equal(f.records.length, 1);
+  assert.equal(f.records[0]!.mode, 'single');
+  assert.equal(f.pushes.length, 1);
+  assert.ok(String(f.pushes[0]!.message.markdown.content).includes('<qqbot-at-user id="U1" />'));
+});
+
+test('单人兑换接口：成功 @ 通知，失败回滚积分且不 @，未绑定拒绝', async () => {
+  const f = fixture();
+  const log: any = { warn() {}, info() {}, debug() {}, error() {} };
+  const one = await handlePumpkinApi({
+    method: 'POST', pathname: '/api/pumpkin/exchange-one', query: new URLSearchParams(),
+    body: { openid: 'U1' }, bot: f.bot, db: f.db, log,
+  });
+  assert.equal(one!.status, 200);
+  assert.equal((one!.data as any).result.ok, true);
+  assert.equal((one!.data as any).result.coins, 20);
+  assert.equal(f.balances.get('U1'), 0);
+  assert.equal(f.balances.get('U2'), 6);
+  assert.equal(f.pushes.length, 1);
+  assert.ok(String(f.pushes[0]!.message.markdown.content).includes('<qqbot-at-user id="U1" />'));
+
+  const unbound = await handlePumpkinApi({
+    method: 'POST', pathname: '/api/pumpkin/exchange-one', query: new URLSearchParams(),
+    body: { openid: 'U3' }, bot: f.bot, db: f.db, log,
+  });
+  assert.equal(unbound!.status, 400);
+  assert.ok(String((unbound!.data as any).error).includes('未绑定'));
+
+  f.setFailCommand(true);
+  const failed = await handlePumpkinApi({
+    method: 'POST', pathname: '/api/pumpkin/exchange-one', query: new URLSearchParams(),
+    body: { openid: 'U2' }, bot: f.bot, db: f.db, log,
+  });
+  assert.equal(failed!.status, 400);
+  assert.equal(f.balances.get('U2'), 6);
+  assert.equal(f.records[f.records.length - 1]!.status, 'failed');
+  assert.equal(f.pushes.length, 1);
+});
+
+test('数据库原子扣多账户总积分：任一账户不足则整体回滚，足额时全部扣完', async () => {
+  const config = loadConfig({ dryRun: true }, { ...process.env, QQBOT_DB_ENABLED: 'false' });
+  const db = new Database(config, new Logger('error'));
+  const balances = new Map<string, number>([['group:U1', 10], ['c2c:U1', 8]]);
+  let committed = 0;
+  let rolled = 0;
+  (db as any).q = async (sql: string, params: any[] = []) => (
+    [...balances.entries()].filter(([key]) => params.includes(key)).map(([key, points]) => ({ key, points }))
+  );
+  (db as any).pool.getConnection = async () => ({
+    beginTransaction: async () => {},
+    query: async (sql: string, params: any[] = []) => {
+      if (sql.includes('FOR UPDATE')) {
+        return [[...balances.entries()].filter(([key]) => params.includes(key)).map(([key, points]) => ({ key, points })), []];
+      }
+      if (sql.includes('UPDATE')) {
+        balances.set(String(params[2]), (balances.get(String(params[2])) ?? 0) - Number(params[0]));
+        return [{ affectedRows: 1 }, []];
+      }
+      return [[], []];
+    },
+    commit: async () => { committed += 1; },
+    rollback: async () => { rolled += 1; },
+    release: () => {},
+  });
+  try {
+    const unified = await db.getUnifiedPoints('U1');
+    assert.equal(unified.points, 18);
+    assert.equal(unified.entries.length, 2);
+
+    const insufficient = await db.spendUnifiedPoints([{ key: 'group:U1', points: 12 }, { key: 'c2c:U1', points: 8 }]);
+    assert.equal(insufficient, false);
+    assert.equal(rolled, 1);
+    assert.equal(committed, 0);
+    assert.equal(balances.get('group:U1'), 10);
+    assert.equal(balances.get('c2c:U1'), 8);
+
+    const ok = await db.spendUnifiedPoints([{ key: 'group:U1', points: 10 }, { key: 'c2c:U1', points: 8 }]);
+    assert.equal(ok, true);
+    assert.equal(committed, 1);
+    assert.equal(balances.get('group:U1'), 0);
+    assert.equal(balances.get('c2c:U1'), 0);
+  } finally {
+    await (db as any).pool.end();
+  }
 });

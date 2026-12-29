@@ -3,11 +3,12 @@
  *   GET  /api/pumpkin/overview        配置 + 积分榜 + 兑换记录 + 桥接服务器在线状态
  *   POST /api/pumpkin/settings        保存配置（兑换比例 / 目标服务器 / 每日定时 / 周期定时）
  *   POST /api/pumpkin/run             手动立即执行一次兑换
+ *   POST /api/pumpkin/exchange-one    单人兑换并 @ 通知本人
  */
 import type { BotDatabase } from '../db';
 import type { Logger } from '../logger';
 import type { QQBot } from '../bot';
-import { pumpkinBoard, runPumpkinExchange } from './pumpkin';
+import { exchangeSinglePumpkin, pumpkinBoard, runPumpkinExchange } from './pumpkin';
 
 export interface PumpkinApiInput {
   method: string;
@@ -93,6 +94,15 @@ export async function handlePumpkinApi(input: PumpkinApiInput): Promise<PumpkinA
     }
     if (method === 'POST' && action === 'run') {
       const result = await runPumpkinExchange(bot, db, 'manual', log);
+      const state = await overview(bot, db, new URLSearchParams({ limit: '50' }));
+      return ok({ result, ...state });
+    }
+    if (method === 'POST' && action === 'exchange-one') {
+      const result = await exchangeSinglePumpkin(bot, db, {
+        openid: body?.openid === undefined ? undefined : String(body.openid),
+        key: body?.key === undefined ? undefined : String(body.key),
+      }, log);
+      if (!result.ok) return fail(400, result.reason || result.detail || '兑换失败');
       const state = await overview(bot, db, new URLSearchParams({ limit: '50' }));
       return ok({ result, ...state });
     }

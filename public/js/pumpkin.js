@@ -37,7 +37,7 @@
     if (!sel) return;
     var groups = peState.groups || [];
     var known = new Set(groups.map(function (g) { return g.groupOpenid; }));
-    var html = '<option value="">全部群（签到积分榜）</option>';
+    var html = '<option value="">全部群（总积分榜）</option>';
     groups.forEach(function (g) {
       var id = g.groupOpenid;
       var label = g.displayName || g.name || ('群 ' + id.slice(-6));
@@ -116,10 +116,10 @@
     var rate = (config && config.rate) || 2;
     var grouped = Boolean(config && config.groupId);
     if (!rows || !rows.length) {
-      body.innerHTML = '<tr><td colspan="6">' + (grouped ? '该群还没有角色绑定的玩家' : '还没有积分数据') + '</td></tr>';
-      peText('peBoardHint', (grouped ? '群内绑定 0 人' : '签到 0 人') + ' · 比例 1:' + rate);
+      body.innerHTML = '<tr><td colspan="7">' + (grouped ? '该群还没有角色绑定的玩家' : '还没有积分数据') + '</td></tr>';
+      peText('peBoardHint', (grouped ? '群内绑定 0 人' : '总积分 0 人') + ' · 比例 1:' + rate);
     } else {
-      peText('peBoardHint', (grouped ? '群内绑定玩家 ' : '签到玩家 ') + total + ' 人 · 可兑换 ' + ready + ' 人 · 比例 1:' + rate);
+      peText('peBoardHint', (grouped ? '群内绑定玩家 ' : '总积分玩家 ') + total + ' 人 · 可兑换 ' + ready + ' 人 · 比例 1:' + rate + ' · 单人兑换后 @ 通知');
       body.innerHTML = rows.map(function (r) {
         var status = r.canExchange
           ? '<span style="color: var(--accent)">可兑换</span>'
@@ -128,6 +128,11 @@
         var bound = r.playerName
           ? peEsc(r.playerName) + (platform ? ' <span class="hint">' + peEsc(platform) + '</span>' : '')
           : '—';
+        var action = r.canExchange
+          ? '<button class="btn sm primary pe-one-btn" type="button" data-openid="' + peEsc(r.openid) + '"'
+            + ' data-name="' + peEsc(r.name || '') + '" data-points="' + peEsc(r.points) + '"'
+            + ' data-coins="' + peEsc(r.coins) + '" data-player="' + peEsc(r.playerName) + '">兑换</button>'
+          : '<span class="hint">—</span>';
         return '<tr>'
           + '<td>' + peEsc(r.rank) + '</td>'
           + '<td>' + peEsc(r.name || r.openid || r.key) + '</td>'
@@ -135,6 +140,7 @@
           + '<td class="mono">' + peEsc(r.coins) + '</td>'
           + '<td class="mono">' + bound + '</td>'
           + '<td>' + status + '</td>'
+          + '<td>' + action + '</td>'
           + '</tr>';
       }).join('');
     }
@@ -280,6 +286,36 @@
       showAlert('手动转换失败：' + error.message, 'err');
     } finally { peRunBtn.disabled = false; }
   };
+
+  var peBoardBody = pe$('peBoardBody');
+  if (peBoardBody) peBoardBody.addEventListener('click', async function (event) {
+    var btn = event.target && event.target.closest ? event.target.closest('.pe-one-btn') : null;
+    if (!btn || btn.disabled) return;
+    var openid = btn.getAttribute('data-openid') || '';
+    if (!openid) return;
+    var name = btn.getAttribute('data-name') || '该群友';
+    var coins = btn.getAttribute('data-coins') || '0';
+    var points = btn.getAttribute('data-points') || '0';
+    var player = btn.getAttribute('data-player') || '';
+    var confirmed = typeof uiConfirm === 'function'
+      ? await uiConfirm('确定给「' + name + '」兑换吗？将扣除总积分 ' + points + ' 分，向游戏角色「' + player + '」发放 ' + coins + ' 南瓜币，并在群里 @ 通知本人。')
+      : true;
+    if (!confirmed) return;
+    try {
+      btn.disabled = true;
+      peText('peSaveHint', '正在为 ' + name + ' 兑换…');
+      var data = await api('/api/pumpkin/exchange-one', { method: 'POST', body: JSON.stringify({ openid: openid }) });
+      var r = data.result || {};
+      var msg = '已为 ' + name + ' 兑换 ' + r.coins + ' 南瓜币（扣 ' + r.points + ' 积分）'
+        + (r.notified ? '，已在 ' + r.notified + ' 个群 @ 通知本人' : '，无可推送群，未发 @ 通知');
+      peText('peSaveHint', msg);
+      showAlert(msg, 'ok');
+      await loadPumpkinExchange();
+    } catch (error) {
+      peText('peSaveHint', '单人兑换失败：' + error.message);
+      showAlert('单人兑换失败：' + error.message, 'err');
+    } finally { btn.disabled = false; }
+  });
 
   var peReloadBtn = pe$('peReloadBtn');
   if (peReloadBtn) peReloadBtn.onclick = function () { loadPumpkinExchange(); };

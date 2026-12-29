@@ -1,23 +1,26 @@
 /**
- * 「服务器 · 兑换南瓜币」：把群内签到积分（bot_checkins.points）按 1:N（默认 1:2）
- * 兑换成游戏内南瓜币，通过 MCQQBotBridge 下发 `eco give <player> <coins>`。
+ * 「服务器 · 兑换南瓜币」：把统一总积分（bot_checkins.points，签到 / 钓鱼 / 活动等全部累加，
+ * 按 openid 汇总群聊与私聊账户）按 1:N（默认 1:2）兑换成游戏内南瓜币，
+ * 通过 MCQQBotBridge 下发 `eco give <player> <coins>`。
  *
- * 顺序：先原子扣积分 → 再让插件执行 eco give → 失败立即回滚积分；
+ * 顺序：先原子扣全部积分账户 → 再让插件执行 eco give → 失败立即回滚积分；
  * 每笔（含失败）都写 bot_pumpkin_exchanges 流水，网页可查。
- * 定时触发由 Scheduler 每 30 秒 tick 调用，每日定时与周期定时默认都关闭。
+ * 单人兑换后固定 @ 通知本人；定时触发由 Scheduler 每 30 秒 tick 调用，每日定时与周期定时默认都关闭。
  */
-import type { BotDatabase, McBindingRow } from '../db';
+import type { BotDatabase, McBindingRow, PointEntry } from '../db';
 import type { PumpkinBoundMemberRow, PumpkinExchangeConfig } from '../db/pumpkin';
 import type { QQBot } from '../bot';
 import type { Logger } from '../logger';
 import { formatLocalTime } from './msgmedia';
 
-export type PumpkinMode = 'manual' | 'daily' | 'interval';
+export type PumpkinMode = 'manual' | 'daily' | 'interval' | 'single';
 
 export interface PumpkinBoardRow {
   rank: number;
-  /** 积分账户 key（bot_checkins.key，含 scene 前缀，扣分必须用它） */
+  /** 主积分账户 key（bot_checkins.key，含 scene 前缀，兼容原字段） */
   key: string;
+  /** 该玩家所有积分账户及各自余额（总积分 = 各项之和，兑换时全部扣掉） */
+  entries: PointEntry[];
   /** 玩家 openid（去掉 group: / c2c: 前缀，用于绑定匹配与群内 @） */
   openid: string;
   name: string;
@@ -32,6 +35,8 @@ export interface PumpkinBoardRow {
 export interface PumpkinWinner {
   /** 积分账户 key（bot_checkins.key） */
   key: string;
+  /** 扣掉的积分账户明细（失败回滚用） */
+  entries?: PointEntry[];
   /** 玩家 openid（@ 本人用） */
   openid?: string;
   name: string;
@@ -65,6 +70,51 @@ export function buildPumpkinPushMessage(winners: PumpkinWinner[], failed = 0): P
   const body = `🎃 积分兑换南瓜币完成：本轮 ${winners.length} 人兑换成功，共发放 ${coins} 南瓜币${tail}`
     + (failed ? `，${failed} 人发放失败已退回积分` : '');
   return { markdown: body, plain: body };
+}
+
+/** 单人兑换后 @ 通知本人：推送群 + 当前统计群 + 该玩家所在群（去重，失败只记日志）。 */
+export async function notifySinglePumpkin(
+  bot: QQBot,
+  db: BotDatabase,
+  config: PumpkinExchangeConfig,
+  winner: PumpkinWinner,
+  log?: Logger,
+): Promise<number> {
+  const groups = new Set<string>();
+  if (config.pushEnabled) {
+    for (const id of config.pushGroups || []) {
+      const trimmed = String(id ?? '').trim();
+      if (trimmed) groups.add(trimmed);
+    }
+  }
+  if (config.groupId) groups.add(config.groupId);
+  const openid = String(winner.openid || stripScenePrefix(winner.key)).trim();
+  if (!groups.size && openid && typeof db.getMemberGroups === 'function') {
+    const memberGroups = await db.getMemberGroups(openid).catch(() => []) as Array<{
+      groupOpenid?: string; inGroup?: number | boolean; lastSeen?: string;
+    }>;
+    memberGroups
+      .filter((g) => g.groupOpenid && g.inGroup !== 0 && g.inGroup !== false)
+      .sort((a, b) => String(b.lastSeen ?? '').localeCompare(String(a.lastSeen ?? '')))
+      .slice(0, 2)
+      .forEach((g) => groups.add(String(g.groupOpenid)));
+  }
+  if (!groups.size) return 0;
+  const message = buildPumpkinPushMessage([winner]);
+  let sent = 0;
+  for (const groupOpenid of groups) {
+    try {
+      try {
+        await bot.sendTo('group', groupOpenid, { msg_type: 2, markdown: { content: message.markdown } });
+      } catch {
+        await bot.sendTo('group', groupOpenid, { msg_type: 0, content: message.plain });
+      }
+      sent += 1;
+    } catch (error) {
+      log?.warn('单人兑换 @ 通知失败', { groupOpenid, openid, error: String(error) });
+    }
+  }
+  return sent;
 }
 
 /** 把兑换结果推送到后台配置的指定群（失败只记日志，不影响兑换本身）。 */
@@ -139,11 +189,27 @@ function bindingScore(row: { platform?: string; isDirect?: number }): number {
   return (row.isDirect ? 2 : 0) + (row.platform === 'java' ? 1 : 0);
 }
 
+/** 解析 `key=points,key2=points2` 形式的积分账户明细。 */
+function parseCheckinKeys(text: string): PointEntry[] {
+  return String(text ?? '').split(',')
+    .map((pair) => {
+      const pos = pair.lastIndexOf('=');
+      const key = pos > 0 ? pair.slice(0, pos).trim() : pair.trim();
+      const points = pos > 0 ? Math.max(0, Math.trunc(Number(pair.slice(pos + 1)) || 0)) : 0;
+      return { key, points };
+    })
+    .filter((entry) => entry.key && entry.points > 0)
+    .sort((a, b) => Number(b.key.startsWith('group:')) - Number(a.key.startsWith('group:')) || a.key.localeCompare(b.key));
+}
+
 function makeBoardRow(
   config: PumpkinExchangeConfig,
-  input: { openid: string; key: string; name: string; points: number; bind?: { playerName?: string; platform?: string } },
+  input: { openid: string; key: string; entries: PointEntry[]; name: string; points?: number; bind?: { playerName?: string; platform?: string } },
 ): PumpkinBoardRow {
-  const points = Math.max(0, Math.trunc(Number(input.points) || 0));
+  const entries = input.entries.filter((entry) => entry.key && entry.points > 0);
+  const points = entries.length
+    ? entries.reduce((sum, entry) => sum + entry.points, 0)
+    : Math.max(0, Math.trunc(Number(input.points) || 0));
   const playerName = String(input.bind?.playerName ?? '').trim();
   const coins = Math.round(points * config.rate);
   let reason = '';
@@ -153,7 +219,8 @@ function makeBoardRow(
   else if (coins <= 0 || coins > 1_000_000) reason = '兑换数量超限';
   return {
     rank: 0,
-    key: input.key,
+    key: input.key || entries[0]?.key || '',
+    entries,
     openid: input.openid,
     name: input.name || playerName || input.openid,
     points,
@@ -166,9 +233,11 @@ function makeBoardRow(
 }
 
 /**
- * 群内积分榜 + 绑定关系 + 按当前汇率折算的南瓜币。
+ * 统一总积分榜 + 绑定关系 + 按当前汇率折算的南瓜币。
+ * 总积分 = 同一 openid 名下所有积分账户之和（签到 / 钓鱼 / 游戏 / 活动都进 bot_checkins.points，
+ * 群聊与私聊账户一并累加），兑换时所有账户一起原子扣除。
  * - 配置了 groupId：取该群「有角色绑定数据」的玩家（兼容直接 openid 绑定与旧 EasyBot 的 qun:<QQ号> 绑定）。
- * - 未配置 groupId：取全部签到积分榜，按去掉 scene 前缀后的 openid 匹配绑定。
+ * - 未配置 groupId：取全部积分账户，按去掉 scene 前缀后的 openid 汇总并匹配绑定。
  */
 export async function pumpkinBoard(db: BotDatabase, config: PumpkinExchangeConfig, limit = 2000): Promise<PumpkinBoardRow[]> {
   const size = Math.min(5000, Math.max(1, Math.trunc(limit)));
@@ -177,19 +246,25 @@ export async function pumpkinBoard(db: BotDatabase, config: PumpkinExchangeConfi
       ? await db.listPumpkinGroupBindings(config.groupId, 2000).catch(() => [])
       : [];
     const merged = new Map<string, {
-      openid: string; key: string; name: string; points: number; best: PumpkinBoundMemberRow;
+      openid: string; key: string; entries: PointEntry[]; name: string; points: number; best: PumpkinBoundMemberRow;
     }>();
     for (const item of raw) {
       const openid = stripScenePrefix(item.openid);
       if (!openid) continue;
+      const entries = parseCheckinKeys(item.checkinKeys || (item.checkinKey ? `${item.checkinKey}=${item.points}` : ''));
       const prev = merged.get(openid);
       if (!prev) {
         merged.set(openid, {
-          openid, key: item.checkinKey, name: item.name, points: item.points, best: item,
+          openid, key: item.checkinKey || entries[0]?.key || '', entries,
+          name: item.name, points: item.points, best: item,
         });
         continue;
       }
-      if (item.points > prev.points) { prev.points = item.points; prev.key = item.checkinKey; }
+      if (item.points > prev.points || entries.length > prev.entries.length) {
+        prev.points = Math.max(prev.points, item.points);
+        prev.entries = entries.length ? entries : prev.entries;
+        prev.key = item.checkinKey || entries[0]?.key || prev.key;
+      }
       if (!prev.name && item.name) prev.name = item.name;
       const better = bindingScore(item) > bindingScore(prev.best)
         || (bindingScore(item) === bindingScore(prev.best) && item.boundAt > prev.best.boundAt);
@@ -198,6 +273,7 @@ export async function pumpkinBoard(db: BotDatabase, config: PumpkinExchangeConfi
     const rows = Array.from(merged.values()).map((item) => makeBoardRow(config, {
       openid: item.openid,
       key: item.key,
+      entries: item.entries,
       name: item.name,
       points: item.points,
       bind: item.best,
@@ -208,7 +284,7 @@ export async function pumpkinBoard(db: BotDatabase, config: PumpkinExchangeConfi
   }
 
   const [checkins, bindings] = await Promise.all([
-    db.getCheckins(size),
+    db.getCheckins(Math.min(100_000, Math.max(5000, size * 4))),
     db.getMcBindings(undefined, 1000).catch(() => [] as McBindingRow[]),
   ]);
   const byOpenid = new Map<string, McBindingRow>();
@@ -219,29 +295,32 @@ export async function pumpkinBoard(db: BotDatabase, config: PumpkinExchangeConfi
     const prev = byOpenid.get(openid);
     if (!prev || bindingScore(row) > bindingScore(prev)) byOpenid.set(openid, row);
   }
-  // 同一 openid 可能同时有 group: 与 c2c: 两份签到账户，合并成一行并优先取群内账户
-  const deduped = new Map<string, { key: string; name: string; points: number }>();
+  // 同一 openid 可能有 group: / c2c: / 旧裸 key 多份积分账户，全部累加成一行总积分
+  const deduped = new Map<string, { entries: PointEntry[]; name: string }>();
   for (const row of checkins) {
     const key = String(row.key ?? '');
     const openid = stripScenePrefix(key);
     if (!openid) continue;
+    const points = Math.max(0, Math.trunc(Number(row.points) || 0));
+    if (points <= 0) continue;
     const prev = deduped.get(openid);
-    const currentIsGroup = key.startsWith('group:');
-    if (!prev || (currentIsGroup && !prev.key.startsWith('group:'))) {
-      deduped.set(openid, {
-        key,
-        name: String(row.name ?? ''),
-        points: Math.max(0, Math.trunc(Number(row.points) || 0)),
-      });
+    if (!prev) {
+      deduped.set(openid, { entries: [{ key, points }], name: String(row.name ?? '') });
+    } else {
+      prev.entries.push({ key, points });
+      if (!prev.name && row.name) prev.name = String(row.name);
     }
   }
-  const rows = Array.from(deduped.entries()).map(([openid, item]) => makeBoardRow(config, {
-    openid,
-    key: item.key,
-    name: item.name,
-    points: item.points,
-    bind: byOpenid.get(openid),
-  }));
+  const rows = Array.from(deduped.entries()).map(([openid, item]) => {
+    const entries = parseCheckinKeys(item.entries.map((e) => `${e.key}=${e.points}`).join(','));
+    return makeBoardRow(config, {
+      openid,
+      key: entries[0]?.key || '',
+      entries,
+      name: item.name,
+      bind: byOpenid.get(openid),
+    });
+  });
   rows.sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, 'zh-Hans-CN'));
   rows.forEach((row, index) => { row.rank = index + 1; });
   return rows.slice(0, size);
@@ -260,7 +339,93 @@ function looksLikeFailure(text: string): boolean {
   return ERROR_OUTPUT.test(String(text ?? '').trim());
 }
 
-/** 执行一次兑换（手动或定时共用），带并发互斥。 */
+/** 原子扣除该玩家的全部积分账户；失败返回 null（余额已变化）。 */
+async function deductPumpkinEntries(db: BotDatabase, row: PumpkinBoardRow): Promise<PointEntry[] | null> {
+  const entries = row.entries.length ? row.entries : [{ key: row.key, points: row.points }];
+  if (typeof db.spendUnifiedPoints === 'function') {
+    return (await db.spendUnifiedPoints(entries)) ? entries : null;
+  }
+  // 兼容未实现原子多账户扣分的轻量实现（含单测 fixture）
+  const done: PointEntry[] = [];
+  for (const entry of entries) {
+    if (!(await db.spendCheckinPoints(entry.key, entry.points))) {
+      for (const prev of done) await db.addCheckinPoints(prev.key, row.name, prev.points);
+      return null;
+    }
+    done.push(entry);
+  }
+  return done;
+}
+
+/** eco give 失败时把扣掉的每个账户原样退回。 */
+async function restorePumpkinEntries(db: BotDatabase, row: PumpkinBoardRow, entries: PointEntry[], log?: Logger): Promise<void> {
+  for (const entry of entries) {
+    try {
+      await db.addCheckinPoints(entry.key, row.name, entry.points);
+    } catch (error) {
+      log?.error('积分兑换回滚失败', { key: entry.key, error: String(error) });
+    }
+  }
+}
+
+interface ExecutedPumpkinRow {
+  status: 'success' | 'failed' | 'skipped';
+  detail: string;
+  winner?: PumpkinWinner;
+}
+
+/** 对单个玩家执行完整兑换流程：原子扣总积分 → eco give → 失败回滚，并写流水。 */
+async function executePumpkinRow(
+  bot: QQBot,
+  db: BotDatabase,
+  config: PumpkinExchangeConfig,
+  row: PumpkinBoardRow,
+  serverId: string,
+  mode: PumpkinMode,
+  log?: Logger,
+): Promise<ExecutedPumpkinRow> {
+  const deducted = await deductPumpkinEntries(db, row);
+  if (!deducted) {
+    return { status: 'skipped', detail: '积分余额已变化' };
+  }
+  let reply: { success: boolean; text: string } | null = null;
+  let errorText = '';
+  try {
+    reply = await bot.mcBridgeHub!.runCommand(serverId, `eco give ${row.playerName} ${row.coins}`);
+  } catch (error) {
+    errorText = String(error);
+  }
+  const ok = Boolean(reply && reply.success !== false && !looksLikeFailure(reply.text));
+  const detail = ok
+    ? String(reply?.text ?? '').trim().slice(0, 900) || 'eco give 已执行'
+    : (errorText || (reply ? `eco give 返回失败：${reply.text || '未知错误'}` : '桥接无响应（超时）')).slice(0, 900);
+  if (!ok) {
+    await restorePumpkinEntries(db, row, deducted, log);
+  }
+  await db.addPumpkinExchange({
+    key: row.key,
+    name: row.name,
+    playerName: row.playerName,
+    serverId,
+    points: row.points,
+    coins: row.coins,
+    rate: config.rate,
+    mode,
+    status: ok ? 'success' : 'failed',
+    detail,
+  }).catch((error) => log?.warn('兑换流水写入失败', { key: row.key, error: String(error) }));
+  return ok
+    ? {
+      status: 'success', detail,
+      winner: {
+        key: row.key, entries: deducted, openid: row.openid, name: row.name,
+        playerName: row.playerName, points: row.points, coins: row.coins,
+      },
+    }
+    : { status: 'failed', detail };
+}
+
+/** 执行一次全部兑换（手动或定时共用），带并发互斥。 */
 export async function runPumpkinExchange(
   bot: QQBot,
   db: BotDatabase,
@@ -288,60 +453,20 @@ export async function runPumpkinExchange(
     const winners: PumpkinWinner[] = [];
 
     for (const row of candidates) {
-      // 先原子扣积分：并发下只有一个请求能扣成功，避免重复发币。
-      const deducted = await db.spendCheckinPoints(row.key, row.points);
-      if (!deducted) {
-        base.skipped += 1;
-        base.details.push({ name: row.name, playerName: row.playerName, points: row.points, coins: row.coins, status: 'skipped', detail: '积分余额已变化' });
-        continue;
-      }
-      let reply: { success: boolean; text: string } | null = null;
-      let errorText = '';
-      try {
-        reply = await bot.mcBridgeHub.runCommand(serverId, `eco give ${row.playerName} ${row.coins}`);
-      } catch (error) {
-        errorText = String(error);
-      }
-      const ok = Boolean(reply && reply.success !== false && !looksLikeFailure(reply.text));
-      const detail = ok
-        ? String(reply?.text ?? '').trim().slice(0, 900) || 'eco give 已执行'
-        : (errorText || (reply ? `eco give 返回失败：${reply.text || '未知错误'}` : '桥接无响应（超时）')).slice(0, 900);
-      if (!ok) {
-        // 发币失败：把积分原样退回去，不能白扣玩家的积分
-        try {
-          await db.addCheckinPoints(row.key, row.name, row.points);
-        } catch (rollbackError) {
-          log?.error('积分兑换回滚失败', { key: row.key, error: String(rollbackError) });
-        }
-        base.failed += 1;
-      } else {
-        base.succeeded += 1;
-        base.coins += row.coins;
-        winners.push({
-          key: row.key,
-          openid: row.openid,
-          name: row.name,
-          playerName: row.playerName,
-          points: row.points,
-          coins: row.coins,
-        });
-      }
+      const outcome = await executePumpkinRow(bot, db, config, row, serverId, mode, log);
       base.details.push({
         name: row.name, playerName: row.playerName, points: row.points, coins: row.coins,
-        status: ok ? 'success' : 'failed', detail,
+        status: outcome.status, detail: outcome.detail,
       });
-      await db.addPumpkinExchange({
-        key: row.key,
-        name: row.name,
-        playerName: row.playerName,
-        serverId,
-        points: row.points,
-        coins: row.coins,
-        rate: config.rate,
-        mode,
-        status: ok ? 'success' : 'failed',
-        detail,
-      }).catch((error) => log?.warn('兑换流水写入失败', { key: row.key, error: String(error) }));
+      if (outcome.status === 'success' && outcome.winner) {
+        base.succeeded += 1;
+        base.coins += row.coins;
+        winners.push(outcome.winner);
+      } else if (outcome.status === 'failed') {
+        base.failed += 1;
+      } else {
+        base.skipped += 1;
+      }
     }
 
     const summary = `兑换 ${base.succeeded}/${base.total} 人 · 发放 ${base.coins} 南瓜币`
@@ -360,6 +485,70 @@ export async function runPumpkinExchange(
       });
     }
     return base;
+  } finally {
+    running = false;
+  }
+}
+
+export interface SinglePumpkinInput {
+  openid?: string;
+  key?: string;
+}
+
+export interface SinglePumpkinResult {
+  ok: boolean;
+  status: 'success' | 'failed' | 'skipped';
+  reason?: string;
+  detail?: string;
+  serverId?: string;
+  points?: number;
+  coins?: number;
+  playerName?: string;
+  /** 已 @ 通知到的群数 */
+  notified: number;
+}
+
+/** 单人手动兑换：只扣这一人的总积分，成功后固定 @ 通知本人。 */
+export async function exchangeSinglePumpkin(
+  bot: QQBot,
+  db: BotDatabase,
+  input: SinglePumpkinInput,
+  log?: Logger,
+): Promise<SinglePumpkinResult> {
+  const targetOpenid = stripScenePrefix(input.openid || input.key || '');
+  const targetKey = String(input.key ?? '').trim();
+  if (!targetOpenid && !targetKey) return { ok: false, status: 'skipped', reason: '缺少玩家标识', notified: 0 };
+  if (running) return { ok: false, status: 'skipped', reason: '上一轮兑换还在进行中', notified: 0 };
+  running = true;
+  try {
+    const config = await db.getPumpkinExchangeConfig();
+    if (!config.enabled) return { ok: false, status: 'skipped', reason: '兑换开关已关闭', notified: 0 };
+    const serverId = pickPumpkinServer(bot, config);
+    if (!serverId || !bot.mcBridgeHub?.runCommand) {
+      return { ok: false, status: 'skipped', reason: '没有在线的 MC 服务器（桥接未连接）', notified: 0 };
+    }
+    const board = await pumpkinBoard(db, config, 5000);
+    const row = board.find((item) =>
+      (targetOpenid && item.openid === targetOpenid) || (targetKey && item.key === targetKey),
+    );
+    if (!row) return { ok: false, status: 'skipped', reason: '没找到该玩家的积分账户', notified: 0 };
+    if (!row.canExchange) return { ok: false, status: 'skipped', reason: row.reason, notified: 0 };
+
+    const outcome = await executePumpkinRow(bot, db, config, row, serverId, 'single', log);
+    if (outcome.status !== 'success' || !outcome.winner) {
+      return {
+        ok: false, status: outcome.status, reason: outcome.detail, detail: outcome.detail,
+        serverId, points: row.points, coins: row.coins, playerName: row.playerName, notified: 0,
+      };
+    }
+    const notified = await notifySinglePumpkin(bot, db, config, outcome.winner, log);
+    log?.info('单人兑换南瓜币完成', {
+      openid: row.openid, playerName: row.playerName, points: row.points, coins: row.coins, notified,
+    });
+    return {
+      ok: true, status: 'success', serverId, points: row.points, coins: row.coins,
+      playerName: row.playerName, detail: outcome.detail, notified,
+    };
   } finally {
     running = false;
   }

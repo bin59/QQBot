@@ -124,16 +124,25 @@ export function registerPopularFeatures(router: Router, db: BotDatabase): void {
     description: '查看自己的积分',
     markdown: true,
     handler: async ({ ctx }) => {
-      const record = await db.getCheckin(`${ctx.scene}:${ctx.userOpenid}`);
-      if (!record) return '你还没签到过，发 `/签到` 试试';
+      const key = `${ctx.scene}:${ctx.userOpenid}`;
+      const [record, unified] = await Promise.all([
+        db.getCheckin(key),
+        typeof db.getUnifiedPoints === 'function'
+          ? db.getUnifiedPoints(ctx.userOpenid).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      if (!record && !unified?.points) return '你还没签到过，发 `/签到` 试试';
       return [
         '# 我的积分',
         '',
-        `**${record.name || ctx.authorName}**`,
+        `**${record?.name || ctx.authorName}**`,
         '',
-        `- 当前积分：**${record.points}**`,
-        `- 连续签到：**${record.streak}** 天`,
-        `- 累计签到：**${record.total}** 次`,
+        `- 总积分：**${unified?.points ?? record?.points ?? 0}**`,
+        `- 当前场景积分：**${record?.points ?? 0}**`,
+        `- 连续签到：**${record?.streak ?? 0}** 天`,
+        `- 累计签到：**${record?.total ?? 0}** 次`,
+        '',
+        '> 签到、钓鱼、游戏与活动积分统一累加，可在后台「兑换南瓜币」按总积分兑换',
       ].join('\n');
     },
   });

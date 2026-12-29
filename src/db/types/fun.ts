@@ -13,6 +13,12 @@ export interface CheckinRow {
   fishPoints: number;
 }
 
+/** 单个积分账户的扣分项（key 为 bot_checkins.key，含 scene 前缀）。 */
+export interface PointEntry {
+  key: string;
+  points: number;
+}
+
 /** 群友 ↔ 机器人好感：一人一行（跨群合并），`todayDate` 用来按天重置今日上限。 */
 export interface FavorBotRow {
   openid: string;

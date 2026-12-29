@@ -1567,7 +1567,7 @@
               <div class="act-toolbar pe-toolbar">
                 <h3 style="margin: 0">🎃 兑换南瓜币</h3>
                 <span class="hint grow" id="peHint"
-                  >群内签到积分按 1 积分 = 2 南瓜币兑换，通过 MCQQBotBridge 在游戏内执行 eco give</span
+                  >总积分（签到 / 钓鱼 / 游戏 / 活动全部累加）按 1 积分 = 2 南瓜币兑换，通过 MCQQBotBridge 在游戏内执行 eco give</span
                 >
                 <button class="btn sm primary" id="peRunBtn">立即转换</button>
                 <button class="btn sm" id="peReloadBtn">↻ 刷新</button>
@@ -1575,7 +1575,7 @@
               <div class="settings-grid pe-grid">
                 <div class="field">
                   <label for="peGroup">选择群（取群内绑定玩家）</label>
-                  <select id="peGroup"><option value="">全部群（签到积分榜）</option></select>
+                  <select id="peGroup"><option value="">全部群（总积分榜）</option></select>
                 </div>
                 <div class="field">
                   <label for="peEnabled">兑换总开关</label>
@@ -1614,7 +1614,7 @@
                   <select id="pePushEnabled"><option value="1">开启</option><option value="0">关闭</option></select>
                 </div>
                 <div class="field pe-span">
-                  <label>推送群（单人 @ 本人，多人只发汇总）</label>
+                  <label>推送群（单人兑换后固定 @ 通知本人，批量多人只发汇总）</label>
                   <div class="pe-push-row">
                     <div class="si-groups pe-push-groups" id="pePushGroups"><span class="hint">加载中…</span></div>
                     <div class="pe-push-ops">
@@ -1630,13 +1630,13 @@
                 <span class="hint" id="peSaveHint"></span>
               </div>
               <p class="hint pe-note">
-                定时默认关闭需手动开启；先原子扣积分，eco give 失败自动退分。切换群会自动保存并刷新积分榜。
+                总积分 = 签到 / 钓鱼 / 活动 / 游戏全部累加（含群聊与私聊账户）；先原子扣积分，eco give 失败自动退分。玩家积分榜可逐人点「兑换」，成功后 @ 通知本人；定时默认关闭需手动开启。
               </p>
             </div>
 
             <div class="card table-wrap pe-card" style="margin-bottom: 10px">
               <div class="act-toolbar pe-toolbar">
-                <h3 style="margin: 0">玩家积分榜</h3>
+                <h3 style="margin: 0">总积分榜 · 单人兑换</h3>
                 <span class="hint grow" id="peBoardHint"></span>
               </div>
               <table>
@@ -1644,14 +1644,15 @@
                   <tr>
                     <th>#</th>
                     <th>玩家</th>
-                    <th>积分</th>
+                    <th>总积分</th>
                     <th>可兑南瓜币</th>
                     <th>绑定 MC 玩家</th>
                     <th>状态</th>
+                    <th>操作</th>
                   </tr>
                 </thead>
                 <tbody id="peBoardBody">
-                  <tr><td colspan="6">加载中…</td></tr>
+                  <tr><td colspan="7">加载中…</td></tr>
                 </tbody>
               </table>
               <div class="sch-pager pe-pager">
@@ -2498,7 +2499,7 @@
               </select>
               <select id="memberSort">
                 <option value="messages">按发言数</option>
-                <option value="points">按签到积分</option>
+                <option value="points">按总积分</option>
                 <option value="recent">按最近活跃</option>
                 <option value="commands">按命令数</option>
               </select>
@@ -2636,7 +2637,7 @@
                   />
                 </div>
                 <div class="field">
-                  <label for="kickMaxPoints">签到积分 ≤ N</label
+                  <label for="kickMaxPoints">总积分 ≤ N</label
                   ><input
                     id="kickMaxPoints"
                     type="number"

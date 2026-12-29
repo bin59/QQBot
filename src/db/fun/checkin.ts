@@ -1,9 +1,15 @@
 import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 
-import { CheckinRow } from '../types';
+import { CheckinRow, PointEntry } from '../types';
 import type { Database } from '../../db';
 
 // 由 src/db.ts 按域拆出；通过 Object.assign 挂到 Database.prototype，方法名与签名完全不变。
+
+/** 同一 openid 在群聊 / 私聊 / 旧账户下的所有积分合计（总积分）。 */
+export interface UnifiedPoints {
+  points: number;
+  entries: PointEntry[];
+}
 
 // ---- 签到 ----
 export async function getCheckin(this: Database, key: string): Promise<CheckinRow | null> {
@@ -80,6 +86,64 @@ export async function spendCheckinPoints(this: Database, key: string, amount: nu
       [amount, amount, key, amount],
     );
     return result.affectedRows > 0;
+  }
+
+/** 取某人所有积分账户（群聊 / 私聊 / 旧裸 key）的总积分与明细。 */
+export async function getUnifiedPoints(this: Database, openid: string): Promise<UnifiedPoints> {
+    const id = String(openid ?? '').trim();
+    if (!id) return { points: 0, entries: [] };
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT \`key\`, \`points\` FROM ${this.t('checkins')}
+       WHERE \`key\` IN (?, ?, ?) AND \`points\` > 0 ORDER BY \`key\``,
+      [id, `group:${id}`, `c2c:${id}`],
+    );
+    const entries = rows.map((row) => ({
+      key: String(row.key ?? ''),
+      points: Math.max(0, Math.trunc(Number(row.points) || 0)),
+    })).filter((entry) => entry.key && entry.points > 0);
+    return { points: entries.reduce((sum, entry) => sum + entry.points, 0), entries };
+  }
+
+/**
+   * 原子扣除多个积分账户（总积分兑换用）：同一事务中 `FOR UPDATE` 锁住所有账户，
+   * 只要有任一账户余额不足就整体回滚，不会扣一半。成功返回 true。
+   */
+export async function spendUnifiedPoints(this: Database, entries: PointEntry[]): Promise<boolean> {
+    const clean = (entries ?? [])
+      .map((entry) => ({ key: String(entry?.key ?? '').trim(), points: Math.trunc(Number(entry?.points) || 0) }))
+      .filter((entry) => entry.key && entry.points > 0);
+    if (!clean.length) return true;
+    const conn = await this.pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const keys = clean.map((entry) => entry.key);
+      const marks = keys.map(() => '?').join(', ');
+      const [rows] = await conn.query<RowDataPacket[]>(
+        `SELECT \`key\`, \`points\` FROM ${this.t('checkins')} WHERE \`key\` IN (${marks}) FOR UPDATE`,
+        keys,
+      );
+      const current = new Map<string, number>();
+      for (const row of rows) current.set(String(row.key), Math.max(0, Math.trunc(Number(row.points) || 0)));
+      if (clean.some((entry) => (current.get(entry.key) ?? 0) < entry.points)) {
+        await conn.rollback();
+        return false;
+      }
+      for (const entry of clean) {
+        await conn.query(
+          `UPDATE ${this.t('checkins')}
+           SET \`points\` = \`points\` - ?, \`spent_points\` = COALESCE(\`spent_points\`, 0) + ?
+           WHERE \`key\` = ?`,
+          [entry.points, entry.points, entry.key],
+        );
+      }
+      await conn.commit();
+      return true;
+    } catch (error) {
+      await conn.rollback().catch(() => undefined);
+      throw error;
+    } finally {
+      conn.release();
+    }
   }
 
 /** 原子签到：同一天重复签到只返回提示，不重复加分。 */

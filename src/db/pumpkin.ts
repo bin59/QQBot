@@ -61,7 +61,7 @@ export interface PumpkinExchangeRow {
   points: number;
   coins: number;
   rate: number;
-  mode: 'manual' | 'daily' | 'interval';
+  mode: 'manual' | 'daily' | 'interval' | 'single';
   status: 'success' | 'failed';
   detail: string;
   createdAt: string;
@@ -133,8 +133,12 @@ export interface PumpkinBoundMemberRow {
   openid: string;
   name: string;
   qqUin: string;
+  /** 该 openid 全部积分账户的总积分（群聊 + 私聊 + 旧账户） */
   points: number;
+  /** 主积分账户 key（兼容原字段） */
   checkinKey: string;
+  /** 所有有积分的账户明细，逗号分隔 `key=points` */
+  checkinKeys: string;
   platform: string;
   playerName: string;
   uuid: string;
@@ -160,15 +164,21 @@ export async function listPumpkinGroupBindings(
     `SELECT mg.\`openid\`,
             COALESCE(NULLIF(mg.\`group_card\`, ''), m.\`name\`, '') AS \`name\`,
             COALESCE(NULLIF(mg.\`qq_uin\`, ''), m.\`qq_uin\`, '') AS \`qqUin\`,
-            COALESCE(cg.\`points\`, cc.\`points\`, 0) AS \`points\`,
-            COALESCE(cg.\`key\`, cc.\`key\`, '') AS \`checkinKey\`,
+            COALESCE(cp.\`points\`, 0) AS \`points\`,
+            COALESCE(cp.\`accounts\`, '') AS \`checkinKeys\`,
             b.\`platform\`, b.\`player_name\` AS \`playerName\`, b.\`uuid\`,
             DATE_FORMAT(b.\`bound_at\`, '%Y-%m-%d %H:%i:%s') AS \`boundAt\`,
             (b.\`qq_openid\` = mg.\`openid\`) AS \`isDirect\`
      FROM ${this.t('member_groups')} mg
      LEFT JOIN ${this.t('members')} m ON m.\`openid\` = mg.\`openid\`
-     LEFT JOIN ${this.t('checkins')} cg ON cg.\`key\` = CONCAT('group:', mg.\`openid\`)
-     LEFT JOIN ${this.t('checkins')} cc ON cc.\`key\` = CONCAT('c2c:', mg.\`openid\`)
+     LEFT JOIN (
+       SELECT CASE WHEN LOCATE(':', \`key\`) > 0 THEN SUBSTRING(\`key\`, LOCATE(':', \`key\`) + 1) ELSE \`key\` END AS \`openid\`,
+              SUM(\`points\`) AS \`points\`,
+              GROUP_CONCAT(CONCAT(\`key\`, '=', \`points\`) ORDER BY \`key\` SEPARATOR ',') AS \`accounts\`
+       FROM ${this.t('checkins')}
+       WHERE \`points\` > 0
+       GROUP BY CASE WHEN LOCATE(':', \`key\`) > 0 THEN SUBSTRING(\`key\`, LOCATE(':', \`key\`) + 1) ELSE \`key\` END
+     ) cp ON cp.\`openid\` = mg.\`openid\`
      JOIN ${this.t('mc_bindings')} b
        ON b.\`qq_openid\` = mg.\`openid\`
        OR (COALESCE(NULLIF(mg.\`qq_uin\`, ''), m.\`qq_uin\`, '') <> ''
@@ -183,7 +193,8 @@ export async function listPumpkinGroupBindings(
     name: String(row.name ?? ''),
     qqUin: String(row.qqUin ?? ''),
     points: Math.max(0, Math.trunc(Number(row.points) || 0)),
-    checkinKey: String(row.checkinKey ?? ''),
+    checkinKey: String(row.checkinKeys ?? '').split(',')[0]?.split('=')[0] ?? '',
+    checkinKeys: String(row.checkinKeys ?? ''),
     platform: String(row.platform ?? ''),
     playerName: String(row.playerName ?? ''),
     uuid: String(row.uuid ?? ''),
