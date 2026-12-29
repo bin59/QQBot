@@ -276,6 +276,9 @@ export class NullDatabase {
   async markMemberLeft(): Promise<boolean> { return false; }
   async markMissingMembers(): Promise<number> { return 0; }
   async markMissingQunUins(): Promise<{ left: number; skipped: string }> { return { left: 0, skipped: '' }; }
+  async repairGroupMemberProfiles(): Promise<{ groupOpenid: string; rejoined: number; qqBackfilled: number; placeholdersMerged: number; samples: string[] }> {
+    return { groupOpenid: '', rejoined: 0, qqBackfilled: 0, placeholdersMerged: 0, samples: [] };
+  }
   async markMembersKicked(): Promise<number> { return 0; }
   async recordMemberChange(): Promise<boolean> { return false; }
   async recordMemberChanges(): Promise<number> { return 0; }

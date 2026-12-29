@@ -2,4 +2,5 @@
 export * from './membergroups/groups';
 export * from './membergroups/membership';
 export * from './membergroups/qunimport';
+export * from './membergroups/repair';
 export * from './membergroups/profile';

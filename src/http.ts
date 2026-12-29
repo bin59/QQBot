@@ -86,6 +86,7 @@ const ROUTES: Route[] = [
   { method: 'POST', pattern: '/api/members/sync', auth: 'token', handler: routes_members.postApiMembersSync },
   { method: 'POST', pattern: '/api/members/kick/candidates', auth: 'token', handler: routes_members.postApiMembersKickCandidates },
   { method: 'POST', pattern: '/api/members/kick', auth: 'token', handler: routes_members.postApiMembersKick },
+  { method: 'POST', pattern: '/api/members/repair', auth: 'token', handler: routes_members.postApiMembersRepair },
   { method: 'POST', pattern: '/api/members/qun/pull', auth: 'token', handler: routes_members.postApiMembersQunPull },
   { method: 'POST', pattern: '/api/members/qun/probe', auth: 'token', handler: routes_members.postApiMembersQunProbe },
   { method: 'POST', pattern: '/api/members/qun/import', auth: 'token', handler: routes_members.postApiMembersQunImport },

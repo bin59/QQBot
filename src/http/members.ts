@@ -196,6 +196,31 @@ export async function postApiMembersKick(this: LocalHttpServer, ctx: RouteContex
         return;
 }
 
+export async function postApiMembersRepair(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res } = ctx;
+  const body = await readJson(req);
+  const allGroups = body.allGroups === true;
+  const groupOpenid = String(body.groupOpenid ?? '').trim();
+  const targets = allGroups
+    ? [...new Set((await this.bot.db.getGroups()).map((item) => item.groupOpenid).filter(Boolean))].slice(0, 20)
+    : groupOpenid ? [groupOpenid] : [];
+  if (!targets.length) { json(res, 400, { ok: false, error: '先选一个群（groupOpenid），或传 allGroups: true' }); return; }
+  if (typeof this.bot.db.repairGroupMemberProfiles !== 'function') {
+    json(res, 400, { ok: false, error: '当前数据库不支持档案修复' }); return;
+  }
+  const results = [];
+  for (const group of targets) {
+    results.push(await this.bot.db.repairGroupMemberProfiles(group));
+  }
+  json(res, 200, {
+    ok: true,
+    results,
+    rejoined: results.reduce((sum, item) => sum + item.rejoined, 0),
+    qqBackfilled: results.reduce((sum, item) => sum + item.qqBackfilled, 0),
+    placeholdersMerged: results.reduce((sum, item) => sum + item.placeholdersMerged, 0),
+  });
+}
+
 export async function postApiMembersQunPull(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
   const { req, res, url, method } = ctx;
         const body = await readJson(req);

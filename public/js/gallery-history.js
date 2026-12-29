@@ -354,3 +354,25 @@
     btn.disabled = false;
     btn.textContent = '同步群成员';
   };
+
+  // 一键修复历史错标：恢复在群 + 回填 QQ 号 + 合并 qun:QQ号 占位同人
+  $('memberRepairBtn').onclick = async function () {
+    var btn = $('memberRepairBtn');
+    var scope = scopeGroup($('memberScope').value);
+    var scopeText = scope ? '当前群「' + groupLabelOf(scope) + '」' : '全部群';
+    if (!await uiConfirm('修复' + scopeText + '的历史错标？\n把有发言/近 30 天活跃却被标「已退出」的人改回在群，并按本群/跨群名片与 qun:QQ号 占位回填 QQ 号、合并同人占位档案。')) return;
+    btn.disabled = true;
+    btn.textContent = '修复中…';
+    try {
+      var res = await api('/api/members/repair', {
+        method: 'POST',
+        body: JSON.stringify(scope ? { groupOpenid: scope } : { allGroups: true }),
+      });
+      groupCache = [];
+      await loadMembers();
+      showAlert('修复完成：恢复在群 ' + (res.rejoined || 0) + ' 人 · 回填 QQ 号 ' + (res.qqBackfilled || 0) +
+        ' 人 · 合并占位 ' + (res.placeholdersMerged || 0) + ' 人');
+    } catch (error) { showAlert(error.message, 'err'); }
+    btn.disabled = false;
+    btn.textContent = '🔧 修复错标与 QQ 号';
+  };
