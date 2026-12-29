@@ -397,7 +397,7 @@
 
     if (d.checkin) {
       out.push('<div class="block-title">签到 · 全站第 ' + d.checkinRank + ' 名</div>');
-      out.push('<div class="detail-list"><div class="detail-item">最近签到 <b>' + esc(d.checkin.last || '—') + '</b> · 累计 <b>' + d.checkin.total + '</b> 次 · 积分 <b>' + d.checkin.points + '</b></div></div>');
+      out.push('<div class="detail-list"><div class="detail-item">最近签到 <b>' + esc(d.checkin.last || '—') + '</b> · 累计 <b>' + d.checkin.total + '</b> 次 · 可用积分 <b>' + d.checkin.points + '</b> · 已花 <b>' + (d.checkin.spentPoints || 0) + '</b> · 累计获得 <b>' + (d.checkin.earnedPoints != null ? d.checkin.earnedPoints : (d.checkin.points + (d.checkin.spentPoints || 0))) + '</b> · 钓鱼来源 <b>' + (d.checkin.fishPoints || 0) + '</b></div></div>');
     }
 
     out.push('<div class="block-title">MC 角色绑定</div>');

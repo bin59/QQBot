@@ -591,7 +591,7 @@ curl -X POST http://127.0.0.1:8788/send \
 - **界面布局**：配置区紧凑四列网格（窄屏自动降为 3 / 2 列），输入框与下拉框统一等宽、压缩卡片留白；总积分榜与兑换记录各自带分页组件。
 - **定时转换**：每日定时（`HH:MM`）与周期定时（每隔 N 分钟）**默认均关闭**，需手动开启；开启后由 Scheduler 每 30 秒扫描触发，同一天每日任务只执行一次，配置与上次执行摘要存 `bot_settings`（`pumpkin.exchange`），重启不丢。
 - **兑换后群推送**：批量兑换可勾选指定群（页面多选群列表，存 `pushGroups`），成功后在每个勾选群推一条结果——**只成功 1 人时 @ 本人**，**多人成功时只发汇总、不 @**（列出兑换人数、发放总数与成功玩家名，失败人数一并提示）；推送失败只记日志，不影响积分扣除与发币。可在页面开关推送。
-- **接口**：`GET /api/pumpkin/overview`（配置 / 总积分榜 / 兑换记录 / 服务器在线状态，支持 `boardLimit` `boardOffset` 与 `limit` `offset` 两组分页参数，返回 `boardTotal` / `boardReady`）、`POST /api/pumpkin/settings`（保存配置，支持局部字段更新，含 `groupId` / `pushEnabled` / `pushGroups`）、`POST /api/pumpkin/run`（手动立即转换一轮）、`POST /api/pumpkin/exchange-one`（传 `openid` 单人兑换并 @ 通知本人）。
+- **接口**：`GET /api/pumpkin/overview`（配置 / 总积分榜 / 兑换记录 / 服务器在线状态，支持 `boardLimit` `boardOffset` 与 `limit` `offset` 两组分页参数，返回 `boardTotal` / `boardReady` 与 `audit` 积分自检汇总）、`GET /api/pumpkin/audit`（全库积分自洽自检，找出 `fish_points > points + spent_points` 的漏算账户与差额）、`POST /api/pumpkin/repair`（事务补回漏算积分到 `points`，补回后可用于兑换南瓜币）、`POST /api/pumpkin/settings`（保存配置，支持局部字段更新，含 `groupId` / `pushEnabled` / `pushGroups`）、`POST /api/pumpkin/run`（手动立即转换一轮）、`POST /api/pumpkin/exchange-one`（传 `openid` 单人兑换并 @ 通知本人）。
 
 ### MCSM 面板嵌入
 

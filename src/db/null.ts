@@ -130,6 +130,12 @@ export class NullDatabase {
   async addCheckinPoints(): Promise<number> { return 0; }
   async checkin(): Promise<string> { return '数据库未启用'; }
   async resetCheckins(): Promise<void> {}
+  async auditCheckinGaps(): Promise<{ rows: Array<{ key: string; name: string; points: number; spentPoints: number; fishPoints: number; gap: number }>; totalGap: number; totals: { points: number; spentPoints: number; fishPoints: number; earnedPoints: number } }> {
+    return { rows: [], totalGap: 0, totals: { points: 0, spentPoints: 0, fishPoints: 0, earnedPoints: 0 } };
+  }
+  async repairCheckinGaps(): Promise<{ repaired: Array<{ key: string; name: string; points: number; spentPoints: number; fishPoints: number; gap: number }>; totalGap: number }> {
+    return { repaired: [], totalGap: 0 };
+  }
   async getBotFavor(): Promise<FavorBotRow | null> { return null; }
   async addBotFavor(): Promise<{ added: number; score: number; todayScore: number }> {
     return { added: 0, score: 0, todayScore: 0 };

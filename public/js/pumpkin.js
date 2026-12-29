@@ -198,11 +198,45 @@
       peRenderConfig(data);
       peRenderBoard(data.board, data.config, peState.boardTotal, peState.boardReady);
       peRenderRecords(data.records);
+      peRenderAudit(data.audit);
       peText('peRecordsHint', '共 ' + peState.total + ' 条记录');
       peText('pePageHint', peState.page + ' / ' + Math.max(1, Math.ceil(peState.total / peState.size)));
     } catch (error) {
       peText('peHint', '加载失败：' + error.message);
       showAlert('加载兑换南瓜币配置失败：' + error.message, 'err');
+    }
+  }
+
+  function peRenderAudit(audit) {
+    var rows = (audit && audit.rows) || [];
+    var totals = (audit && audit.totals) || {};
+    var gap = Number(audit && audit.totalGap) || 0;
+    peText('peAuditHint', gap > 0 ? ('发现 ' + rows.length + ' 个账户漏算 ' + gap + ' 分，建议补回') : '全部积分账户自洽，无漏算');
+    peText('peAuditTotals', '全库当前积分 ' + (totals.points || 0) + ' · 已花 ' + (totals.spentPoints || 0) +
+      ' · 累计获得 ' + (totals.earnedPoints || 0) + ' · 钓鱼累计 ' + (totals.fishPoints || 0));
+    var details = pe$('peAuditDetails');
+    var body = pe$('peAuditBody');
+    if (details) details.hidden = rows.length === 0;
+    if (body) {
+      body.innerHTML = rows.map(function (row) {
+        return '<tr><td class="mono">' + peEsc(row.key) + '</td><td>' + peEsc(row.name) +
+          '</td><td class="mono">' + peEsc(row.points) + '</td><td class="mono">' + peEsc(row.spentPoints) +
+          '</td><td class="mono">' + peEsc(row.fishPoints) + '</td><td class="mono" style="color:var(--orange)">+' +
+          peEsc(row.gap) + '</td></tr>';
+      }).join('');
+    }
+    var repairBtn = pe$('peRepairBtn');
+    if (repairBtn) repairBtn.disabled = gap <= 0;
+  }
+
+  async function peRunAudit() {
+    try {
+      var data = await api('/api/pumpkin/audit');
+      peRenderAudit(data.audit);
+      return data.audit;
+    } catch (error) {
+      peText('peAuditHint', '自检失败：' + error.message);
+      return null;
     }
   }
 
@@ -320,6 +354,27 @@
 
   var peReloadBtn = pe$('peReloadBtn');
   if (peReloadBtn) peReloadBtn.onclick = function () { loadPumpkinExchange(); };
+  var peAuditBtn = pe$('peAuditBtn');
+  if (peAuditBtn) peAuditBtn.onclick = function () { peRunAudit(); };
+  var peRepairBtn = pe$('peRepairBtn');
+  if (peRepairBtn) peRepairBtn.onclick = async function () {
+    var audit = await peRunAudit();
+    var gap = Number(audit && audit.totalGap) || 0;
+    if (gap <= 0) { showAlert('没有漏算积分，无需补回'); return; }
+    var ok = await uiConfirm('确定把 ' + (audit.rows || []).length + ' 个账户漏算的 ' + gap + ' 分补回积分账户吗？补回后可用于兑换南瓜币。');
+    if (!ok) return;
+    peRepairBtn.disabled = true;
+    try {
+      var data = await api('/api/pumpkin/repair', { method: 'POST', body: JSON.stringify({}) });
+      peRenderAudit(data.audit);
+      showAlert('已补回 ' + data.result.totalGap + ' 分（' + data.result.repaired.length + ' 个账户）');
+      await loadPumpkinExchange();
+    } catch (error) {
+      showAlert('补回失败：' + error.message, 'err');
+    } finally {
+      peRepairBtn.disabled = false;
+    }
+  };
 
   // ---- 玩家积分榜分页 ----
   var peBoardSizeSel = pe$('peBoardSize');

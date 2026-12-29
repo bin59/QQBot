@@ -1634,6 +1634,25 @@
               </p>
             </div>
 
+            <div class="card pe-card" style="margin-bottom: 10px">
+              <div class="act-toolbar pe-toolbar">
+                <h3 style="margin: 0">🔍 积分自洽自检</h3>
+                <span class="hint grow" id="peAuditHint">—</span>
+                <button class="btn sm" type="button" id="peAuditBtn">重新自检</button>
+                <button class="btn sm primary" type="button" id="peRepairBtn">补回漏算积分</button>
+              </div>
+              <div class="hint" id="peAuditTotals"></div>
+              <details id="peAuditDetails" style="margin-top: 6px" hidden>
+                <summary class="hint" style="cursor: pointer">漏算明细</summary>
+                <div class="table-wrap" style="margin-top: 6px">
+                  <table>
+                    <thead><tr><th>积分账户 key</th><th>昵称</th><th>当前积分</th><th>已花积分</th><th>钓鱼累计</th><th>漏算差额</th></tr></thead>
+                    <tbody id="peAuditBody"></tbody>
+                  </table>
+                </div>
+              </details>
+            </div>
+
             <div class="card table-wrap pe-card" style="margin-bottom: 10px">
               <div class="act-toolbar pe-toolbar">
                 <h3 style="margin: 0">总积分榜 · 单人兑换</h3>

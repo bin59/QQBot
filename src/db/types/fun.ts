@@ -11,6 +11,8 @@ export interface CheckinRow {
   spentPoints: number;
   /** 累计从钓鱼拿到的积分：只按 20% 计入等级经验，避免钓鱼把等级冲太高。 */
   fishPoints: number;
+  /** 累计获得的所有积分 = points + spentPoints（所有来源之和，消费不掉级）。 */
+  earnedPoints: number;
 }
 
 /** 单个积分账户的扣分项（key 为 bot_checkins.key，含 scene 前缀）。 */

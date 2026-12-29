@@ -1,5 +1,7 @@
 /**
  * 网页后台「服务器 · 兑换南瓜币」接口：
+ *   GET  /api/pumpkin/audit          全库积分自检（找出漏算进账户的积分）
+ *   POST /api/pumpkin/repair         补回漏算积分（事务，把差额加回 points）
  *   GET  /api/pumpkin/overview        配置 + 积分榜 + 兑换记录 + 桥接服务器在线状态
  *   POST /api/pumpkin/settings        保存配置（兑换比例 / 目标服务器 / 每日定时 / 周期定时）
  *   POST /api/pumpkin/run             手动立即执行一次兑换
@@ -49,6 +51,9 @@ async function overview(bot: QQBot, db: BotDatabase, query: URLSearchParams): Pr
   const servers = typeof bot.mcBridgeHub?.state === 'function'
     ? bot.mcBridgeHub.state().map((item) => ({ id: item.id, name: item.name, connected: item.connected }))
     : [];
+  const audit = typeof db.auditCheckinGaps === 'function'
+    ? await db.auditCheckinGaps().catch(() => ({ rows: [], totalGap: 0, totals: { points: 0, spentPoints: 0, fishPoints: 0, earnedPoints: 0 } }))
+    : { rows: [], totalGap: 0, totals: { points: 0, spentPoints: 0, fishPoints: 0, earnedPoints: 0 } };
   return {
     config,
     board,
@@ -61,6 +66,7 @@ async function overview(bot: QQBot, db: BotDatabase, query: URLSearchParams): Pr
     limit,
     offset,
     servers,
+    audit,
   };
 }
 
@@ -72,6 +78,18 @@ export async function handlePumpkinApi(input: PumpkinApiInput): Promise<PumpkinA
   try {
     if (method === 'GET' && action === 'overview') {
       return ok(await overview(bot, db, query));
+    }
+    if (method === 'GET' && action === 'audit') {
+      const audit = typeof db.auditCheckinGaps === 'function' ? await db.auditCheckinGaps() : { rows: [], totalGap: 0, totals: { points: 0, spentPoints: 0, fishPoints: 0, earnedPoints: 0 } };
+      return ok({ audit });
+    }
+    if (method === 'POST' && action === 'repair') {
+      const repaired = typeof db.repairCheckinGaps === 'function'
+        ? await db.repairCheckinGaps()
+        : { repaired: [], totalGap: 0 };
+      const audit = typeof db.auditCheckinGaps === 'function' ? await db.auditCheckinGaps() : { rows: [], totalGap: 0, totals: { points: 0, spentPoints: 0, fishPoints: 0, earnedPoints: 0 } };
+      log.info('补回漏算积分', { count: repaired.repaired.length, totalGap: repaired.totalGap });
+      return ok({ result: repaired, audit });
     }
     if (method === 'POST' && action === 'settings') {
       const payload = body ?? {};

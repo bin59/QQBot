@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2.85.33 (2026-12-29)
+
+- **修复总积分漏算（兑换南瓜币 / 群友档案积分偏小）并新增全库积分自检**：
+  - 根因：`bot_checkins.fish_points` 记录钓鱼累计收入，按口径应已包含在 `points + spent_points` 内；历史数据里个别账户的 `points` 被扣减却未补记 `spent_points`，导致钓鱼积分没算进总积分（如 PumpkinVegetable 的 `group:` 账户 `fish_points=333`、`points=12`、`spent_points=60`，漏算 261 分）。
+  - 数据修复：全库 35 个积分账户逐一核对，仅 PumpkinVegetable 一例异常，已事务补回 261 分到 `points`（现总积分 285、累计获得 345、可兑 570 南瓜币）；补回前完整备份 `bot_checkins`，修复后全库自检 0 漏算。
+  - 新增 `auditCheckinGaps()` / `repairCheckinGaps()`（`src/db/fun/checkin.ts` + `NullDatabase` 桩），`unifiedCheckinSql` 与 `getUnifiedCheckin` / `listUnifiedCheckins` 增加 `earnedPoints = points + spentPoints`（累计获得，所有积分都计入）；后台「服务器 → 兑换南瓜币」新增紧凑「🔍 积分自洽自检」卡片，展示全库当前积分 / 已花 / 累计获得 / 钓鱼累计，明细可展开，一键「补回漏算积分」带确认框（`GET /api/pumpkin/audit`、`POST /api/pumpkin/repair`）。
+  - 群友档案详情补充展示「可用积分 / 已花 / 累计获得 / 钓鱼来源」；`overview` 接口附带 `audit` 汇总；补 2 条测试，全量 **603/603** 通过。
+
 ## 2.85.32 (2026-12-29)
 
 - **修复总积分口径不一致（群友档案 / `/积分榜` / 兑换南瓜币显示偏小或只显示签到积分，只有 `/我的积分` 正确）**：

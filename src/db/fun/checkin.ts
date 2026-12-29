@@ -110,7 +110,8 @@ export function unifiedCheckinSql(this: Database): string {
                    SUM(\`total\`) AS \`total\`,
                    SUM(\`points\`) AS \`points\`,
                    SUM(COALESCE(\`spent_points\`, 0)) AS \`spentPoints\`,
-                   SUM(COALESCE(\`fish_points\`, 0)) AS \`fishPoints\`
+                   SUM(COALESCE(\`fish_points\`, 0)) AS \`fishPoints\`,
+                   SUM(\`points\`) + SUM(COALESCE(\`spent_points\`, 0)) AS \`earnedPoints\`
             FROM ${this.t('checkins')}
             GROUP BY ${CHECKIN_OPENID_SQL}`;
   }
@@ -200,6 +201,7 @@ export async function getUnifiedCheckin(this: Database, openid: string): Promise
       points: Number(row.points ?? 0),
       spentPoints: Number(row.spentPoints ?? 0),
       fishPoints: Number(row.fishPoints ?? 0),
+      earnedPoints: Number(row.earnedPoints ?? 0),
     };
   }
 
@@ -222,6 +224,7 @@ export async function listUnifiedCheckins(this: Database, limit = 100, offset = 
       points: Number(row.points ?? 0),
       spentPoints: Number(row.spentPoints ?? 0),
       fishPoints: Number(row.fishPoints ?? 0),
+      earnedPoints: Number(row.earnedPoints ?? 0),
     }));
   }
 
@@ -320,6 +323,87 @@ export async function checkin(this: Database, key: string, name: string, today: 
 export async function resetCheckins(this: Database): Promise<void> {
     await this.q(`DELETE FROM ${this.t('checkins')}`);
   }
+
+/** 积分账户漏算明细：fish_points 是钓鱼累计收入，应已包含在 points + spent_points 内。 */
+export interface CheckinGapRow {
+  key: string;
+  name: string;
+  points: number;
+  spentPoints: number;
+  fishPoints: number;
+  /** 漏算差额 = fishPoints - points - spentPoints（> 0 表示有积分没落进账户） */
+  gap: number;
+}
+
+export interface CheckinAuditResult {
+  rows: CheckinGapRow[];
+  totalGap: number;
+  totals: { points: number; spentPoints: number; fishPoints: number; earnedPoints: number };
+}
+
+/** 全库自检：找出所有 fish_points 大于「当前积分 + 已花积分」的账户，保证所有积分都计入总积分。 */
+export async function auditCheckinGaps(this: Database): Promise<CheckinAuditResult> {
+  const [rows, totals] = await Promise.all([
+    this.q<RowDataPacket[]>(
+      `SELECT \`key\`, \`name\`, \`points\`,
+              COALESCE(\`spent_points\`, 0) AS \`spentPoints\`,
+              COALESCE(\`fish_points\`, 0) AS \`fishPoints\`
+       FROM ${this.t('checkins')}
+       WHERE COALESCE(\`fish_points\`, 0) > (\`points\` + COALESCE(\`spent_points\`, 0))
+       ORDER BY (COALESCE(\`fish_points\`, 0) - \`points\` - COALESCE(\`spent_points\`, 0)) DESC`,
+    ),
+    this.q<RowDataPacket[]>(
+      `SELECT SUM(\`points\`) AS \`points\`,
+              SUM(COALESCE(\`spent_points\`, 0)) AS \`spentPoints\`,
+              SUM(COALESCE(\`fish_points\`, 0)) AS \`fishPoints\`
+       FROM ${this.t('checkins')}`,
+    ),
+  ]);
+  const gapRows = rows.map((row) => {
+    const points = Math.max(0, Math.trunc(Number(row.points) || 0));
+    const spentPoints = Math.max(0, Math.trunc(Number(row.spentPoints) || 0));
+    const fishPoints = Math.max(0, Math.trunc(Number(row.fishPoints) || 0));
+    return {
+      key: String(row.key ?? ''),
+      name: String(row.name ?? ''),
+      points,
+      spentPoints,
+      fishPoints,
+      gap: fishPoints - points - spentPoints,
+    };
+  });
+  const points = Math.max(0, Math.trunc(Number(totals[0]?.points) || 0));
+  const spentPoints = Math.max(0, Math.trunc(Number(totals[0]?.spentPoints) || 0));
+  const fishPoints = Math.max(0, Math.trunc(Number(totals[0]?.fishPoints) || 0));
+  return {
+    rows: gapRows,
+    totalGap: gapRows.reduce((sum, row) => sum + row.gap, 0),
+    totals: { points, spentPoints, fishPoints, earnedPoints: points + spentPoints },
+  };
+}
+
+/** 原子补回所有漏算积分：把差额加回 points，事务内一次完成，返回补回明细。 */
+export async function repairCheckinGaps(this: Database): Promise<{ repaired: CheckinGapRow[]; totalGap: number }> {
+  const audit = await this.auditCheckinGaps();
+  if (!audit.rows.length) return { repaired: [], totalGap: 0 };
+  const conn = await this.pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    for (const row of audit.rows) {
+      await conn.query(
+        `UPDATE ${this.t('checkins')} SET \`points\` = \`points\` + ? WHERE \`key\` = ?`,
+        [row.gap, row.key],
+      );
+    }
+    await conn.commit();
+  } catch (error) {
+    await conn.rollback().catch(() => undefined);
+    throw error;
+  } finally {
+    conn.release();
+  }
+  return { repaired: audit.rows, totalGap: audit.totalGap };
+}
 
 
 
