@@ -1380,3 +1380,6 @@
   .flood-tier-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .flood-tier-row input[type="number"] { width: 84px; flex: none; }
   .flood-tier-row .flood-tier-del { border: 0; background: none; color: var(--red); cursor: pointer; padding: 0 4px; }
+
+  /* 群友真实头像：加载失败时 onerror 回退首字母色块 */
+  .avatar-img { object-fit: cover; border-radius: 3px; padding: 0; }

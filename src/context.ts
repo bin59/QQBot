@@ -13,8 +13,12 @@ export function toMessageContext(payload: GatewayPayload): MessageContext | null
     if (!groupOpenid || !author?.id) return null;
     const memberOpenid = author.member_openid ?? author.id;
     const msgIdx = parseExt(data.message_scene?.ext, 'msg_idx');
+    const mentionAvatars = (data.mentions ?? [])
+      .map((m) => ({ openid: String(m.member_openid ?? m.id ?? ''), avatar: String(m.avatar ?? '') }))
+      .filter((m) => m.openid && /^https?:\/\//i.test(m.avatar));
     return {
       scene: 'group',
+      avatar: author.avatar,
       eventId,
       msgId: data.id,
       targetOpenid: groupOpenid,
@@ -30,6 +34,7 @@ export function toMessageContext(payload: GatewayPayload): MessageContext | null
       messageRefIdx: msgIdx,
       quotedRefIdx: parseExt(data.message_scene?.ext, 'ref_msg_idx'),
       nudge: data.nudge,
+      mentionAvatars,
       isBot: author.bot === true,
       dedupeKey: `${payload.t}:${data.id}:${msgIdx ?? eventId}`,
       payload,
@@ -42,6 +47,7 @@ export function toMessageContext(payload: GatewayPayload): MessageContext | null
     const msgIdx = parseExt(data.message_scene?.ext, 'msg_idx');
     return {
       scene: 'c2c',
+      avatar: data.author?.avatar,
       eventId,
       msgId: data.id,
       targetOpenid: userOpenid,

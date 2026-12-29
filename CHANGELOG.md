@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2.85.38 (2026-12-29)
+
+- **群友档案接入真实 QQ 头像**：
+  - 采集：消息上下文新增 `avatar` 与 `mentionAvatars`，`bot_members` 新增 `avatar VARCHAR(1000)`（启动时 `ensureColumn` 自动补列，无需迁移）；收到群聊 / 私聊消息时自动保存 `author.avatar` 与被 @ 成员的 `mentions[].avatar`，老数据为空时保持首字母色块。
+  - 展示：群友档案列表与详情抽屉改为显示真实头像，裂图或缺失自动回退首字母色块；新增 `GET /api/member/avatar?openid=…&exp=&sig=` 短时签名代理，首次抓取缓存到 `public/avatars/`，只允许 `*.qlogo.cn` / `*.qq.com` 防 SSRF，按文件头识别真实图片格式，缓存目录已加入 `.gitignore` 与打包排除。
+  - 刷新：详情抽屉新增「🔄 刷新头像」、群内新增 `/头像 [openid]`（别名 `/刷新头像`、`/avatar`），走官方 `GET /v2/users/{openid}/info` 主动更新（40184001 需好友关系时如实提示）；`/我的资料` 同步回显头像链接与 Markdown 图。
+  - 测试：新增 `tests/memberAvatar.test.ts`（白名单 / 文件头 / 消息上下文采集），更新 `official-latest.test.ts`，全量 617/617 通过；本地库端到端验证头像代理返回 200 image/png 并落盘缓存。
+
 ## 2.85.37 (2026-12-29)
 
 - **图库全选旁新增「🗑 删除（选中）」批量删除**：勾选后可一次删除多条图库条目（删除前弹确认框，说明本地上传会连磁盘文件一起删、外链只删登记）；新增 `POST /api/greeting/delete-batch`（最多 500 条、id 去重、逐条删记录与本地文件、失败逐条返回），勾选框提示同步更新；补批量删除测试与删除确认守门测试。

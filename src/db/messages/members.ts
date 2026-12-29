@@ -1,4 +1,4 @@
-import type { RowDataPacket } from 'mysql2/promise';
+import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 
 import type { MessageContext } from '../../types';
 import { shouldRecordRename, MemberNameState, renameInScene } from '../types';
@@ -9,6 +9,7 @@ export async function upsertMember(this: Database, ctx: MessageContext): Promise
     const openid = text(ctx.userOpenid, 255);
     const name = text(ctx.authorName, 255);
     const scene = text(ctx.scene, 10);
+    const avatar = text(ctx.avatar, 1000);
     const groupOpenid = scene === 'group' ? text(ctx.targetOpenid, 255) : '';
     const inGroup = scene === 'group';
 
@@ -54,15 +55,16 @@ export async function upsertMember(this: Database, ctx: MessageContext): Promise
     // 两个名字列各自只被对应场景写入，空值不覆盖；`name` 留作最近一次说话的名字
     writes.push(this.q(
       `INSERT INTO ${this.t('members')}
-         (\`openid\`, \`name\`, \`scene\`, \`group_name\`, \`c2c_name\`, \`last_group_openid\`, \`message_count\`)
-       VALUES (?, ?, ?, ?, ?, ?, 1)
+         (\`openid\`, \`name\`, \`scene\`, \`group_name\`, \`c2c_name\`, \`last_group_openid\`, \`avatar\`, \`message_count\`)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1)
        ON DUPLICATE KEY UPDATE
          \`name\`=IF(VALUES(\`name\`) = '', \`name\`, VALUES(\`name\`)),
          \`group_name\`=IF(VALUES(\`group_name\`) = '', \`group_name\`, VALUES(\`group_name\`)),
          \`c2c_name\`=IF(VALUES(\`c2c_name\`) = '', \`c2c_name\`, VALUES(\`c2c_name\`)),
          \`last_group_openid\`=IF(VALUES(\`last_group_openid\`) = '', \`last_group_openid\`, VALUES(\`last_group_openid\`)),
+         \`avatar\`=IF(VALUES(\`avatar\`) = '', \`avatar\`, VALUES(\`avatar\`)),
          \`message_count\`=\`message_count\` + 1`,
-      [openid, name, scene, inGroup ? name : '', inGroup ? '' : name, groupOpenid],
+      [openid, name, scene, inGroup ? name : '', inGroup ? '' : name, groupOpenid, avatar],
     ));
 
     // 「谁在哪个群」单独记一份：同一个人可以待过多个群，群友档案和选人组件都按这个分类；
@@ -89,3 +91,46 @@ export async function recordCommand(this: Database, command: string, ctx: Messag
 /** 把文本里被 @ 的 OpenID 批量查成昵称（一次 IN 查询，最多 500 个）。 */
 
 
+
+/** 把消息事件里 @ 到的成员头像一并记下（仅官方给了 avatar 的才写，不覆盖已有头像）。 */
+export async function saveMemberAvatars(
+  this: Database,
+  entries: Array<{ openid: string; avatar: string }>,
+): Promise<number> {
+  const list = entries
+    .map((item) => ({ openid: String(item.openid ?? '').slice(0, 255), avatar: String(item.avatar ?? '').slice(0, 1000) }))
+    .filter((item) => item.openid && /^https:\/\//i.test(item.avatar));
+  if (!list.length) return 0;
+  let saved = 0;
+  for (const item of list) {
+    await this.q(
+      `UPDATE ${this.t('members')} SET \`avatar\` = ? WHERE \`openid\` = ? AND (\`avatar\` IS NULL OR \`avatar\` = '')`,
+      [item.avatar, item.openid],
+    );
+    saved += 1;
+  }
+  return saved;
+}
+
+/** 读取某人的头像 URL（后台头像代理与刷新用）。 */
+export async function getMemberAvatar(this: Database, openid: string): Promise<string> {
+  const id = String(openid ?? '').trim();
+  if (!id) return '';
+  const rows = await this.q<RowDataPacket[]>(
+    `SELECT \`avatar\` FROM ${this.t('members')} WHERE \`openid\` = ? LIMIT 1`,
+    [id],
+  );
+  return String(rows[0]?.avatar ?? '');
+}
+
+/** 手动刷新某人头像（走官方 GET /v2/users/{openid}/info）。 */
+export async function setMemberAvatar(this: Database, openid: string, avatar: string): Promise<boolean> {
+  const id = String(openid ?? '').trim();
+  const url = String(avatar ?? '').trim().slice(0, 1000);
+  if (!id || !/^https:\/\//i.test(url)) return false;
+  const result = await this.q<ResultSetHeader>(
+    `UPDATE ${this.t('members')} SET \`avatar\` = ? WHERE \`openid\` = ?`,
+    [url, id],
+  );
+  return Number(result.affectedRows) > 0;
+}

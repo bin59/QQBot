@@ -66,6 +66,7 @@ list_candidates() {
       ! -path 'public/greetings/*' \
       ! -path 'public/msg-media/*' \
       ! -path 'public/mcres-icons/*' \
+      ! -path 'public/avatars/*' \
       -print
     for f in .env.example CHANGELOG.md README.md package.json package-lock.json \
              deploy/schema.sql deploy/deploy.sh deploy/deploy.env.example \

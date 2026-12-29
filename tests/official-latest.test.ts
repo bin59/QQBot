@@ -83,7 +83,7 @@ test('官方新字段：权限快照、权限变更、群状态、公告、用�
 
   assert.equal(formatUserInfo({ username: '笑', allow_proactive_msg: false }), '笑 · 不接收主动推送');
   assert.match(formatUserInfo({ username: '笑', allow_proactive_msg: true, avatar: 'https://a', union_openid: 'U1' }),
-    /接收主动推送 · union U1… · 有头像/);
+    /接收主动推送 · union U1… · 头像 https:\/\/a/);
 });
 
 test('官方 20261218 自动建议：校验 3 条 / 20 字 / 非空，支持字符串分隔', () => {

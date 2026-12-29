@@ -67,6 +67,7 @@ export function tableStatements(this: Database): string[] {
       \`group_name\` VARCHAR(255) NOT NULL DEFAULT '',
       \`c2c_name\` VARCHAR(255) NOT NULL DEFAULT '',
       \`last_group_openid\` VARCHAR(255) NOT NULL DEFAULT '',
+      \`avatar\` VARCHAR(1000) NOT NULL DEFAULT '',
       \`message_count\` INT NOT NULL DEFAULT 0,
       \`first_seen\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
       \`last_seen\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),

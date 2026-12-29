@@ -76,9 +76,15 @@
     var code = String(name || '?').charCodeAt(0) || 0;
     return ['', 'b', 'p', 'o'][code % 4];
   }
-  function avatarHtml(name, big) {
+  function avatarHtml(name, big, openid) {
     var initial = Array.from(String(name || '?'))[0] || '?';
-    return '<div class="avatar ' + avatarClass(name) + (big ? ' big' : '') + '">' + esc(initial) + '</div>';
+    var cls = 'avatar ' + avatarClass(name) + (big ? ' big' : '');
+    var fallback = '<div class="' + cls + '">' + esc(initial) + '</div>';
+    if (!openid) return fallback;
+    var src = mediaSignUrl('/api/member/avatar', { openid: openid });
+    return '<img class="' + cls + ' avatar-img" src="' + esc(src) + '" alt="' + esc(initial) + '" loading="lazy" referrerpolicy="no-referrer"' +
+      ' onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'inline-flex\'">' +
+      fallback.replace('<div ', '<div style="display:none" ');
   }
   function memberLevel(exp) {
     var level = Math.max(1, Math.floor(Math.sqrt(Math.max(0, exp) / 10)) + 1);
@@ -228,7 +234,7 @@
     var picked = !!memberPicked[key];
     return '<tr data-openid="' + esc(m.openid) + '" data-scene="' + esc(m.scene) + '" data-group="' + esc(groupIds[0] || '') + '"' + (picked ? ' class="picked"' : '') + '>' +
       '<td class="pick-cell"><input type="checkbox" class="member-pick" data-pick-openid="' + esc(m.openid) + '" data-pick-scene="' + esc(m.scene) + '" data-pick-name="' + esc(primary) + '"' + (picked ? ' checked' : '') + '></td>' +
-      '<td><div class="member-who">' + avatarHtml(primary) + '<div><b>' + esc(primary) + '</b>' +
+      '<td><div class="member-who">' + avatarHtml(primary, false, m.openid) + '<div><b>' + esc(primary) + '</b>' +
         memberFlagTags(m, memberMuteCache[m.openid]) + ' ' +
         (alt ? ' <span class="tag" title="同一人的另一个名字">' + esc(alt) + '</span>' : '') +
         (m.nameChanges ? ' <span class="tag" title="点开看改名记录">改名×' + m.nameChanges + '</span>' : '') +

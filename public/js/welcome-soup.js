@@ -405,6 +405,20 @@
   $('gachaLimit').onchange = loadGachaLogs;
   $('gachaUser').oninput = loadGachaLogs;
   $('memberDrawerClose').onclick = closeDrawer;
+  var refreshAvatarBtn = $('memberDrawerRefreshAvatar');
+  if (refreshAvatarBtn) refreshAvatarBtn.onclick = async function () {
+    var parts = String(memberDrawerKey || '').split('|');
+    var openid = parts[0];
+    if (!openid) { showAlert('先打开一个群友档案', 'err'); return; }
+    refreshAvatarBtn.disabled = true;
+    try {
+      var res = await api('/api/member/avatar/refresh', { method: 'POST', body: JSON.stringify({ openid: openid }) });
+      var box = $('memberDrawerAvatar');
+      if (box && res.url) box.innerHTML = '<img class="avatar avatar-img big" src="' + esc(res.url) + '" alt="头像">';
+      showAlert('头像已刷新');
+    } catch (error) { showAlert(error.message, 'err'); }
+    finally { refreshAvatarBtn.disabled = false; }
+  };
   $('memberDrawerMask').onclick = closeDrawer;
   document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape' && $('memberDrawer').classList.contains('show')) closeDrawer();

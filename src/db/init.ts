@@ -21,6 +21,7 @@ export async function initDatabase(this: Database): Promise<number> {
     await this.ensureColumn(conn, 'member_groups', 'left_at', '`left_at` DATETIME(3) DEFAULT NULL');
     // Q 群管家（qun.qq.com）导入：QQ 号 + 入群时间 + 群内最后发言 + 身份，官方事件里拿不到这些
     await this.ensureColumn(conn, 'members', 'qq_uin', "`qq_uin` VARCHAR(20) NOT NULL DEFAULT ''");
+    await this.ensureColumn(conn, 'members', 'avatar', "`avatar` VARCHAR(1000) NOT NULL DEFAULT ''");
     await this.ensureColumn(conn, 'member_groups', 'qq_uin', "`qq_uin` VARCHAR(20) NOT NULL DEFAULT ''");
     await this.ensureColumn(conn, 'member_groups', 'join_at', '`join_at` DATETIME(3) DEFAULT NULL');
     await this.ensureColumn(conn, 'member_groups', 'last_speak_at', '`last_speak_at` DATETIME(3) DEFAULT NULL');

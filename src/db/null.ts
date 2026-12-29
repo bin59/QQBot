@@ -248,6 +248,9 @@ export class NullDatabase {
   async getMessageAttachments(): Promise<string> { return ''; }
   async updateMessageAttachments(): Promise<void> {}
   async upsertMember(): Promise<void> {}
+  async getMemberAvatar(): Promise<string> { return ''; }
+  async setMemberAvatar(): Promise<boolean> { return false; }
+  async saveMemberAvatars(): Promise<number> { return 0; }
   async recordCommand(): Promise<void> {}
   async getMessages(): Promise<MessageRow[]> { return []; }
   async queryMessages(): Promise<Paged<MessageRow>> { return { rows: [], total: 0 }; }

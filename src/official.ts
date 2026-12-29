@@ -121,7 +121,9 @@ export function formatUserInfo(value: Record<string, unknown>): string {
   const name = String(value?.username ?? '') || '未知昵称';
   const proactive = value?.allow_proactive_msg === true ? '接收主动推送' : '不接收主动推送';
   const union = value?.union_openid ? ` · union ${shortOpenid(value.union_openid)}` : '';
-  return `${name} · ${proactive}${union}${value?.avatar ? ' · 有头像' : ''}`;
+  const avatar = String(value?.avatar ?? '').trim();
+  const avatarLine = avatar ? ` · 头像 ${avatar}` : '';
+  return `${name} · ${proactive}${union}${avatarLine}`;
 }
 
 /** 群资料 / 机器人状态：把 20261211 新增字段并成一段人话。 */

@@ -169,6 +169,7 @@ export async function listGroupMemberProfiles(this: Database, groupOpenid: strin
               COALESCE(DATE_FORMAT(mg.\`last_speak_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`lastSpeakAt\`,
               COALESCE(DATE_FORMAT(mg.\`join_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`joinAt\`,
               COALESCE(mg.\`qun_role\`, 0) AS \`qunRole\`,
+              COALESCE(m.\`avatar\`, '') AS \`avatar\`,
               COALESCE(c.\`points\`, 0) AS \`points\`,
               COALESCE((SELECT GROUP_CONCAT(b.\`player_name\` ORDER BY b.\`platform\`, b.\`player_name\`)
                         FROM ${this.t('mc_bindings')} b WHERE b.\`qq_openid\` = mg.\`openid\`), '') AS \`gameNames\`
@@ -192,6 +193,7 @@ export async function listGroupMemberProfiles(this: Database, groupOpenid: strin
       joinAt: String(row.joinAt ?? ''),
       qunRole: Number(row.qunRole ?? 0),
       points: Number(row.points ?? 0),
+      avatar: String(row.avatar ?? ''),
       gameNames: String(row.gameNames ?? ''),
     }));
   }

@@ -113,7 +113,7 @@ import type { Database } from '../../db';
 
 /** 成员列表的公共字段与联表，档案页详情也复用，保证列表与详情口径一致。 */
 export function memberSelectSql(this: Database): string {
-    return `SELECT m.\`openid\`, m.\`qq_uin\` AS \`qqUin\`, m.\`name\`, m.\`scene\`, m.\`message_count\` AS \`messageCount\`,
+    return `SELECT m.\`openid\`, m.\`qq_uin\` AS \`qqUin\`, m.\`name\`, COALESCE(m.\`avatar\`, '') AS \`avatar\`, m.\`scene\`, m.\`message_count\` AS \`messageCount\`,
                    m.\`group_name\` AS \`groupName\`, m.\`c2c_name\` AS \`c2cName\`,
                    m.\`first_seen\` AS \`firstSeen\`, m.\`last_seen\` AS \`lastSeen\`,
                    COALESCE(c.\`points\`, 0) AS \`points\`, COALESCE(c.\`streak\`, 0) AS \`streak\`,

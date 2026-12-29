@@ -227,7 +227,7 @@
     $('memberDrawerTitle').textContent = primary || '未知群友';
     $('memberDrawerSub').textContent = (groupLabelOf(groupOpenid) || (d.profile.scene === 'c2c' ? '私聊' : '群聊')) +
       (m.qqUin ? ' · QQ ' + m.qqUin : '');
-    $('memberDrawerAvatar').innerHTML = avatarHtml(primary, true);
+    $('memberDrawerAvatar').innerHTML = avatarHtml(primary, true, m.openid || openid);
 
     var out = [];
     // 状态提醒标签（无 OpenID / 无 QQ 号 / 已退出 / 已被踢出 / 禁言中）：列表行与详情都显示

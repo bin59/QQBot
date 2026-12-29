@@ -18,6 +18,7 @@ import { handleFavorApi } from '../features/favorapi';
 import { handleFortuneApi } from '../features/fortuneapi';
 import { handleFunApi } from '../features/funapi';
 import { handleWelcomeApi } from '../features/welcomeapi';
+import { avatarCacheFile, avatarExtFromMime, avatarMimeFromBuffer, isValidAvatarUrl } from '../features/avatar';
 import { handleSoupApi } from '../features/soupapi';
 import { isOfficialMembersDenied, OFFICIAL_MEMBERS_DENIED_HINT } from '../features/membersync';
 import { findKickCandidates, hasKickFilter, normalizeKickCriteria } from '../features/memberkick';
@@ -37,6 +38,7 @@ import {
   parseCustomCommandInput, customCommandConflict, isDuplicateEntry, daysUntil,
   KICK_CONFIRM_TEXT, MAX_KICK_PER_RUN,
 } from './common';
+import { signMediaUrl } from './sign';
 // 由 src/http.ts 路由表化拆出；新增接口只需在 http.ts 的 ROUTES 加一行并在此实现处理函数。
 
 export async function getApiMembersSearch(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
@@ -346,6 +348,62 @@ export async function getApiMemberDetail(this: LocalHttpServer, ctx: RouteContex
         ]);
         json(res, 200, { ok: true, detail, mute, groupOpenid: wantedGroup || lastGroup });
         return;
+}
+
+/** 后台群友头像代理：从库里取头像 URL，首次抓取缓存到 public/avatars/，失败回退 404 让前端显示首字母色块。 */
+export async function getApiMemberAvatar(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url } = ctx;
+  const openid = String(url.searchParams.get('openid') ?? '').trim().slice(0, 255);
+  if (!openid) { json(res, 400, { ok: false, error: '缺少 openid' }); return; }
+  const avatarUrl = await this.bot.db.getMemberAvatar(openid).catch(() => '');
+  if (!isValidAvatarUrl(avatarUrl)) { json(res, 404, { ok: false, error: '还没有头像' }); return; }
+  const dir = path.join(process.cwd(), 'public', 'avatars');
+  const probe = avatarCacheFile(avatarUrl);
+  // 可能已有不同后缀的同哈希缓存
+  const existing = ['png', 'jpg', 'gif', 'webp'].map((ext) => path.join(dir, `${probe.filename.slice(0, -probe.ext.length || undefined)}.${ext}`));
+  const hit = [path.join(dir, probe.filename), ...existing].find((file) => fs.existsSync(file));
+  if (hit) {
+    await proxyMedia(req, res, { filePath: hit, filename: path.basename(hit) }, 'inline');
+    return;
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    const upstream = await fetch(avatarUrl, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!upstream.ok) { json(res, 404, { ok: false, error: '头像下载失败' }); return; }
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    if (buf.length === 0 || buf.length > 2 * 1024 * 1024) { json(res, 404, { ok: false, error: '头像大小异常' }); return; }
+    const mime = avatarMimeFromBuffer(buf) || avatarCacheFile(avatarUrl, upstream.headers.get('content-type') ?? '').contentType;
+    const ext = avatarExtFromMime(mime);
+    if (!ext) { json(res, 404, { ok: false, error: '不是支持的图片格式' }); return; }
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${avatarCacheFile(avatarUrl).filename.slice(0, -probe.ext.length || undefined)}.${ext}`);
+    try { if (!fs.existsSync(file)) fs.writeFileSync(file, buf); } catch { /* 缓存失败不影响本次返回 */ }
+    await proxyMedia(req, res, { filePath: file, filename: path.basename(file), contentType: mime }, 'inline');
+  } catch {
+    json(res, 404, { ok: false, error: '头像暂时取不到' });
+  }
+}
+
+/** 管理员刷新某个群友的头像（走官方 GET /v2/users/{openid}/info，需好友关系）。 */
+export async function postApiMemberAvatarRefresh(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res } = ctx;
+  const body = await readJson(req);
+  const openid = String(body.openid ?? '').trim().slice(0, 255);
+  if (!openid) { json(res, 400, { ok: false, error: '缺少 openid' }); return; }
+  try {
+    const info = await this.bot.api.getUserInfo(openid);
+    const avatar = String(info?.avatar ?? '');
+    if (!isValidAvatarUrl(avatar)) {
+      json(res, 400, { ok: false, error: '官方没有返回头像；若报 40184001 需先与机器人成为好友' });
+      return;
+    }
+    await this.bot.db.setMemberAvatar(openid, avatar);
+    json(res, 200, { ok: true, avatar, url: signMediaUrl('/api/member/avatar', { openid }, this.bot.config.http.token) });
+  } catch (error) {
+    json(res, 400, { ok: false, error: `刷新失败：${error instanceof Error ? error.message : String(error)}（40184001 = 无好友关系）` });
+  }
 }
 
 export async function postApiMemberProfile(this: LocalHttpServer, ctx: RouteContext): Promise<void> {

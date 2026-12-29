@@ -282,9 +282,34 @@ export function registerModerationCommands(router: Router, db: BotDatabase): voi
       const openid = String(args[0] ?? ctx.userOpenid ?? '').trim();
       if (!openid) return '用法: /我的资料 [openid]，不填就查你自己';
       try {
-        return formatUserInfo(await bot.api.getUserInfo(openid));
+        const info = await bot.api.getUserInfo(openid);
+        const avatar = String(info.avatar ?? '').trim();
+        if (avatar) {
+          await bot.db.setMemberAvatar(openid, avatar).catch(() => {});
+          return `![头像 #100px #100px](${avatar})\n${formatUserInfo(info)}`;
+        }
+        return formatUserInfo(info);
       } catch (error) {
         return `查询失败: ${error instanceof Error ? error.message : String(error)}（官方错误码 40184001 = 无好友关系）`;
+      }
+    },
+  });
+
+  router.register({
+    name: '头像',
+    aliases: ['刷新头像', 'avatar'],
+    description: '/头像 [openid] 刷新并查看自己的头像（需与机器人有好友关系）',
+    handler: async ({ ctx, bot, args }) => {
+      const openid = String(args[0] ?? ctx.userOpenid ?? '').trim();
+      if (!openid) return '用法: /头像 [openid]';
+      try {
+        const info = await bot.api.getUserInfo(openid);
+        const avatar = String(info.avatar ?? '').trim();
+        if (!avatar) return '官方没有返回头像，可能还没设置或暂无好友关系';
+        const saved = await bot.db.setMemberAvatar(openid, avatar).catch(() => false);
+        return `![头像 #100px #100px](${avatar})\n已刷新头像${saved ? '并更新群友档案' : ''}：${avatar}`;
+      } catch (error) {
+        return `头像获取失败: ${error instanceof Error ? error.message : String(error)}（40184001 = 需先与机器人成为好友）`;
       }
     },
   });

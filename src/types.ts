@@ -85,7 +85,7 @@ export interface GroupMessageData extends MessageDataBase {
   /** 20261116：跨应用关联群 openid（绑定三方应用时有效）。 */
   union_group_openid?: string;
   author: GroupUser;
-  mentions?: Array<{ id?: string; member_openid?: string; is_you?: boolean; scope?: string }>;
+  mentions?: Array<{ id?: string; member_openid?: string; user_openid?: string; avatar?: string; is_you?: boolean; scope?: string }>;
 }
 
 export interface C2CMessageData extends MessageDataBase {
@@ -113,6 +113,10 @@ export interface MessageContext {
   messageRefIdx?: string;
   /** 被引用消息的索引 ext.ref_msg_idx。 */
   quotedRefIdx?: string;
+  /** 官方事件自带的头像原图 URL（thirdqq.qlogo.cn），空表示未知 */
+  avatar?: string;
+  /** 消息里 @ 到的成员头像（openid → avatar），用于补齐群友档案 */
+  mentionAvatars?: Array<{ openid: string; avatar: string }>;
   /** 戳一戳（message_type=104）的 nudge 信息；普通消息为 undefined */
   nudge?: PokeNudge;
   isBot: boolean;

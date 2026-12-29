@@ -6,6 +6,8 @@ export interface MemberRow {
   openid: string;
   /** QQ 号：Q 群管家（qun.qq.com）导入才有，官方事件里拿不到，未知就是空串 */
   qqUin: string;
+  /** 官方事件自带的 QQ 头像原图 URL（thirdqq.qlogo.cn），空表示未知 */
+  avatar: string;
   /** 最近一次说话用的名字（群里是群名片，私聊是 QQ 名字），只作展示兜底 */
   name: string;
   /** 群昵称（群名片）：只从群消息取 */

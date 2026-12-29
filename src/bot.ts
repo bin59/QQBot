@@ -555,6 +555,9 @@ export class QQBot {
       })
       .catch((error: unknown) => this.onMessageStoreFailed(ctx, error));
     void this.db.upsertMember(ctx).catch(() => {});
+    if (ctx.mentionAvatars?.length && typeof this.db.saveMemberAvatars === 'function') {
+      void this.db.saveMemberAvatars(ctx.mentionAvatars).catch(() => {});
+    }
     for (const plugin of this.plugins) {
       try {
         if (await plugin.onMessage?.(ctx, this)) return;
