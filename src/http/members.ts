@@ -8,6 +8,7 @@ import { pickConsoleTarget, runConsoleCommand } from '../console';
 import { chatCompletion } from '../features/ai';
 import { LANES, LANE_TARGET, laneOf, missionByCode, tierOf } from '../guildwar';
 import { PAGE_SIZE, fetchQunMembers, parseCookieInput, parseCurl, parseQunText } from '../qun';
+import { addQunImportBatch, clearQunImportSession, getQunImportSession } from '../features/qunImportSession';
 import { handleActivityApi } from '../features/activityapi';
 import { handleScheduleApi } from '../features/scheduleapi';
 import { greetingFilePath, greetingSendSource, handleGreetingApi } from '../features/greetingapi';
@@ -228,15 +229,16 @@ export async function postApiMembersQunPull(this: LocalHttpServer, ctx: RouteCon
             bkn: body.bkn as string | number | undefined,
             curl: curlText,
           });
-          // 只有真拉到完整名单时才允许对账标退群，避免半截名单把整群人误标
           const complete = pulled.members.length >= pulled.total;
           const result = await this.bot.db.importQunMembers({
             groupOpenid,
             groupCode: pulled.groupCode,
             rows: pulled.members,
             dryRun: body.dryRun === true,
-            markLeft: body.markLeft === true && complete,
           });
+          const session = body.dryRun === true
+            ? getQunImportSession(groupOpenid)
+            : addQunImportBatch(groupOpenid, { uins: result.uins ?? [], openids: result.matchedOpenids ?? [] });
           json(res, 200, {
             ok: true,
             pulled: pulled.total,
@@ -246,6 +248,7 @@ export async function postApiMembersQunPull(this: LocalHttpServer, ctx: RouteCon
             groupCode: pulled.groupCode,
             warning: parsed.missing.includes('uin') ? 'Cookie 里没抽到 uin，如果接口报 ec=1000，换个请求重抄一次整行' : '',
             debug: pulled.debug,
+            session: { batches: session.batches, uins: typeof session.uins === 'number' ? session.uins : session.uins.length },
             result,
           });
         } catch (error) {
@@ -307,32 +310,46 @@ export async function postApiMembersQunProbe(this: LocalHttpServer, ctx: RouteCo
 }
 
 export async function postApiMembersQunImport(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
-  const { req, res, url, method } = ctx;
-        const body = await readJson(req);
-        const groupOpenid = String(body.groupOpenid ?? '').trim();
-        if (!groupOpenid) {
-          json(res, 400, { ok: false, error: '先选一个群（groupOpenid）' });
-          return;
-        }
-        const text = String(body.text ?? '');
-        const rows = parseQunText(text);
-        if (!rows.length) {
-          json(res, 400, {
-            ok: false,
-            error: '没解析出成员：贴 JSON 数组，或每行「QQ号,群名片,昵称,身份,入群时间,最后发言」（Tab 分隔也行）',
-          });
-          return;
-        }
-        const result = await this.bot.db.importQunMembers({
-          groupOpenid,
-          groupCode: String(body.groupCode ?? '').trim(),
-          rows,
-          dryRun: body.dryRun === true,
-          markLeft: body.markLeft === true,
-        });
-        json(res, 200, { ok: true, parsed: rows.length, result });
-        return;
+  const { req, res } = ctx;
+  const body = await readJson(req);
+  const groupOpenid = String(body.groupOpenid ?? '').trim();
+  if (!groupOpenid) {
+    json(res, 400, { ok: false, error: '先选一个群（groupOpenid）' });
+    return;
+  }
+  // 全部「从 Q群 导入」请求完成后再统一对账标记退群（只对本群生效）
+  if (body.action === 'reconcile') {
+    const session = getQunImportSession(groupOpenid);
+    if (typeof this.bot.db.markMissingQunUins !== 'function') {
+      json(res, 400, { ok: false, error: '当前数据库不支持名单对账' });
+      return;
+    }
+    const out = await this.bot.db.markMissingQunUins(groupOpenid, session.uins, session.openids);
+    if (!out.skipped) clearQunImportSession(groupOpenid);
+    json(res, 200, { ok: true, fetched: session.uins.length, batches: session.batches, ...out });
+    return;
+  }
+  const text = String(body.text ?? '');
+  const rows = parseQunText(text);
+  if (!rows.length) {
+    json(res, 400, {
+      ok: false,
+      error: '没解析出成员：贴 JSON 数组，或每行「QQ号,群名片,昵称,身份,入群时间,最后发言」（Tab 分隔也行）',
+    });
+    return;
+  }
+  const result = await this.bot.db.importQunMembers({
+    groupOpenid,
+    groupCode: String(body.groupCode ?? '').trim(),
+    rows,
+    dryRun: body.dryRun === true,
+  });
+  const session = body.dryRun === true
+    ? getQunImportSession(groupOpenid)
+    : addQunImportBatch(groupOpenid, { uins: result.uins ?? [], openids: result.matchedOpenids ?? [] });
+  json(res, 200, { ok: true, parsed: rows.length, session: { batches: session.batches, uins: typeof session.uins === 'number' ? session.uins : session.uins.length }, result });
 }
+
 
 export async function getApiMemberDetail(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
   const { req, res, url, method } = ctx;

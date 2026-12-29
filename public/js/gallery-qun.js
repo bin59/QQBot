@@ -193,7 +193,11 @@
     }
     if (data.pulled) {
       html += '<div class="hint">Q 群名单 ' + guildNum(data.pulled) + ' 人' +
-        (data.complete === false ? '（这次没拉全，不会自动标退群）' : '') + '</div>';
+        (data.complete === false ? '（这次没拉全，可继续分批导入）' : '') + '</div>';
+    }
+    if (data.session && !dryRun) {
+      html += '<div class="hint" style="color:var(--accent)">已累积 ' + guildNum(data.session.uins) + ' 人 / ' +
+        data.session.batches + ' 次导入。全部导完后点「✅ 全部导入完成，统一标记退群」，才算一次完整对账。</div>';
     }
     var samples = result.samples || [];
     if (samples.length) {
@@ -207,6 +211,25 @@
       : '<div class="hint">已经写进档案，列表马上刷新。</div>';
     $('qunResult').innerHTML = html;
   }
+  var qunReconcileBtn = $('qunReconcileBtn');
+  if (qunReconcileBtn) qunReconcileBtn.onclick = async function () {
+    var groupOpenid = qunSelectedGroup();
+    if (!groupOpenid) { showAlert('先选一个群', 'err'); return; }
+    if (!await uiConfirm('按累积的全部导入名单统一标记本群已退出的人？只影响当前这个群，其他群不受影响。')) return;
+    qunReconcileBtn.disabled = true;
+    try {
+      var res = await api('/api/members/qun/import', {
+        method: 'POST', body: JSON.stringify({ action: 'reconcile', groupOpenid: groupOpenid })
+      });
+      $('qunResult').innerHTML = '<div class="hint" style="color:var(--accent)">' +
+        '已按累积的 ' + guildNum(res.fetched || 0) + ' 人名单（' + (res.batches || 0) + ' 次导入）统一对账：' +
+        (res.skipped ? esc(res.skipped) : '本群标记已退出 ' + (res.left || 0) + ' 人') + '</div>';
+      groupCache = [];
+      await loadMembers();
+    } catch (error) { showAlert(error.message, 'err'); }
+    finally { qunReconcileBtn.disabled = false; }
+  };
+
   async function runQunImport(kind) {
     var groupOpenid = qunSelectedGroup();
     if (!groupOpenid) { showAlert('先选一个群', 'err'); return; }
@@ -214,7 +237,6 @@
     var payload = {
       groupOpenid: groupOpenid,
       groupCode: $('qunGroupCode').value.trim(),
-      markLeft: $('qunMarkLeft').checked && !dryRun,
       dryRun: dryRun,
     };
     var btn = kind === 'cookie' ? $('qunPullBtn') : $('qunTextBtn');

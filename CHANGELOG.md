@@ -1,5 +1,13 @@
 # 变更记录
 
+## 2.85.40 (2026-12-30)
+
+- **修复分多次「从 Q群 导入」（每页 41 人）时每批都误标已退群的问题**：
+  - 根因：旧版单次导入里按批次做 `NOT IN` 对账，每一批都会把其他批刚标「在群」的人重新标「已退出」；且退群事件对未建档的人直接 INSERT `in_group=0` 造出幽灵「已退出」行（线上 4 条已备份清理）。
+  - 改为「累积导入 → 全部完成后统一对账」：新增 `src/features/qunImportSession.ts` 按群累积每次导入的 QQ 号与 openid；单次导入只正向标「在群」并更新本群 `group_card`，不判退群；后台新增「✅ 全部导入完成，统一标记退群」按钮（带确认框）调 `POST /api/members/qun/import` `{action:"reconcile"}`，用 `markMissingQunUins` 按完整名单一次性算缺席者再按缺席 id 更新，只影响当前群，同一 QQ 号跨群 / 不同群昵称按 QQ 号 + openid 认人不误标，名单不足 10 人跳过。
+  - 官方名单同步 `markMissingMembers` 同步改为「先按完整名单算缺席，再按缺席 IN 更新」（不再分批 NOT IN 互相覆盖），名单为空/过少自动跳过；`markMemberLeft` 不再为从未建档的人凭空造「已退出」行；`ensureMembers` 不再拿单群昵称覆盖全局 `members.name/group_name`，昵称按群存 `member_groups.group_card`。
+  - 补 `tests/qunImportReconcile.test.ts`（82 人分两批导入累积、只标本群缺席者、QQ 号认人、名单过少跳过），更新 `tests/qunHttp.test.ts`，全量 619/619 通过。
+
 ## 2.85.39 (2026-12-30)
 
 - **群友头像支持手工上传（解决官方 40184001 无好友关系）**：

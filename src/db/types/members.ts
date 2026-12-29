@@ -98,6 +98,10 @@ export interface QunImportResult {
   rejoined: number;
   /** 本地在群、名单里没有，被标成已退群（只有勾了「对账」才算） */
   left: number;
+  /** 本次名单匹配到的所有 openid，供「全部导入完成后统一对账」使用 */
+  matchedOpenids?: string[];
+  /** 本次名单里的 QQ 号，供统一对账使用 */
+  uins?: string[];
   samples: Array<{ action: 'added' | 'updated' | 'claimed'; uin: string; openid: string; label: string }>;
   dryRun: boolean;
 }

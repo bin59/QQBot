@@ -2375,14 +2375,14 @@ $$">独立公式</button>
                 <button
                   class="btn sm primary"
                   id="memberFetchAllBtn"
-                  title="一键获取官方群成员名单（官方 QQ 机器人接口 GET /v2/groups/{group_openid}/members）存进数据库：新人补档、名单里没有的标已退出、名字 / 群身份 / 入群时间变了记变更历史。官方接口是 QQ 开放平台的内邀（白名单）能力，没开通会报 40012010"
+                  title="一键获取官方群成员名单（官方 QQ 机器人接口 GET /v2/groups/{group_openid}/members）存进数据库：名单里有的补档并标「在群」、本群昵称/身份/入群时间变了记变更历史；整份名单拉齐后才标名单里没有的人「已退出」（只影响当前群）。官方接口是 QQ 开放平台的内邀（白名单）能力，没开通会报 40012010"
                 >
                   ⚡ 一键获取群成员
                 </button>
                 <button
                   class="btn sm"
                   id="memberSyncBtn"
-                  title="按官方群成员名单对账（和「一键获取群成员」走同一个官方接口）：新人补档，名单里没有的标记为已退出"
+                  title="按官方完整群成员名单一次性对账（和「一键获取群成员」走同一个官方接口）：名单里有的标「在群」、更新本群昵称/身份/入群时间，名单里没有的标「已退出」（只影响当前群）"
                 >
                   同步群成员
                 </button>
@@ -2453,7 +2453,7 @@ $$">独立公式</button>
                 >）才有
                 <b>QQ 号</b>、群名片、入群时间、群内最后发言、身份。两种拿法：①
                 贴一次 Cookie 由服务端分页拉全员（最快）； ② 把成员列表复制 /
-                导出后整段贴进来（不碰 Cookie）。 <br />「⚡ 一键获取群成员 /
+                导出后整段贴进来（不碰 Cookie）。 <br />「从 Q群 导入」每次只把名单里的人标「在群」并累积名单，不会在中途标退群；全部页 / 多次导入完成后点「✅ 全部导入完成，统一标记退群」，按累积的完整名单一次性判断本群已退出的人（只影响当前群，其他群不受影响）。<br />「⚡ 一键获取群成员 /
                 同步群成员」走的是 <b>官方 QQ 机器人接口</b>（<span class="mono"
                   >GET /v2/groups/{group_openid}/members</span
                 >，官方群成员列表，含昵称 / 群身份 / 入群时间）， 它是 QQ
@@ -2470,10 +2470,14 @@ $$">独立公式</button>
                   placeholder="群号（#gid= 后面那串，聚焦可选群）"
                   data-pick="groupcode"
                 />
-                <label
-                  ><input type="checkbox" id="qunMarkLeft" />
-                  名单里没有的标成已退群</label
+                <button
+                  class="btn sm"
+                  type="button"
+                  id="qunReconcileBtn"
+                  title="全部「从 Q群 导入」请求完成后点一次：按累积的完整名单统一标记本群已退出的人，只对本群生效"
                 >
+                  ✅ 全部导入完成，统一标记退群
+                </button>
                 <label
                   ><input type="checkbox" id="qunDryRun" checked />
                   只预览不写库</label

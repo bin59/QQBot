@@ -194,16 +194,13 @@ export async function ensureMembers(this: Database,
       );
     }
 
-    // 官方名单里名字变了（本群群名片改了）：更新并记一条变更历史（按本群的群名片比，不拿别的群比）
+    // 官方名单里名字变了（本群群名片改了）：只记本群变更历史，不覆盖全局 members.name / group_name。
+    // 同一个人在不同群可以有不同昵称，昵称按群存 member_groups.group_card。
     for (const item of rows) {
       if (!item.name) continue;
       const pg = priorGroups.get(item.openid);
       const prior = pg ? pg.groupCard : (priorNames.get(item.openid) ?? '');
       if (prior && prior !== item.name) {
-        await this.q(
-          `UPDATE ${this.t('members')} SET \`group_name\` = ?, \`name\` = ? WHERE \`openid\` = ?`,
-          [item.name, item.name, item.openid],
-        );
         await this.recordMemberChange({
           openid: item.openid, groupOpenid: group, field: 'groupName',
           oldValue: prior, newValue: item.name, source: 'official',

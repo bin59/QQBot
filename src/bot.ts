@@ -632,7 +632,8 @@ export class QQBot {
   }
 
   /**
-   * 用官方名单对齐本地档案：新人补档、官方名单里没有的人标成「已退群」。
+   * 用官方完整名单对齐本地档案：名单里有的补档并标「在群」、更新本群昵称 / 身份 / 入群时间；
+   * 名单里没有的标「已退群」。官方名单已分页拉全，才做这一次对账。
    * 机器人刚进群会自动跑一次；后台「同步群成员」也走这里。同群 5 分钟内不重复拉（force 强制）。
    */
   async syncRoster(groupOpenid: string, force = false): Promise<{ fetched: number; added: number; left: number }> {
@@ -642,12 +643,12 @@ export class QQBot {
     if (!force && Date.now() - last < 5 * 60_000) return { fetched: 0, added: 0, left: 0 };
     this.rosterSyncAt.set(group, Date.now());
     const list = await this.api.listGroupMembers(group);
-    // 官方成员列表带 username / member_role / joined_at：一并写回「群昵称 / 群身份 / 入群时间」
+    // 官方成员列表带 username / member_role / joined_at：一并写回「本群群名片 / 群身份 / 入群时间」
     const added = await this.db.ensureMembers(
       list.map((item) => ({ openid: item.openid, name: item.name, role: item.role, joinedAt: item.joinedAt })),
       group,
     );
-    // 名单为空时 markMissingMembers 内部直接返回 0，不会把整群标成退群
+    // 名单全部拉齐后才做一次对账（名单为空/过少时 markMissingMembers 自己会跳过）
     const left = await this.db.markMissingMembers(group, list.map((item) => item.openid));
     if (added || left) {
       this.log.info('群成员档案已对齐', { groupOpenid: group, fetched: list.length, added, left });

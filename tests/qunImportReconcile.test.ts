@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { markMissingQunUins } from '../src/db/membergroups/qunimport';
+import type { Database } from '../src/db';
+import { addQunImportBatch, clearQunImportSession, getQunImportSession } from '../src/features/qunImportSession';
+
+/** 假库：表名/行按 (group_openid, openid) 存，模拟本群独立状态。 */
+function fakeDb(rows: Array<{ openid: string; group: string; qqUin: string; inGroup: number }>) {
+  const state = rows.map((r) => ({ ...r }));
+  const changes: Array<{ openid: string; group: string }> = [];
+  const db: any = {
+    t: (name: string) => `bot_${name}`,
+    async q(sql: string, params: any[]) {
+      if (/SELECT [\s\S]*qqUin/.test(sql)) {
+        return state.filter((r) => r.group === params[0] && r.inGroup === 1)
+          .map((r) => ({ openid: r.openid, qqUin: r.qqUin }));
+      }
+      if (/UPDATE [\s\S]*in_group/.test(sql)) {
+        const group = params[0];
+        const ids = new Set(params.slice(1).map(String));
+        let n = 0;
+        for (const r of state) {
+          if (r.group === group && r.inGroup === 1 && ids.has(r.openid)) {
+            r.inGroup = 0;
+            n += 1;
+          }
+        }
+        return { affectedRows: n };
+      }
+      throw new Error('unexpected SQL: ' + sql);
+    },
+    async recordMemberChanges(list: Array<{ openid: string; groupOpenid: string }>) {
+      for (const item of list) changes.push({ openid: item.openid, group: item.groupOpenid });
+    },
+  };
+  return { db: db as Database, state, changes };
+}
+
+test('Q群分批导入：累积全部名单后才统一对账，只标本群缺席者', async () => {
+  clearQunImportSession('G1');
+  const uins = Array.from({ length: 82 }, (_, i) => String(10000 + i));
+  // 第 1 次 41 人，第 2 次 41 人；另有 1 人在群里但不在名单里
+  addQunImportBatch('G1', { uins: uins.slice(0, 41), openids: uins.slice(0, 41).map((u) => `qun:${u}`) });
+  assert.equal(getQunImportSession('G1').uins.length, 41);
+  addQunImportBatch('G1', { uins: uins.slice(41), openids: uins.slice(41).map((u) => `qun:${u}`) });
+  const session = getQunImportSession('G1');
+  assert.equal(session.batches, 2);
+  assert.equal(session.uins.length, 82);
+
+  const rows = [
+    ...uins.map((u) => ({ openid: `qun:${u}`, group: 'G1', qqUin: u, inGroup: 1 })),
+    { openid: 'GONE1', group: 'G1', qqUin: '99999', inGroup: 1 },
+    // 另一个群的人不受本次对账影响
+    { openid: 'OTHER_G', group: 'G2', qqUin: '99999', inGroup: 1 },
+  ];
+  const { db, state, changes } = fakeDb(rows);
+  const out = await markMissingQunUins.call(db, 'G1', session.uins, session.openids);
+  assert.equal(out.left, 1);
+  assert.equal(state.find((r) => r.openid === 'GONE1')!.inGroup, 0);
+  assert.equal(state.find((r) => r.openid === 'OTHER_G')!.inGroup, 1);
+  assert.equal(state.filter((r) => r.group === 'G1' && r.inGroup === 0).length, 1, '82 人都在群，只有 1 人被标退群');
+  assert.deepEqual(changes, [{ openid: 'GONE1', group: 'G1' }]);
+  clearQunImportSession('G1');
+});
+
+test('同一 QQ 号 / 同一个人按 QQ 号认，不被标成已退群；名单太少时跳过对账', async () => {
+  const { db, state } = fakeDb([
+    { openid: 'REAL_OPENID', group: 'G1', qqUin: '88888', inGroup: 1 },
+    { openid: 'qun:88888', group: 'G1', qqUin: '88888', inGroup: 1 },
+  ]);
+  const many = Array.from({ length: 12 }, (_, i) => String(20000 + i));
+  const out = await markMissingQunUins.call(db, 'G1', many, []);
+  assert.equal(out.left, 2, '名单里没有 88888，两个档案都被判缺席');
+  assert.ok(state.every((r) => r.inGroup === 0));
+
+  const withOwner = [...many, '88888'];
+  const { db: db2, state: state2 } = fakeDb([
+    { openid: 'REAL_OPENID', group: 'G1', qqUin: '88888', inGroup: 1 },
+  ]);
+  const out2 = await markMissingQunUins.call(db2, 'G1', withOwner, []);
+  assert.equal(out2.left, 0, '名单里有 QQ 号 88888，按 QQ 号认出不标退群');
+  assert.equal(state2[0]!.inGroup, 1);
+
+  const tiny = await markMissingQunUins.call(db2, 'G1', ['88888'], []);
+  assert.equal(tiny.left, 0);
+  assert.match(tiny.skipped, /不足 10 人/);
+});

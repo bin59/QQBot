@@ -349,37 +349,55 @@ export async function importQunMembers(this: Database, input: {
     }
     if (changes.length > 0) await this.recordMemberChanges(changes);
 
-    // 3) 对账：名单里没有、但本地还标着在群的人 → 已退群
-    if (!dryRun && input.markLeft) {
-      const ids = [...touched];
-      for (let i = 0; i < ids.length; i += 500) {
-        const chunk = ids.slice(i, i + 500);
-        const marks = chunk.map(() => '?').join(',');
-        const goneRows = await this.q<RowDataPacket[]>(
-          `SELECT \`openid\` FROM ${this.t('member_groups')}
-           WHERE \`group_openid\` = ? AND \`in_group\` = 1 AND \`openid\` NOT IN (${marks})`,
-          [group, ...chunk],
-        );
-        const updated = await this.q<ResultSetHeader>(
-          `UPDATE ${this.t('member_groups')}
-           SET \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3)),
-               \`leave_kind\` = 'left', \`kicked_by\` = '', \`kicked_at\` = NULL
-           WHERE \`group_openid\` = ? AND \`in_group\` = 1
-             AND \`openid\` NOT IN (${marks})`,
-          [group, ...chunk],
-        );
-        result.left += Number(updated.affectedRows ?? 0);
-        const gone = goneRows.map((row) => String(row.openid ?? '')).filter(Boolean);
-        if (gone.length > 0) {
-          await this.recordMemberChanges(gone.map((openid) => ({
-            openid, groupOpenid: group, field: 'inGroup', oldValue: '在群', newValue: '已退出', source: 'qun',
-          })));
-        }
-      }
-    }
+    // 3) 单次导入只正向标记「在群」，绝不在中途判退群；
+    // 等全部页 / 多次导入完成后，由 /api/members/qun/reconcile 用累积名单做一次统一对账。
+    result.matchedOpenids = [...touched];
+    result.uins = list.map((row) => String(row.uin ?? '').trim()).filter(Boolean);
 
     return result;
   }
+
+/**
+   * 全部「从 Q群 导入」完成后的一次性对账：
+   * 用累积的完整 QQ 号 + openid 名单找出本群缺席者，只标这些人为「已退出」，不会影响其他群。
+   * 名单为空或明显过少时跳过，避免半截名单把整群人误标。
+   */
+export async function markMissingQunUins(
+  this: Database,
+  groupOpenid: string,
+  uins: string[],
+  openids: string[] = [],
+): Promise<{ left: number; skipped: string }> {
+  const group = String(groupOpenid ?? '').trim().slice(0, 255);
+  const keepUins = new Set((uins ?? []).map((u) => String(u ?? '').trim()).filter(Boolean));
+  const keepOpenids = new Set((openids ?? []).map((id) => String(id ?? '').trim()).filter(Boolean));
+  for (const uin of keepUins) keepOpenids.add(`qun:${uin}`);
+  if (!group || keepUins.size < 10) return { left: 0, skipped: '累积名单不足 10 人，跳过对账以防误标' };
+  const activeRows = await this.q<RowDataPacket[]>(
+    `SELECT \`openid\`, COALESCE(\`qq_uin\`, '') AS \`qqUin\` FROM ${this.t('member_groups')}
+     WHERE \`group_openid\` = ? AND \`in_group\` = 1`,
+    [group],
+  );
+  const gone = activeRows
+    .map((row) => ({ openid: String(row.openid ?? ''), qqUin: String(row.qqUin ?? '') }))
+    .filter((row) => row.openid && !keepOpenids.has(row.openid) && !(row.qqUin && keepUins.has(row.qqUin)))
+    .map((row) => row.openid);
+  for (let i = 0; i < gone.length; i += 500) {
+    const chunk = gone.slice(i, i + 500);
+    const marks = chunk.map(() => '?').join(',');
+    await this.q(
+      `UPDATE ${this.t('member_groups')}
+       SET \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3)),
+           \`leave_kind\` = 'left', \`kicked_by\` = '', \`kicked_at\` = NULL
+       WHERE \`group_openid\` = ? AND \`in_group\` = 1 AND \`openid\` IN (${marks})`,
+      [group, ...chunk],
+    );
+    await this.recordMemberChanges(chunk.map((openid) => ({
+      openid, groupOpenid: group, field: 'inGroup', oldValue: '在群', newValue: '已退出', source: 'qun',
+    })));
+  }
+  return { left: gone.length, skipped: '' };
+}
 
 /** 记住群号（qun.qq.com 的 gid），下次导入不用手填。 */
 export async function setGroupCode(this: Database, groupOpenid: string, groupCode: string): Promise<void> {

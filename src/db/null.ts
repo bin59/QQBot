@@ -275,6 +275,7 @@ export class NullDatabase {
   async markMemberJoined(): Promise<void> {}
   async markMemberLeft(): Promise<boolean> { return false; }
   async markMissingMembers(): Promise<number> { return 0; }
+  async markMissingQunUins(): Promise<{ left: number; skipped: string }> { return { left: 0, skipped: '' }; }
   async markMembersKicked(): Promise<number> { return 0; }
   async recordMemberChange(): Promise<boolean> { return false; }
   async recordMemberChanges(): Promise<number> { return 0; }

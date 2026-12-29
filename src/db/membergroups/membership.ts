@@ -252,7 +252,6 @@ export async function markMemberLeft(this: Database, openid: string, groupOpenid
        FROM ${this.t('member_groups')} WHERE \`openid\` = ? AND \`group_openid\` = ? LIMIT 1`,
       [id, group],
     );
-    const existed = rows.length > 0;
     const result = await this.q<ResultSetHeader>(
       `UPDATE ${this.t('member_groups')}
        SET \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3)),
@@ -261,17 +260,8 @@ export async function markMemberLeft(this: Database, openid: string, groupOpenid
       [id, group],
     );
     if (Number(result.affectedRows ?? 0) === 0) {
-      if (existed) return false; // 本来就不在群里（已退 / 已被踢），不重复记
-      // 没发过言就退了：补一条「退群」记录，档案里能看出他来过
-      await this.q(
-        `INSERT INTO ${this.t('member_groups')} (\`openid\`, \`group_openid\`, \`message_count\`, \`in_group\`, \`left_at\`, \`leave_kind\`)
-         VALUES (?, ?, 0, 0, NOW(3), 'left')
-         ON DUPLICATE KEY UPDATE \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3)), \`leave_kind\` = 'left'`,
-        [id, group],
-      );
-      await this.recordMemberChange({
-        openid: id, groupOpenid: group, field: 'inGroup', oldValue: '未建档', newValue: '已退出', source: 'event',
-      });
+      // 本来就不在群里（已退 / 已被踢），或事件里的 openid 从没在本群建档：不凭空造「已退出」行，
+      // 避免事件 openid 口径与群成员档案不一致时误把在群的人标成已退出。
       return false;
     }
     // 自己退出（事件 / 同步发现）：标「已退出」，状态变更记一条
@@ -281,36 +271,40 @@ export async function markMemberLeft(this: Database, openid: string, groupOpenid
     return true;
   }
 
-/**
-   * 拿官方名单和本地比对：官方不在的人标记成「已退群」。
-   * 名单为空直接返回 0——接口抽风时不能把整群人都标成退群。
+  /**
+   * 拿官方完整名单和本地比对：名单里有的标「在群」，名单里没有的标「已退群」。
+   * 名单为空 / 明显不完整时直接返回 0，防止接口抽风把整群人误标成退群。
+   * 先按完整名单一次算出缺席者，再按缺席者 IN 更新（不按分批 NOT IN，避免互相覆盖）。
    */
 export async function markMissingMembers(this: Database, groupOpenid: string, officialOpenids: string[]): Promise<number> {
     const group = String(groupOpenid ?? '').trim().slice(0, 255);
     const ids = [...new Set(officialOpenids.map((id) => String(id ?? '').trim()).filter(Boolean))].slice(0, 5000);
-    if (!group || ids.length === 0) return 0;
-    const placeholders = ids.map(() => '?').join(',');
-    // 先拿到会被标成退群的人（用来记变更历史），再统一更新
-    const missingRows = await this.q<RowDataPacket[]>(
-      `SELECT \`openid\` FROM ${this.t('member_groups')}
-       WHERE \`group_openid\` = ? AND \`in_group\` = 1 AND \`openid\` NOT IN (${placeholders})`,
-      [group, ...ids],
+    if (!group || ids.length < 10) return 0;
+    const keep = new Set(ids);
+    const activeRows = await this.q<RowDataPacket[]>(
+      `SELECT \`openid\` FROM ${this.t('member_groups')} WHERE \`group_openid\` = ? AND \`in_group\` = 1`,
+      [group],
     );
-    const result = await this.q<ResultSetHeader>(
-      `UPDATE ${this.t('member_groups')}
-       SET \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3)),
-           \`leave_kind\` = 'left', \`kicked_by\` = '', \`kicked_at\` = NULL
-       WHERE \`group_openid\` = ? AND \`in_group\` = 1
-         AND \`openid\` NOT IN (${placeholders})`,
-      [group, ...ids],
-    );
-    const missing = missingRows.map((row) => String(row.openid ?? '')).filter(Boolean);
-    if (missing.length > 0) {
-      await this.recordMemberChanges(missing.map((openid) => ({
+    const missing = activeRows
+      .map((row) => String(row.openid ?? ''))
+      .filter((openid) => openid && !keep.has(openid));
+    let marked = 0;
+    for (let i = 0; i < missing.length; i += 500) {
+      const chunk = missing.slice(i, i + 500);
+      const marks = chunk.map(() => '?').join(',');
+      const result = await this.q<ResultSetHeader>(
+        `UPDATE ${this.t('member_groups')}
+         SET \`in_group\` = 0, \`left_at\` = COALESCE(\`left_at\`, NOW(3)),
+             \`leave_kind\` = 'left', \`kicked_by\` = '', \`kicked_at\` = NULL
+         WHERE \`group_openid\` = ? AND \`in_group\` = 1 AND \`openid\` IN (${marks})`,
+        [group, ...chunk],
+      );
+      marked += Number(result.affectedRows ?? 0);
+      await this.recordMemberChanges(chunk.map((openid) => ({
         openid, groupOpenid: group, field: 'inGroup', oldValue: '在群', newValue: '已退出', source: 'sync',
       })));
     }
-    return Number(result.affectedRows ?? 0);
+    return marked;
   }
 
 /**

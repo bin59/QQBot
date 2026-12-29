@@ -33,7 +33,9 @@ test('群友档案：Q 群管家名单粘贴导入接口', async () => {
       groupOpenid: input.groupOpenid,
       groupCode: input.groupCode ?? '',
       fetched: input.rows.length,
-      added: 1, updated: 1, claimed: 0, rejoined: 0, left: input.markLeft ? 0 : 0,
+      added: 1, updated: 1, claimed: 0, rejoined: 0, left: 0,
+      uins: input.rows.map((row) => String(row.uin)),
+      matchedOpenids: input.rows.map((row) => `qun:${row.uin}`),
       samples: input.rows.slice(0, 2).map((row) => ({
         action: 'added' as const, uin: row.uin, openid: `qun:${row.uin}`, label: row.card || row.nickname,
       })),
@@ -79,15 +81,17 @@ test('群友档案：Q 群管家名单粘贴导入接口', async () => {
     assert.equal(calls[0]!.rows[0]!.joinAt, '2024-03-01 12:00:00');
     assert.equal(calls[0]!.groupCode, '1105621074');
 
-    // 真写库 + 对账标退群
+    // 真写库：单次导入只累积名单，不标退群
     const applied = await post('/api/members/qun/import', {
-      groupOpenid: 'G1', text: JSON.stringify([{ uin: 10003, card: '阿三' }]), markLeft: true,
+      groupOpenid: 'G1', text: JSON.stringify([{ uin: 10003, card: '阿三' }]),
     });
     assert.equal(applied.status, 200);
     const appliedBody = await applied.json();
     assert.equal(appliedBody.result.dryRun, false);
-    assert.equal(calls[1]!.markLeft, true);
+    assert.equal(appliedBody.session.batches, 1);
+    assert.equal(appliedBody.session.uins, 1);
     assert.equal(calls[1]!.rows.length, 1);
+    assert.equal(calls[1]!.markLeft, undefined, '单次导入不传 markLeft');
 
     // 直连拉取：缺群 / 缺 Cookie 都要能挡住（不往外发请求）
     assert.equal((await post('/api/members/qun/pull', { cookie: 'uin=1; skey=abc' })).status, 400);
