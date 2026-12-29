@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #=============================================================
-# 生成云端更新包（增量 + 全量）并按提交信息 git commit
+# 生成云端更新包（自包含 dist + public + 增量其他文件）并按提交信息 git commit
 #
 #   在项目根目录运行：
 #     bash scripts/package-patch.sh
@@ -8,6 +8,9 @@
 #     bash scripts/package-patch.sh --from dist-deploy/xxx.tar.gz   # 指定对比基线包
 #     bash scripts/package-patch.sh --with-data                     # 全量包带上本机业务数据
 #
+# 关键约束：update 包始终自包含全部 dist 代码模块（含未变化但启动必需的模块，
+# 如 dist/db/types/ops.js）与全部 public 非媒体资源，避免线上回滚后缺文件崩溃；
+# 打包前对 dist 做 require 闭环校验，缺模块直接报错停止。
 # 对比基线：优先 dist-deploy/.patch-base.sha256；没有则从最近一个
 # qqbot-patch-*-update.tar.gz 提取文件哈希作为基线。
 # 产物：dist-deploy/qqbot-patch-YYYYMMDD-HHMM-update.tar.gz  只含新增/变化文件
@@ -127,6 +130,36 @@ COUNT=$(wc -l < "${CHANGED}" | tr -d ' ')
 DELCOUNT=$(wc -l < "${TMP}/delete-filtered.txt" | tr -d ' ')
 step "差异：新增/更新 ${COUNT} 个文件，删除 ${DELCOUNT} 个文件"
 
+# ---------- 自包含保障：把全部 dist 代码与 public 非媒体资源并入更新包 ----------
+# 线上回滚后可能缺少本地未变化的文件（如 dist/db/types/ops.js），
+# 但 dist/db/types.js 会 require 它，所以不能只按哈希差打增量。
+(cd "${ROOT_DIR}" && list_candidates | grep -E '^(dist/|public/)' | LC_ALL=C sort -u) > "${TMP}/self-contained.txt"
+cat "${CHANGED}" "${TMP}/self-contained.txt" | LC_ALL=C sort -u > "${TMP}/changed-merge.txt"
+mv "${TMP}/changed-merge.txt" "${CHANGED}"
+COUNT=$(wc -l < "${CHANGED}" | tr -d ' ')
+step "自包含补齐后：更新包共 ${COUNT} 个文件（全部 dist + public 非媒体资源）"
+
+# ---------- require 闭环校验 ----------
+PY_BIN="python3"
+command -v "${PY_BIN}" >/dev/null 2>&1 || PY_BIN="python"
+"${PY_BIN}" - "${ROOT_DIR}" <<'PY'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1]) / 'dist'
+missing = []
+for f in root.rglob('*.js'):
+    src = f.read_text(encoding='utf-8', errors='ignore')
+    for m in re.finditer(r'require\(["\'](\.[^"\']+)["\']\)', src):
+        target = (f.parent / m.group(1)).resolve()
+        cands = [target, pathlib.Path(str(target) + '.js'), target / 'index.js']
+        if not any(c.exists() and c.is_file() for c in cands):
+            missing.append((f.relative_to(root).as_posix(), m.group(1)))
+if missing:
+    print('dist require 闭环校验失败：', missing[:10], file=sys.stderr)
+    sys.exit(1)
+print('dist require 闭环校验通过')
+PY
+ok "dist 模块无缺失"
+
 if [ "${COUNT}" = "0" ] && [ "${DELCOUNT}" = "0" ]; then
   die "没有检测到任何更新文件，未生成更新包"
 fi
@@ -162,7 +195,7 @@ SECTION=$(awk '/^## [0-9]/{ if (found) exit; found=1; next } found{ print }' CHA
 
 {
   printf '# QQBot 云端更新包（%s）\n\n' "${STAMP}"
-  printf -- '- 增量包只含本次改动的文件，按 `/opt/qqbot` 相对路径打包（全量包含完整 dist + public + deploy）\n'
+  printf -- '- 自包含更新包：包含全部 dist 代码模块与 public 非媒体资源（含 dist/db/types/ops.js / ops.js.map），不依赖线上既有文件\n'
   printf -- '- 改动文件：%s 个\n' "${COUNT}"
   printf -- '- 提交信息（COMMIT-MESSAGE.txt）：`%s`\n\n' "${MSG}"
   printf '## 文件清单\n'
@@ -194,9 +227,9 @@ if [ "${DELCOUNT}" != "0" ]; then
   cp -f "${TMP}/delete-filtered.txt" "${STAGE}/PATCH_DELETE.txt"
 fi
 cat > "${STAGE}/PATCH_README.txt" <<EOF
-QQBot 增量更新包（只含本次新增/变化的文件）
+QQBot 自包含更新包（全部 dist + public 非媒体资源 + 其他新增/变化文件）
 生成时间：$(date '+%Y-%m-%d %H:%M:%S')
-新增/更新：${COUNT} 个文件（见 PATCH_FILES.txt）$([ "${DELCOUNT}" != "0" ] && echo "，需删除：${DELCOUNT} 个（见 PATCH_DELETE.txt）")
+文件总数：${COUNT} 个（见 PATCH_FILES.txt）$([ "${DELCOUNT}" != "0" ] && echo "，需删除：${DELCOUNT} 个（见 PATCH_DELETE.txt）")
 
 部署（在项目根目录执行）：
   tar -xzf ${NAME}-update.tar.gz -C .
