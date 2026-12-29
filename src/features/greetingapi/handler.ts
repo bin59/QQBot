@@ -347,6 +347,29 @@ export async function handleGreetingApi(input: GreetingApiInput): Promise<Greeti
     return ok({ deleted: row.id });
   }
 
+  if (method === 'POST' && pathname === '/api/greeting/delete-batch') {
+    const ids = Array.isArray(body.ids) ? body.ids.map(Number).filter((n: number) => Number.isFinite(n) && n > 0) : [];
+    if (!ids.length) return fail(400, '缺少要删除的条目 id');
+    const unique = [...new Set(ids)].slice(0, 500);
+    const deleted: number[] = [];
+    const failed: Array<{ id: number; error: string }> = [];
+    for (const id of unique) {
+      try {
+        const row = await db.deleteGreetingImage(id);
+        if (!row) { failed.push({ id, error: '条目不存在' }); continue; }
+        // 只删本地上传的文件；外链不动别人服务器
+        if (row.path.startsWith('/greetings/')) {
+          const file = path.join(greetingDir(), path.basename(row.path));
+          try { if (fs.existsSync(file)) fs.unlinkSync(file); } catch { /* 文件没了不影响记录 */ }
+        }
+        deleted.push(row.id);
+      } catch (error) {
+        failed.push({ id, error: String(error) });
+      }
+    }
+    return ok({ deleted: deleted.length, deletedIds: deleted, failed });
+  }
+
   if (method === 'POST' && pathname === '/api/greeting/compress') {
     const limitRaw = Number(body.limit);
     const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.trunc(limitRaw) : COMPRESS_LIMIT_BYTES;

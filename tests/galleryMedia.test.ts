@@ -110,3 +110,34 @@ test('静态出口白名单：图片 / 视频 / 语音 / 文件后缀能取，�
   assert.equal(greetingFilePath('nothex.mp4'), null);
   assert.equal(greetingFilePath('0123456789abcdef.exe'), null);
 });
+test('图库批量删除：去重、逐条删记录、不存在的条目记失败', async () => {
+  const db = stubDb();
+  const link = await handleGreetingApi({
+    method: 'POST', pathname: '/api/greeting/add', query: new URLSearchParams(),
+    body: { url: 'https://cdn.example.com/a.png', kind: 'both' },
+    bot: {} as any, db, log: logger,
+  });
+  const link2 = await handleGreetingApi({
+    method: 'POST', pathname: '/api/greeting/add', query: new URLSearchParams(),
+    body: { url: 'https://cdn.example.com/b.png', kind: 'both' },
+    bot: {} as any, db, log: logger,
+  });
+  const id1 = (link!.data as any).image.id;
+  const id2 = (link2!.data as any).image.id;
+  db.deleteGreetingImage = async (id: number) => {
+    const index = db.rows.findIndex((row: any) => row.id === id);
+    if (index < 0) return null;
+    return db.rows.splice(index, 1)[0];
+  };
+  const res = await handleGreetingApi({
+    method: 'POST', pathname: '/api/greeting/delete-batch', query: new URLSearchParams(),
+    body: { ids: [id1, id2, id1, 99999] },
+    bot: {} as any, db, log: logger,
+  });
+  assert.equal(res!.status, 200);
+  const payload = res!.data as any;
+  assert.equal(payload.deleted, 2, '重复 id 不重复删');
+  assert.equal(payload.failed.length, 1);
+  assert.equal(payload.failed[0].id, 99999);
+  assert.equal(db.rows.length, 0);
+});

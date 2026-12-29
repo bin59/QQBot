@@ -1,6 +1,6 @@
 {
   "name": "local-qqbot-bridge",
-  "version": "2.85.36",
+  "version": "2.85.37",
   "private": true,
   "description": "Local QQ bot bridge for the official QQ Bot Open Platform (WebSocket)",
   "scripts": {

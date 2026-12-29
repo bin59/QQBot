@@ -160,7 +160,7 @@
     var picked = galPicked[row.id] ? ' checked' : '';
     return '<div class="gal-card' + (off ? ' off' : '') + (galPicked[row.id] ? ' picked' : '') + '" data-card-id="' + row.id + '">'
       + '<div class="gal-shot">' + galThumbHtml(row)
-      + '<label class="gal-pick-box" title="勾选后可批量缓存到磁盘"><input type="checkbox" class="gal-pick" data-id="' + row.id + '"' + picked + '></label>'
+      + '<label class="gal-pick-box" title="勾选后可批量缓存到磁盘或删除"><input type="checkbox" class="gal-pick" data-id="' + row.id + '"' + picked + '></label>'
       + '<span class="gal-badge' + (off ? ' gone' : '') + '">' + (row.isOfficial ? '📦 官方 · ' : '') + (mtLabel !== '图片' ? mtLabel + ' · ' : '') + kindLabel + (off ? ' · 已停用' : '') + '</span></div>'
       + '<div class="gal-meta"><b>' + dims + '</b>' + big + '<br>' + used
       + galExpiryText(row)
@@ -336,6 +336,21 @@
   if ($('galCachePicked')) $('galCachePicked').onclick = function () {
     var ids = Object.keys(galPicked).filter(function (k) { return galPicked[k]; }).map(Number).filter(function (n) { return n > 0; });
     cacheGalleryRows(ids, $('galCachePicked'));
+  };
+  if ($('galDeletePicked')) $('galDeletePicked').onclick = async function () {
+    var ids = Object.keys(galPicked).filter(function (k) { return galPicked[k]; }).map(Number).filter(function (n) { return n > 0; });
+    if (!ids.length) { showAlert('先勾选要删除的条目'); return; }
+    if (!await uiConfirm('删除选中的 ' + ids.length + ' 条图库条目？\n本地上传的会连磁盘文件一起删掉，删掉后无法恢复；外链只删图库登记。\n确定删除吗？')) return;
+    var btn = $('galDeletePicked');
+    btn.disabled = true;
+    try {
+      var data = await api('/api/greeting/delete-batch', { method: 'POST', body: JSON.stringify({ ids: ids }) });
+      ids.forEach(function (id) { delete galPicked[String(id)]; });
+      galUpdatePicked();
+      showAlert('已删除 ' + (data.deleted || 0) + ' 条' + ((data.failed && data.failed.length) ? '，失败 ' + data.failed.length + ' 条' : ''), data.failed && data.failed.length ? 'err' : '');
+      loadGallery();
+    } catch (error) { showAlert(error.message, 'err'); }
+    btn.disabled = false;
   };
 
   $('galFile').onchange = function (event) { uploadGalleryFiles(event.target.files); };
