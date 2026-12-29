@@ -69,19 +69,24 @@ export function registerPopularFeatures(router: Router, db: BotDatabase): void {
       const today = shanghaiDate();
       const before = await db.getCheckin(key);
       const result = await db.checkin(key, ctx.authorName, today, previousDate(today));
-      const record = await db.getCheckin(key);
+      const [record, unified] = await Promise.all([
+        db.getCheckin(key),
+        db.persistent !== false && typeof db.getUnifiedPoints === 'function' ? db.getUnifiedPoints(ctx.userOpenid) : Promise.resolve(null),
+      ]);
       // 只有今天第一次签到才算加分，重复签到不刷好感
       const favor = before?.last === today ? null : await grantBotFavor(db, ctx, FAVOR_RULES.checkin, 'checkin');
       const note = favorGainNote(favor);
       if (!record) return `# 签到\n\n> ${result}${note ? `\n\n${note}` : ''}`;
+      const totalPoints = unified?.points ?? record.points;
       const lines = [
         '# ✅ 今日签到',
         '',
         `**${record.name || ctx.authorName}** 连续 **${record.streak}** 天`,
         '',
-        `- 当前积分：**${record.points}**`,
+        `- 总积分：**${totalPoints}**`,
         `- 累计签到：**${record.total}** 次`,
       ];
+      if (unified && unified.points !== record.points) lines.push(`- 当前场景积分：**${record.points}**`);
       if (note) lines.push('', note);
       lines.push('', `> ${result}`);
       return lines.join('\n');
@@ -97,10 +102,12 @@ export function registerPopularFeatures(router: Router, db: BotDatabase): void {
       const pageSize = 10;
       const page = Math.max(1, Number(rawArgs.trim()) || 1);
       const [top, total] = await Promise.all([
-        db.getCheckins(pageSize, (page - 1) * pageSize),
-        db.countCheckins(),
+        db.persistent !== false && typeof db.listUnifiedCheckins === 'function'
+          ? db.listUnifiedCheckins(pageSize, (page - 1) * pageSize)
+          : db.getCheckins(pageSize, (page - 1) * pageSize),
+        db.persistent !== false && typeof db.countUnifiedCheckins === 'function' ? db.countUnifiedCheckins() : db.countCheckins(),
       ]);
-      if (total === 0) return '# 积分榜\n\n还没有人签到，抢个头名？';
+      if (total === 0) return '# 积分榜\n\n还没有人签到或钓鱼获得积分，抢个头名？';
       const pages = Math.max(1, Math.ceil(total / pageSize));
       if (top.length === 0) return `没有第 ${page} 页了，一共 ${pages} 页`;
       const medals = ['🥇', '🥈', '🥉'];
@@ -127,7 +134,7 @@ export function registerPopularFeatures(router: Router, db: BotDatabase): void {
       const key = `${ctx.scene}:${ctx.userOpenid}`;
       const [record, unified] = await Promise.all([
         db.getCheckin(key),
-        typeof db.getUnifiedPoints === 'function'
+        db.persistent !== false && typeof db.getUnifiedPoints === 'function'
           ? db.getUnifiedPoints(ctx.userOpenid).catch(() => null)
           : Promise.resolve(null),
       ]);
@@ -139,6 +146,7 @@ export function registerPopularFeatures(router: Router, db: BotDatabase): void {
         '',
         `- 总积分：**${unified?.points ?? record?.points ?? 0}**`,
         `- 当前场景积分：**${record?.points ?? 0}**`,
+        `- 其中钓鱼积分：**${unified?.fishPoints ?? 0}**`,
         `- 连续签到：**${record?.streak ?? 0}** 天`,
         `- 累计签到：**${record?.total ?? 0}** 次`,
         '',

@@ -176,7 +176,7 @@ test('钓鱼积分就是签到积分：两份收入进同一个账户', async ()
   assert.ok(gained > 0, '钓鱼应该加分');
   assert.equal(mem.point(), 50 + gained);
   assert.equal(mem.fishPoint(), gained, '钓鱼收入要单独记一份来源，供经验折算');
-  assert.match(String(result), new RegExp(`当前积分 ${50 + gained}`));
+  assert.match(String(result), new RegExp(`总积分 ${50 + gained}`));
   assert.match(String(result), new RegExp(`今日 1/${FISH_DAILY_LIMIT} 次`));
   // 游戏数据里不再单独存 coins
   assert.equal(mem.data().coins, undefined);

@@ -374,7 +374,7 @@ export async function postApiMemberProfile(this: LocalHttpServer, ctx: RouteCont
 export async function getApiMemberExportcsv(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
   const { req, res, url, method } = ctx;
         const members = await this.bot.db.getMembers(0, 'messages');
-        const header = ['群昵称', 'QQ号', 'QQ名字', '场景', '所在群', '群数', '在群数', '已退群数', '状态', '消息数', '签到积分', '连续签到', 'MC绑定数', '命令数', '违规数', '首次出现', '最近出现', '备注', '标签', '收藏'];
+        const header = ['群昵称', 'QQ号', 'QQ名字', '场景', '所在群', '群数', '在群数', '已退群数', '状态', '消息数', '总积分', '连续签到', 'MC绑定数', '命令数', '违规数', '首次出现', '最近出现', '备注', '标签', '收藏'];
         const lines = [header.join(',')];
         for (const member of members) {
           lines.push([

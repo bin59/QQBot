@@ -174,7 +174,7 @@ export async function listGroupMemberProfiles(this: Database, groupOpenid: strin
                         FROM ${this.t('mc_bindings')} b WHERE b.\`qq_openid\` = mg.\`openid\`), '') AS \`gameNames\`
        FROM ${this.t('member_groups')} mg
        LEFT JOIN ${this.t('members')} m ON m.\`openid\` = mg.\`openid\`
-       LEFT JOIN ${this.t('checkins')} c ON c.\`key\` = CONCAT('group:', mg.\`openid\`)
+       LEFT JOIN (${this.unifiedCheckinSql()}) c ON c.\`openid\` = mg.\`openid\`
        WHERE mg.\`group_openid\` = ?
        ORDER BY mg.\`in_group\` DESC, mg.\`last_seen\` DESC
        LIMIT 5000`,

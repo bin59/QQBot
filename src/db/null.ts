@@ -111,14 +111,19 @@ import {
 export class NullDatabase {
   readonly persistent = false;
   async init(): Promise<number> { return 0; }
+  unifiedCheckinSql(): string { return ''; }
   async getCheckin(): Promise<CheckinRow | null> { return null; }
   async getCheckins(): Promise<CheckinRow[]> { return []; }
   async countCheckins(): Promise<number> { return 0; }
   async spendCheckinPoints(): Promise<boolean> { return false; }
-  async getUnifiedPoints(): Promise<{ points: number; entries: Array<{ key: string; points: number }> }> {
-    return { points: 0, entries: [] };
+  async getUnifiedPoints(): Promise<{ points: number; fishPoints: number; entries: Array<{ key: string; points: number }> }> {
+    return { points: 0, fishPoints: 0, entries: [] };
   }
+  async getUnifiedCheckin(): Promise<CheckinRow | null> { return null; }
+  async listUnifiedCheckins(): Promise<CheckinRow[]> { return []; }
+  async countUnifiedCheckins(): Promise<number> { return 0; }
   async spendUnifiedPoints(): Promise<boolean> { return false; }
+  async spendTotalPoints(): Promise<boolean> { return false; }
   async addCheckinPoints(): Promise<number> { return 0; }
   async checkin(): Promise<string> { return '数据库未启用'; }
   async resetCheckins(): Promise<void> {}

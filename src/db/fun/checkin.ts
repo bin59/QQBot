@@ -8,6 +8,8 @@ import type { Database } from '../../db';
 /** 同一 openid 在群聊 / 私聊 / 旧账户下的所有积分合计（总积分）。 */
 export interface UnifiedPoints {
   points: number;
+  /** 其中来自钓鱼的累计积分（仅作来源展示，已包含在 points 内） */
+  fishPoints: number;
   entries: PointEntry[];
 }
 
@@ -88,12 +90,32 @@ export async function spendCheckinPoints(this: Database, key: string, amount: nu
     return result.affectedRows > 0;
   }
 
+/** `bot_checkins.key` 去掉 scene 前缀后的 openid 表达式（与南瓜币汇总口径一致）。 */
+const CHECKIN_OPENID_SQL = `CASE WHEN LOCATE(':', \`key\`) > 0 THEN SUBSTRING(\`key\`, LOCATE(':', \`key\`) + 1) ELSE \`key\` END`;
+
+/**
+ * 按 openid 汇总所有积分账户的子查询（签到 / 钓鱼 / 游戏 / 活动、群聊 / 私聊全部累加）。
+ * 供群友档案、积分榜、排名等列表直接 JOIN，避免只取某一账户而漏掉钓鱼积分。
+ */
+export function unifiedCheckinSql(this: Database): string {
+    return `SELECT ${CHECKIN_OPENID_SQL} AS \`openid\`,
+                   SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(\`name\`, '') ORDER BY \`updated_at\` DESC SEPARATOR '|'), '|', 1) AS \`name\`,
+                   MAX(DATE_FORMAT(\`last_date\`, '%Y-%m-%d')) AS \`last\`,
+                   MAX(\`streak\`) AS \`streak\`,
+                   SUM(\`total\`) AS \`total\`,
+                   SUM(\`points\`) AS \`points\`,
+                   SUM(COALESCE(\`spent_points\`, 0)) AS \`spentPoints\`,
+                   SUM(COALESCE(\`fish_points\`, 0)) AS \`fishPoints\`
+            FROM ${this.t('checkins')}
+            GROUP BY ${CHECKIN_OPENID_SQL}`;
+  }
+
 /** 取某人所有积分账户（群聊 / 私聊 / 旧裸 key）的总积分与明细。 */
 export async function getUnifiedPoints(this: Database, openid: string): Promise<UnifiedPoints> {
     const id = String(openid ?? '').trim();
-    if (!id) return { points: 0, entries: [] };
+    if (!id) return { points: 0, fishPoints: 0, entries: [] };
     const rows = await this.q<RowDataPacket[]>(
-      `SELECT \`key\`, \`points\` FROM ${this.t('checkins')}
+      `SELECT \`key\`, \`points\`, COALESCE(\`fish_points\`, 0) AS \`fishPoints\` FROM ${this.t('checkins')}
        WHERE \`key\` IN (?, ?, ?) AND \`points\` > 0 ORDER BY \`key\``,
       [id, `group:${id}`, `c2c:${id}`],
     );
@@ -101,7 +123,79 @@ export async function getUnifiedPoints(this: Database, openid: string): Promise<
       key: String(row.key ?? ''),
       points: Math.max(0, Math.trunc(Number(row.points) || 0)),
     })).filter((entry) => entry.key && entry.points > 0);
-    return { points: entries.reduce((sum, entry) => sum + entry.points, 0), entries };
+    const fishPoints = rows.reduce((sum, row) => sum + Math.max(0, Math.trunc(Number(row.fishPoints) || 0)), 0);
+    return { points: entries.reduce((sum, entry) => sum + entry.points, 0), fishPoints, entries };
+  }
+
+/** 取某人的总积分档案（CheckinRow 形态，points / spentPoints / fishPoints / streak / total 均为汇总口径）。 */
+export async function getUnifiedCheckin(this: Database, openid: string): Promise<CheckinRow | null> {
+    const id = String(openid ?? '').trim();
+    if (!id) return null;
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT * FROM (${this.unifiedCheckinSql()}) u WHERE u.\`openid\` = ? LIMIT 1`,
+      [id],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      key: `group:${id}`,
+      name: String(row.name ?? ''),
+      last: row.last ? String(row.last) : null,
+      streak: Number(row.streak ?? 0),
+      total: Number(row.total ?? 0),
+      points: Number(row.points ?? 0),
+      spentPoints: Number(row.spentPoints ?? 0),
+      fishPoints: Number(row.fishPoints ?? 0),
+    };
+  }
+
+/** 按总积分排序的全站积分榜（按 openid 汇总，分页）。 */
+export async function listUnifiedCheckins(this: Database, limit = 100, offset = 0): Promise<CheckinRow[]> {
+    const size = Math.max(1, Math.min(100_000, Math.trunc(limit)));
+    const skip = Math.max(0, Math.trunc(offset));
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT u.\`openid\`, u.\`name\`, u.\`last\`, u.\`streak\`, u.\`total\`,
+              u.\`points\`, u.\`spentPoints\`, u.\`fishPoints\`
+       FROM (${this.unifiedCheckinSql()}) u
+       ORDER BY u.\`points\` DESC, u.\`total\` DESC LIMIT ${size} OFFSET ${skip}`,
+    );
+    return rows.map((row) => ({
+      key: String(row.openid ?? ''),
+      name: String(row.name ?? ''),
+      last: row.last ? String(row.last) : null,
+      streak: Number(row.streak ?? 0),
+      total: Number(row.total ?? 0),
+      points: Number(row.points ?? 0),
+      spentPoints: Number(row.spentPoints ?? 0),
+      fishPoints: Number(row.fishPoints ?? 0),
+    }));
+  }
+
+/** 总积分榜人数（按 openid 去重后的账户数）。 */
+export async function countUnifiedCheckins(this: Database): Promise<number> {
+    const rows = await this.q<RowDataPacket[]>(
+      `SELECT COUNT(*) AS \`count\` FROM (${this.unifiedCheckinSql()}) u`,
+    );
+    return Number(rows[0]?.count ?? 0);
+  }
+
+/** 按总积分原子扣除指定分数：自动分摊到该 openid 名下各账户，余额不足返回 false。 */
+export async function spendTotalPoints(this: Database, openid: string, amount: number): Promise<boolean> {
+    const value = Math.trunc(Number(amount) || 0);
+    if (value <= 0) return true;
+    const unified = await this.getUnifiedPoints(openid);
+    if (unified.points < value) return false;
+    let remain = value;
+    const plan: PointEntry[] = [];
+    for (const entry of unified.entries) {
+      const take = Math.min(entry.points, remain);
+      if (take > 0) {
+        plan.push({ key: entry.key, points: take });
+        remain -= take;
+      }
+      if (remain <= 0) break;
+    }
+    return remain === 0 ? this.spendUnifiedPoints(plan) : false;
   }
 
 /**
@@ -148,9 +242,11 @@ export async function spendUnifiedPoints(this: Database, entries: PointEntry[]):
 
 /** 原子签到：同一天重复签到只返回提示，不重复加分。 */
 export async function checkin(this: Database, key: string, name: string, today: string, previous: string): Promise<string> {
+    const openid = key.includes(':') ? key.slice(key.indexOf(':') + 1) : key;
     const existing = await this.getCheckin(key);
     if (existing?.last === today) {
-      return `今天已经签过啦，连续 ${existing.streak} 天，累计 ${existing.points} 分`;
+      const unified = await this.getUnifiedPoints(openid);
+      return `今天已经签过啦，连续 ${existing.streak} 天，总积分 ${unified.points} 分`;
     }
     const streak = existing?.last === previous ? (existing?.streak ?? 0) + 1 : 1;
     const total = (existing?.total ?? 0) + 1;
@@ -163,7 +259,8 @@ export async function checkin(this: Database, key: string, name: string, today: 
          \`streak\`=VALUES(\`streak\`), \`total\`=VALUES(\`total\`), \`points\`=VALUES(\`points\`)`,
       [key, name, today, streak, total, points],
     );
-    return `签到成功！连续 ${streak} 天，获得 +${gained} 分，累计 ${points} 分`;
+    const unified = await this.getUnifiedPoints(openid);
+    return `签到成功！连续 ${streak} 天，获得 +${gained} 分，总积分 ${unified.points} 分`;
   }
 
 export async function resetCheckins(this: Database): Promise<void> {

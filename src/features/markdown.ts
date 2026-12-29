@@ -92,8 +92,12 @@ const CHECKIN: MarkdownTemplate = {
   title: '签到卡片',
   description: '读你的真实签到记录，做成卡片',
   build: async ({ key, name, db, now }) => {
-    const record = await db.getCheckin(key);
-    if (!record) {
+    const openid = String(key ?? '').includes(':') ? String(key).slice(String(key).indexOf(':') + 1) : String(key ?? '');
+    const [record, unified] = await Promise.all([
+      db.getCheckin(key),
+      db.persistent !== false && typeof db.getUnifiedCheckin === 'function' ? db.getUnifiedCheckin(openid) : Promise.resolve(null),
+    ]);
+    if (!record && !unified) {
       return [
         '# 还没签到 咕',
         '',
@@ -102,14 +106,15 @@ const CHECKIN: MarkdownTemplate = {
         `> 现在的时间：${dateOf(now)}`,
       ].join('\n');
     }
+    const total = unified?.points ?? record?.points ?? 0;
     return [
       '# ✅ 签到卡片',
       '',
-      `**${record.name || name}** 的签到记录`,
+      `**${record?.name || unified?.name || name}** 的签到记录`,
       '',
-      `- 当前积分：**${record.points}**`,
-      `- 连续签到：**${record.streak}** 天`,
-      `- 累计签到：**${record.total}** 次`,
+      `- 总积分：**${total}**`,
+      `- 连续签到：**${record?.streak ?? unified?.streak ?? 0}** 天`,
+      `- 累计签到：**${record?.total ?? unified?.total ?? 0}** 次`,
       '',
       `> 数据来自 bot_checkins · ${dateOf(now)}`,
     ].join('\n');
@@ -120,15 +125,17 @@ const RANK: MarkdownTemplate = {
   key: 'rank',
   aliases: ['排行', '积分榜'],
   title: '积分榜',
-  description: '取签到表前 5 名，金银铜牌排版',
+  description: '取总积分榜前 5 名，金银铜牌排版',
   build: async ({ db }) => {
-    const top = await db.getCheckins();
-    if (top.length === 0) return '# 积分榜\n\n还没有人签到，抢个头名？';
+    const top = db.persistent !== false && typeof db.listUnifiedCheckins === 'function'
+      ? await db.listUnifiedCheckins(5)
+      : await db.getCheckins(5);
+    if (top.length === 0) return '# 积分榜\n\n还没有人签到或钓鱼获得积分，抢个头名？';
     const medals = ['🥇', '🥈', '🥉', '4.', '5.'];
     const lines = top
       .slice(0, 5)
-      .map((row, index) => `${medals[index]} **${row.name}** — ${row.points} 分（连续 ${row.streak} 天）`);
-    return ['# 🏆 南瓜币积分榜', '', ...lines, '', '> 发 `/签到` 每天都能往上爬一点'].join('\n');
+      .map((row, index) => `${medals[index]} **${row.name || row.key}** — ${row.points} 分（连续 ${row.streak} 天）`);
+    return ['# 🏆 总积分榜', '', ...lines, '', '> 签到、钓鱼、游戏与活动积分统一累加'].join('\n');
   },
 };
 

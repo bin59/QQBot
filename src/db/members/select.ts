@@ -135,7 +135,7 @@ export function memberSelectSql(this: Database): string {
                    COALESCE(gg.\`kickedGroups\`, 0) AS \`kickedGroups\`,
                    COALESCE(gg.\`lastSpeakAt\`, '') AS \`lastSpeakAt\`
             FROM ${this.t('members')} m
-            LEFT JOIN ${this.t('checkins')} c ON c.\`key\` = CONCAT(m.\`scene\`, ':', m.\`openid\`)
+            LEFT JOIN (${this.unifiedCheckinSql()}) c ON c.\`openid\` = m.\`openid\`
             LEFT JOIN (SELECT \`qq_openid\`, COUNT(*) AS \`bindingCount\` FROM ${this.t('mc_bindings')} GROUP BY \`qq_openid\`) b
               ON b.\`qq_openid\` = m.\`openid\`
             LEFT JOIN (SELECT \`user_openid\`, COUNT(*) AS \`commandCount\` FROM ${this.t('command_usage')} GROUP BY \`user_openid\`) u

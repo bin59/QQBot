@@ -2,6 +2,12 @@
 
 ## 2.85.32 (2026-12-29)
 
+- **补齐所有积分展示与消费的总积分口径**（修复「有的只显示签到积分、看不到钓鱼积分」）：
+  - 新增 `unifiedCheckinSql` / `getUnifiedCheckin` / `listUnifiedCheckins` / `countUnifiedCheckins` / `spendTotalPoints`，按 openid 汇总 `bot_checkins` 所有账户（群聊 / 私聊 / 旧裸 key）的 `points`、`spent_points`、`fish_points`、`streak`、`total`、`last`。
+  - 群友档案列表与详情、群成员列表、CSV 导出、`/积分榜`、`/签到`、`/我的战绩`、`/钓鱼`、签到卡片与积分榜 Markdown 模板全部改为总积分；`/我的积分` 额外显示钓鱼积分来源。
+  - `/抽卡`、`/转盘`、`/押注` 改为按总积分校验并原子跨账户扣分（`spendTotalPoints`），避免显示总积分却报余额不足。
+  - 补 1 条测试（总积分档案 / 排行榜 / 跨账户分摊扣分），全量 **593/593**（另有 3 条跳过）。
+
 - **统一总积分 + 南瓜币逐人兑换与 @ 通知**：
   - 签到 / 钓鱼 / 抽卡 / 转盘 / 赛马 / 成就 / 海龟汤 / 公会战等全部进同一份 `bot_checkins.points`；兑换榜按 openid 汇总群聊与私聊所有积分账户为「总积分」，不再只取单一账户。
   - 新增 `getUnifiedPoints` / `spendUnifiedPoints`（事务 `FOR UPDATE` 原子扣多个账户），发币失败按账户明细原样退回；`listPumpkinGroupBindings` 同步改为总积分汇总。

@@ -25,9 +25,16 @@ export function registerWheel(router: Router, db: BotDatabase): void {
       const key = checkinKeyOf(ctx);
       const used = await db.countWheelToday(ctx.userOpenid, day).catch(() => 0);
       if (used >= WHEEL_DAILY_LIMIT) return `今天已经转过 ${WHEEL_DAILY_LIMIT} 次啦，明天再来～`;
-      const points = Number((await db.getCheckin(key).catch(() => null))?.points ?? 0);
+      const unified = db.persistent !== false && typeof db.getUnifiedPoints === 'function'
+        ? await db.getUnifiedPoints(ctx.userOpenid).catch(() => null)
+        : null;
+      const points = unified?.points ?? Number((await db.getCheckin(key).catch(() => null))?.points ?? 0);
       if (points < WHEEL_COST) return `积分不够呀（转一次要 ${WHEEL_COST} 积分，现在 ${points} 分，去 /签到 攒攒）`;
-      const paid = await db.spendCheckinPoints(key, WHEEL_COST).catch(() => false);
+      const paid = await Promise.resolve(
+        db.persistent !== false && typeof db.spendTotalPoints === 'function'
+          ? db.spendTotalPoints(ctx.userOpenid, WHEEL_COST)
+          : db.spendCheckinPoints(key, WHEEL_COST),
+      ).catch(() => false);
       if (!paid) return '积分不够呀…';
       const prize = spinWheel();
       let effect = '';
@@ -46,8 +53,11 @@ export function registerWheel(router: Router, db: BotDatabase): void {
         openid: ctx.userOpenid, name: ctx.authorName || '', prize: prize.label,
         delta: (prize.points ?? 0) - WHEEL_COST, day,
       }).catch(() => {});
-      const after = Number((await db.getCheckin(key).catch(() => null))?.points ?? 0);
-      return `🎰 幸运转盘转起来……\n${effect}\n花了 ${WHEEL_COST} 积分 · 今日第 ${used + 1}/${WHEEL_DAILY_LIMIT} 次 · 现在还有 ${after} 积分`;
+      const afterUnified = db.persistent !== false && typeof db.getUnifiedPoints === 'function'
+        ? await db.getUnifiedPoints(ctx.userOpenid).catch(() => null)
+        : null;
+      const after = afterUnified?.points ?? Number((await db.getCheckin(key).catch(() => null))?.points ?? 0);
+      return `🎰 幸运转盘转起来……\n${effect}\n花了 ${WHEEL_COST} 积分 · 今日第 ${used + 1}/${WHEEL_DAILY_LIMIT} 次 · 现在还有 ${after} 总积分`;
     },
   });
 

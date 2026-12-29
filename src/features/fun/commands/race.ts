@@ -85,9 +85,16 @@ export function registerRace(router: Router, db: BotDatabase): void {
       const existing = await db.getRaceBetOf(day, ctx.userOpenid).catch(() => null);
       if (existing) return `今天已经押过啦（${existing.horse} 号 ${existing.stake} 分），20:00 开奖见分晓～`;
       const key = checkinKeyOf(ctx);
-      const points = Number((await db.getCheckin(key).catch(() => null))?.points ?? 0);
+      const unified = db.persistent !== false && typeof db.getUnifiedPoints === 'function'
+        ? await db.getUnifiedPoints(ctx.userOpenid).catch(() => null)
+        : null;
+      const points = unified?.points ?? Number((await db.getCheckin(key).catch(() => null))?.points ?? 0);
       if (points < stake) return `积分不够呀（现在 ${points} 分，押注要 ${stake} 分，去 /签到 攒攒）`;
-      const ok = await db.spendCheckinPoints(key, stake).catch(() => false);
+      const ok = await Promise.resolve(
+        db.persistent !== false && typeof db.spendTotalPoints === 'function'
+          ? db.spendTotalPoints(ctx.userOpenid, stake)
+          : db.spendCheckinPoints(key, stake),
+      ).catch(() => false);
       if (!ok) return '积分不够呀…';
       const horseInfo = race.horses.find((item) => item.id === horse)!;
       try {

@@ -191,10 +191,10 @@ export async function getMemberDetail(this: Database, openid: string, scene = ''
       }
     }
 
-    const checkin = await this.getCheckin(`${scene}:${openid}`);
+    const checkin = await this.getUnifiedCheckin(openid);
     const rankRows = checkin
       ? await this.q<RowDataPacket[]>(
-          `SELECT COUNT(*) + 1 AS \`rank\` FROM ${this.t('checkins')} WHERE \`points\` > ?`,
+          `SELECT COUNT(*) + 1 AS \`rank\` FROM (${this.unifiedCheckinSql()}) u WHERE u.\`points\` > ?`,
           [checkin.points],
         )
       : [];

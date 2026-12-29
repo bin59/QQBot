@@ -379,3 +379,63 @@ test('数据库原子扣多账户总积分：任一账户不足则整体回滚�
     await (db as any).pool.end();
   }
 });
+
+test('总积分档案与排行榜按 openid 汇总所有账户（含钓鱼积分），并自动分摊扣分', async () => {
+  const config = loadConfig({ dryRun: true }, { ...process.env, QQBOT_DB_ENABLED: 'false' });
+  const db = new Database(config, new Logger('error'));
+  const balances = new Map<string, { key: string; name: string; points: number; spent_points: number; fish_points: number; streak: number; total: number; last_date: string }>([
+    ['group:U1', { key: 'group:U1', name: '南瓜', points: 20, spent_points: 0, fish_points: 12, streak: 3, total: 5, last_date: '2026-12-28' }],
+    ['c2c:U1', { key: 'c2c:U1', name: '南瓜', points: 8, spent_points: 2, fish_points: 5, streak: 1, total: 2, last_date: '2026-12-29' }],
+  ]);
+  const unifiedRow = {
+    openid: 'U1', name: '南瓜', points: 28, spentPoints: 2, fishPoints: 17,
+    streak: 3, total: 7, last: '2026-12-29',
+  };
+  (db as any).q = async (sql: string, params: any[] = []) => {
+    if (sql.includes('COUNT(*)')) return [{ count: 1 }];
+    if (sql.includes('GROUP BY')) return [unifiedRow];
+    if (sql.includes('IN (?, ?, ?)')) {
+      return [...balances.values()].filter((row) => params.includes(row.key));
+    }
+    return [];
+  };
+  (db as any).pool.getConnection = async () => ({
+    beginTransaction: async () => {},
+    query: async (sql: string, params: any[] = []) => {
+      if (sql.includes('FOR UPDATE')) {
+        return [[...balances.values()].filter((row) => params.includes(row.key)).map((row) => ({ key: row.key, points: row.points })), []];
+      }
+      if (sql.includes('UPDATE')) {
+        const row = balances.get(String(params[2]));
+        if (row) row.points -= Number(params[0]);
+        return [{ affectedRows: 1 }, []];
+      }
+      return [[], []];
+    },
+    commit: async () => {},
+    rollback: async () => {},
+    release: () => {},
+  });
+  try {
+    const profile = await db.getUnifiedCheckin('U1');
+    assert.equal(profile?.points, 28);
+    assert.equal(profile?.fishPoints, 17);
+    assert.equal(profile?.streak, 3);
+    assert.equal(profile?.total, 7);
+    assert.equal(profile?.last, '2026-12-29');
+
+    const board = await db.listUnifiedCheckins(10);
+    assert.equal(board.length, 1);
+    assert.equal(board[0]!.points, 28);
+    assert.equal(await db.countUnifiedCheckins(), 1);
+
+    // 总积分 28：扣 25 分时跨 group:/c2c: 两个账户自动分摊（20 + 5）
+    assert.equal(await db.spendTotalPoints('U1', 25), true);
+    assert.equal(balances.get('group:U1')!.points, 0);
+    assert.equal(balances.get('c2c:U1')!.points, 3);
+    assert.equal(await db.spendTotalPoints('U1', 10), false);
+    assert.equal(balances.get('c2c:U1')!.points, 3);
+  } finally {
+    await (db as any).pool.end();
+  }
+});

@@ -196,6 +196,9 @@ export function registerGameCommands(router: Router, db: BotDatabase): void {
       const total = await db.addCheckinPoints(
         `${ctx.scene}:${ctx.userOpenid}`, ctx.authorName, fish.score, 'fish',
       );
+      const unified = db.persistent !== false && typeof db.getUnifiedPoints === 'function'
+        ? await db.getUnifiedPoints(ctx.userOpenid).catch(() => null)
+        : null;
       const usedToday = fishDailyLimit - remaining + 1;
       await writeData(db, ctx.userOpenid, {
         ...data,
@@ -208,7 +211,7 @@ export function registerGameCommands(router: Router, db: BotDatabase): void {
       const favor = await grantBotFavor(db, ctx, FAVOR_RULES.fish, 'fish');
       const note = favorGainNote(favor);
       return `🎣 ${ctx.authorName} 钓到了【${fish.name}】(${fish.rarity}) +${fish.score} 分\n` +
-        `累计 ${(data.fish ?? 0) + 1} 条，当前积分 ${total} · 今日 ${usedToday}/${fishDailyLimit} 次` +
+        `累计 ${(data.fish ?? 0) + 1} 条，总积分 ${unified?.points ?? total} · 今日 ${usedToday}/${fishDailyLimit} 次` +
         (note ? `\n${note}` : '');
     },
   });
@@ -226,12 +229,18 @@ export function registerGameCommands(router: Router, db: BotDatabase): void {
         return `今天的 ${gachaDailyLimit} 次抽卡机会已经用完了，明天再来吧～\n（每天 0 点重置）`;
       }
       const key = `${ctx.scene}:${ctx.userOpenid}`;
-      // 积分只有一份：签到和钓鱼都加到 bot_checkins.points
-      const points = Math.max(0, Number((await db.getCheckin(key))?.points ?? 0));
+      // 积分只有一份：签到和钓鱼都加到 bot_checkins.points，按 openid 汇总所有账户
+      const unified = db.persistent !== false && typeof db.getUnifiedPoints === 'function'
+        ? await db.getUnifiedPoints(ctx.userOpenid)
+        : { points: Math.max(0, Number((await db.getCheckin(key))?.points ?? 0)), entries: [] };
+      const points = unified.points;
       if (points < gachaCost) {
         return `抽卡要 ${gachaCost} 积分，你现在只有 ${points} 分。\n先去 /签到、/钓鱼 攒点积分吧～`;
       }
-      if (!(await db.spendCheckinPoints(key, gachaCost))) {
+      const paid = db.persistent !== false && typeof db.spendTotalPoints === 'function'
+        ? await db.spendTotalPoints(ctx.userOpenid, gachaCost)
+        : await db.spendCheckinPoints(key, gachaCost);
+      if (!paid) {
         // 并发下积分刚被花掉，这次不扣、不抽
         return '积分刚好被别的操作花掉了，再发一次试试～';
       }
@@ -332,10 +341,13 @@ export function registerGameCommands(router: Router, db: BotDatabase): void {
         .map(([name, count]) => `${name}×${count}`).join('、') || '无';
       const remaining = gachaRemaining(data, shanghaiDate(), gachaDailyLimit);
       const remainingFish = fishRemaining(data, shanghaiDate(), fishDailyLimit);
-      const points = Math.max(0, Number((await db.getCheckin(`${ctx.scene}:${ctx.userOpenid}`))?.points ?? 0));
+      const unified = db.persistent !== false && typeof db.getUnifiedPoints === 'function'
+        ? await db.getUnifiedPoints(ctx.userOpenid)
+        : null;
+      const points = unified?.points ?? Math.max(0, Number((await db.getCheckin(`${ctx.scene}:${ctx.userOpenid}`))?.points ?? 0));
       return [
         `# ${ctx.authorName} 的战绩`,
-        `钓鱼 ${data.fish ?? 0} 条 · 积分 ${points}（签到和钓鱼共用）`,
+        `钓鱼 ${data.fish ?? 0} 条 · 总积分 ${points}（签到和钓鱼共用）`,
         `最佳渔获：${data.bestFish ?? '暂无'}`,
         `今日钓鱼剩余：${remainingFish}/${fishDailyLimit} 次`,
         `今日抽卡剩余：${remaining}/${gachaDailyLimit} 次（每次 ${gachaCost} 积分）`,
