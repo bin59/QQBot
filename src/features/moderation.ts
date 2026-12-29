@@ -8,6 +8,7 @@ import { clampMuteSeconds, formatDateTime, MAX_MUTE_SECONDS, MIN_MUTE_SECONDS } 
 import { displayMember, resolveMemberTarget } from '../target';
 import { normalizeText } from '../text';
 import { formatAnnouncement, formatGroupState, formatUserInfo } from '../official';
+import { formatFloodTier, matchFloodTier, type FloodTier } from '../floodTiers';
 
 const DEFAULT_SETTING: Omit<ModSettingRow, 'groupOpenid' | 'updatedAt'> = {
   enabled: true, rateLimit: 20, repeatLimit: 5, action: 'warn', muteSeconds: 60, blacklistJson: '[]',
@@ -59,9 +60,16 @@ export function createModerationPlugin(db: BotDatabase, logger: Logger): Plugin 
 
         const now = Date.now();
         const userKey = `${ctx.targetOpenid}:${ctx.userOpenid}`;
-        const times = (rateBuckets.get(userKey) ?? []).filter((time) => now - time < 60_000);
+        const muteRule = bot.settings?.get?.().repeat;
+        const ruleOn = muteRule?.enabled === true;
+        const tiers: FloodTier[] = ruleOn ? (muteRule?.floodTiers ?? []) : [];
+        const maxWindowMs = Math.max(60_000, ...tiers.map((tier) => tier.minutes * 60_000));
+        // 记录最近一个最大窗口内的消息时间，分段规则按各自窗口再过滤
+        const times = (rateBuckets.get(userKey) ?? []).filter((time) => now - time < maxWindowMs);
         times.push(now);
         rateBuckets.set(userKey, times);
+        const oneMinCount = times.reduce((sum, time) => sum + (now - time < 60_000 ? 1 : 0), 0);
+        const floodTier = matchFloodTier(times, tiers, now);
 
         const repeatKey = userKey;
         const previous = repeats.get(repeatKey);
@@ -70,9 +78,7 @@ export function createModerationPlugin(db: BotDatabase, logger: Logger): Plugin 
           : { text: ctx.content, count: 1, last: now };
         repeats.set(repeatKey, repeat);
 
-        // 连续重复 / 触发关键词：全局参数优先，直接禁言，不受本群 warn/silent 设置影响。
-        const muteRule = bot.settings?.get?.().repeat;
-        const ruleOn = muteRule?.enabled === true;
+        // 连续重复 / 分段刷屏 / 触发关键词：全局参数优先，直接禁言，不受本群 warn/silent 设置影响。
         const repeatHit = ruleOn && repeat.count >= muteRule.repeatCount;
         const keywordHit = ruleOn
           ? (muteRule.keywords ?? []).find((word) => ctx.content.toLowerCase().includes(word.toLowerCase()))
@@ -80,13 +86,14 @@ export function createModerationPlugin(db: BotDatabase, logger: Logger): Plugin 
         const repeatWarn = repeat.count > setting.repeatLimit;
 
         const reasons: string[] = [];
-        if (times.length > setting.rateLimit) reasons.push(`1 分钟发 ${times.length} 条`);
+        if (oneMinCount > setting.rateLimit) reasons.push(`1 分钟发 ${oneMinCount} 条`);
+        if (floodTier) reasons.push(`分段刷屏：${formatFloodTier(floodTier)}`);
         if (repeatHit || repeatWarn) reasons.push(`连续重复 ${repeat.count} 次`);
         if (keywordHit) reasons.push(`触发关键词「${keywordHit}」`);
         const hit = parseBlacklist(setting.blacklistJson).find((word) => ctx.content.includes(word));
         if (hit) reasons.push(`黑名单词「${hit}」`);
         if (reasons.length === 0) return false;
-        const forcedMute = repeatHit || Boolean(keywordHit);
+        const forcedMute = repeatHit || Boolean(keywordHit) || Boolean(floodTier);
 
         // 处罚后重新计数，禁言失败时也不会连着几条都命中
         if (forcedMute) {
@@ -103,7 +110,8 @@ export function createModerationPlugin(db: BotDatabase, logger: Logger): Plugin 
 
         if (muted) {
           const seconds = clampMuteSeconds(
-            forcedMute ? (muteRule?.muteSeconds ?? setting.muteSeconds) : setting.muteSeconds,
+            floodTier ? floodTier.muteSeconds
+              : forcedMute ? (muteRule?.muteSeconds ?? setting.muteSeconds) : setting.muteSeconds,
           );
           const expireMs = now + seconds * 1000;
           const expire = new Date(expireMs).toISOString();

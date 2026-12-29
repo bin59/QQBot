@@ -87,7 +87,13 @@ test('本地台词可存库并读回，非法正则/空回复整批拒绝', asyn
 test('连续重复禁言：默认 5 次 / 300 秒，参数可改且越界拒绝', () => {
   const config = loadConfig({ dryRun: true });
   const defaults = defaultSettings(config);
-  assert.deepEqual(defaults.repeat, { enabled: true, repeatCount: 5, keywords: [], muteSeconds: 300 });
+  assert.deepEqual(defaults.repeat, {
+    enabled: true, repeatCount: 5, keywords: [], muteSeconds: 300,
+    floodTiers: [
+      { minutes: 3, count: 4, muteSeconds: 60 },
+      { minutes: 10, count: 6, muteSeconds: 300 },
+    ],
+  });
 
   const changed = applySettingsPatch(defaults, {
     repeat: { repeatCount: 3, keywords: '广告, 加群\n刷单，广告', muteSeconds: 600 },

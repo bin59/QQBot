@@ -3,6 +3,7 @@ import { DEFAULT_GUIDE_INTRO, DEFAULT_GUIDE_TITLE } from '../fun';
 import { parseSoupBlockInput } from '../soup';
 import { DEFAULT_WELCOME_GREETING, DEFAULT_WELCOME_IMAGE, DEFAULT_WELCOME_NOTES, DEFAULT_WELCOME_TITLE } from '../welcome';
 import { DEFAULT_POKE_SETTINGS, normalizePokeSettings, type PokeCategory } from '../poke';
+import { normalizeFloodTiers } from '../floodTiers';
 import { DEFAULT_BRIDGE_HEARTBEAT, DEFAULT_FUN_DIGEST_TIME, DEFAULT_REPEAT_SETTINGS, DEFAULT_WORDCLOUD_BLOCKED } from './types';
 import type { RuntimeSettings } from './types';
 import { asBool, asChatRules, asKeywordList, asMcBridgeServers, asNumber, asWordList } from './validators';
@@ -20,7 +21,7 @@ export function applySettingsPatch(
     chat: { ...current.chat },
     ai: { ...current.ai },
     games: { ...current.games },
-    repeat: { ...DEFAULT_REPEAT_SETTINGS, ...current.repeat },
+    repeat: { ...DEFAULT_REPEAT_SETTINGS, ...current.repeat, floodTiers: [...(current.repeat?.floodTiers ?? [])] },
     wordcloud: { blocked: [...(current.wordcloud?.blocked ?? DEFAULT_WORDCLOUD_BLOCKED)] },
     serverInfo: {
       groups: [...(current.serverInfo?.groups ?? [])],
@@ -176,6 +177,11 @@ export function applySettingsPatch(
   if (muteKeywords !== undefined) next.repeat.keywords = muteKeywords;
   const repeatMuteSeconds = asNumber(repeat.muteSeconds, '重复禁言秒数', MIN_MUTE_SECONDS, MAX_MUTE_SECONDS, errors);
   if (repeatMuteSeconds !== undefined) next.repeat.muteSeconds = repeatMuteSeconds;
+  if (repeat.floodTiers !== undefined) {
+    const parsed = normalizeFloodTiers(repeat.floodTiers, next.repeat.muteSeconds);
+    for (const message of parsed.errors) errors.push(message);
+    if (!parsed.errors.length) next.repeat.floodTiers = parsed.tiers;
+  }
 
   // ---- 词云屏蔽词 ----
   const blocked = asWordList(wordcloud.blocked, errors, '词云屏蔽词', Infinity, Infinity);

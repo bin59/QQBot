@@ -4614,6 +4614,15 @@ $$">独立公式</button>
                       />
                     </div>
                   </div>
+                  <div class="field" id="setFloodTiersField">
+                    <label>分段连续刷屏（同一人在 N 分钟内连发 ≥ M 条 → 禁言）</label>
+                    <div id="setFloodTiers" class="flood-tier-list"></div>
+                    <div class="btn-row" style="margin-top: 6px">
+                      <button class="btn sm" type="button" id="setFloodAddBtn">➕ 添加一段</button>
+                      <button class="btn sm" type="button" id="setFloodDemoBtn">载入示例（4条/3分、6条/10分）</button>
+                      <span class="hint">可加多段、随时改窗口 / 条数 / 禁言秒数；同时命中多段取窗口最长的一段；全部删掉即关闭分段规则</span>
+                    </div>
+                  </div>
                   <div class="field">
                     <label for="setMuteKeywords"
                       >触发关键词（可选，多个）</label

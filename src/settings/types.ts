@@ -3,6 +3,7 @@ import type { Config } from '../config';
 import { FISH_DAILY_LIMIT, GACHA_COST, GACHA_DAILY_LIMIT } from '../features/games';
 import { cloneDefaultChatRules, type ChatRuleSetting } from '../features/chatrules';
 import { DEFAULT_GUIDE_INTRO, DEFAULT_GUIDE_TITLE } from '../fun';
+import { DEFAULT_FLOOD_TIERS, type FloodTier } from '../floodTiers';
 import { DEFAULT_POKE_SETTINGS, normalizePokeSettings, type PokeSettings } from '../poke';
 
 import { DEFAULT_WELCOME_GREETING, DEFAULT_WELCOME_IMAGE, DEFAULT_WELCOME_NOTES, DEFAULT_WELCOME_TITLE } from '../welcome';
@@ -56,6 +57,8 @@ export interface RepeatSettings {
   keywords: string[];
   /** 命中后禁言秒数（默认 300 = 5 分钟，QQ 官方上限 30 天）。 */
   muteSeconds: number;
+  /** 分段连续刷屏规则：N 分钟内连发至少 M 条 → 禁言 muteSeconds 秒；空数组 = 不启用分段。 */
+  floodTiers: FloodTier[];
 }
 
 /** 词云统计参数：屏蔽词命中（相同或互相包含）的词不进热词榜。 */
@@ -251,6 +254,7 @@ export const SETTINGS_KEY = 'runtime';
 
 export const DEFAULT_REPEAT_SETTINGS: RepeatSettings = {
   enabled: true, repeatCount: 5, keywords: [], muteSeconds: 300,
+  floodTiers: DEFAULT_FLOOD_TIERS.map((tier) => ({ ...tier })),
 };
 
 /** 默认屏蔽的口水词：中文按双字切词，这些词几乎永远不是群里真正的热点。 */
@@ -272,7 +276,7 @@ export function defaultSettings(config: Config): RuntimeSettings {
     chat: { ...config.chat, rules: cloneDefaultChatRules() },
     ai: { ...config.ai },
     games: defaultGameSettings(),
-    repeat: { ...DEFAULT_REPEAT_SETTINGS },
+    repeat: { ...DEFAULT_REPEAT_SETTINGS, floodTiers: DEFAULT_REPEAT_SETTINGS.floodTiers.map((t) => ({ ...t })) },
     wordcloud: { blocked: [...DEFAULT_WORDCLOUD_BLOCKED] },
     serverInfo: { groups: [], mcsmUrl: '', mcItemsUrl: '' },
     mcBridge: { enabled: true, heartbeatSec: DEFAULT_BRIDGE_HEARTBEAT, servers: [] },

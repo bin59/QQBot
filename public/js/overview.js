@@ -12,6 +12,67 @@
     return s + '秒';
   }
 
+  // ---------- 分段连续刷屏：可增删多段、改窗口/条数/禁言秒数 ----------
+  var FLOOD_DEMO = [
+    { minutes: 3, count: 4, muteSeconds: 60 },
+    { minutes: 10, count: 6, muteSeconds: 300 }
+  ];
+
+  function floodRowHtml(tier, idx) {
+    return '<div class="flood-tier-row" data-flood-idx="' + idx + '">'
+      + '<span class="hint">第 ' + (idx + 1) + ' 段</span>'
+      + '<input type="number" class="flood-min" min="1" max="1440" value="' + esc(tier.minutes) + '" title="时间窗口（分钟）"> <span class="hint">分钟内连发</span>'
+      + '<input type="number" class="flood-cnt" min="2" max="200" value="' + esc(tier.count) + '" title="条数阈值"> <span class="hint">条 → 禁言</span>'
+      + '<input type="number" class="flood-sec" min="1" max="2592000" value="' + esc(tier.muteSeconds) + '" title="禁言秒数"> <span class="hint">秒</span>'
+      + '<button class="flood-tier-del" type="button" data-flood-del="' + idx + '" title="删除这一段">×</button></div>';
+  }
+
+  function renderFloodTiers(tiers) {
+    var box = $('setFloodTiers');
+    if (!box) return;
+    box.innerHTML = (tiers || []).map(floodRowHtml).join('')
+      || '<div class="hint">还没有分段规则（只有「连续重复」与「1 分钟频率」生效）</div>';
+  }
+
+  function collectFloodTiers() {
+    var box = $('setFloodTiers');
+    if (!box) return [];
+    return Array.prototype.slice.call(box.querySelectorAll('.flood-tier-row')).map(function (row) {
+      return {
+        minutes: Number(row.querySelector('.flood-min').value),
+        count: Number(row.querySelector('.flood-cnt').value),
+        muteSeconds: Number(row.querySelector('.flood-sec').value)
+      };
+    });
+  }
+
+  function pushFloodTier(tier) {
+    var list = collectFloodTiers();
+    if (list.length >= 10) { showAlert('最多添加 10 段', 'err'); return; }
+    list.push(tier);
+    renderFloodTiers(list);
+  }
+
+  function initFloodTiers() {
+    var box = $('setFloodTiers');
+    if (!box) return;
+    box.onclick = async function (event) {
+      var btn = event.target.closest('[data-flood-del]');
+      if (!btn) return;
+      var list = collectFloodTiers();
+      var idx = Number(btn.dataset.floodDel);
+      var t = list[idx];
+      if (!t) return;
+      if (!await uiConfirm('删除第 ' + (idx + 1) + ' 段（' + t.minutes + ' 分钟 ' + t.count + ' 条）？')) return;
+      list.splice(idx, 1);
+      renderFloodTiers(list);
+    };
+    var add = $('setFloodAddBtn');
+    if (add) add.onclick = function () { pushFloodTier({ minutes: 3, count: 4, muteSeconds: Number($('setRepeatMute').value) || 300 }); };
+    var demo = $('setFloodDemoBtn');
+    if (demo) demo.onclick = function () { renderFloodTiers(FLOOD_DEMO.map(function (t) { return Object.assign({}, t); })); };
+  }
+
   async function loadOverview() {
     try {
       var data = await api('/api/overview');
@@ -87,6 +148,7 @@
     $('setRepeatCount').value = String(s.repeat.repeatCount);
     $('setMuteKeywords').value = (s.repeat.keywords || []).join('\n');
     $('setRepeatMute').value = String(s.repeat.muteSeconds);
+    renderFloodTiers((s.repeat && s.repeat.floodTiers) || []);
     $('setWordcloudBlocked').value = ((s.wordcloud && s.wordcloud.blocked) || []).join('\n');
     if (data.customized) {
       state.textContent = '已自定义' + (data.updatedAt ? ' · ' + fmtSettingTime(data.updatedAt) + ' 修改' : '');
@@ -134,7 +196,8 @@
         enabled: $('setRepeatEnabled').value === '1',
         repeatCount: Number($('setRepeatCount').value),
         keywords: $('setMuteKeywords').value,
-        muteSeconds: Number($('setRepeatMute').value)
+        muteSeconds: Number($('setRepeatMute').value),
+        floodTiers: collectFloodTiers()
       },
       wordcloud: {
         blocked: $('setWordcloudBlocked').value
@@ -183,6 +246,7 @@
     }
   };
 
+  initFloodTiers();
   $('settingsReloadBtn').onclick = loadSettings;
   $('settingsResetBtn').onclick = async function () {
     if (!await uiConfirm('恢复成 .env / 代码里的默认值？当前自定义的参数会被覆盖。')) return;

@@ -1374,3 +1374,9 @@
   .act-opt-tags { display: flex; flex-wrap: wrap; gap: 4px; }
   .act-opt-tag { padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-size: 11px; }
   .act-signup-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+  /* 设置：分段连续刷屏 */
+  .flood-tier-list { display: flex; flex-direction: column; gap: 6px; }
+  .flood-tier-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .flood-tier-row input[type="number"] { width: 84px; flex: none; }
+  .flood-tier-row .flood-tier-del { border: 0; background: none; color: var(--red); cursor: pointer; padding: 0 4px; }
