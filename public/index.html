@@ -4728,7 +4728,9 @@ $$">独立公式</button>
           <h3 id="memberDrawerTitle">群友档案</h3>
           <div class="sub mono" id="memberDrawerSub">加载中…</div>
         </div>
-        <button class="btn sm" id="memberDrawerRefreshAvatar" style="margin-left: auto" title="调用官方用户资料接口刷新头像（需与机器人有好友关系）">🔄 刷新头像</button>
+        <button class="btn sm" id="memberDrawerUploadAvatar" style="margin-left: auto" title="从本机选一张图片作为该群友的头像（无需好友关系）">📷 上传头像</button>
+        <input type="file" id="memberAvatarFile" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
+        <button class="btn sm" id="memberDrawerRefreshAvatar" title="调用官方用户资料接口刷新头像（需与机器人有好友关系）">🔄 刷新头像</button>
         <button class="btn sm" id="memberDrawerClose">
           关闭 ✕
         </button>

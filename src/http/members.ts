@@ -18,7 +18,10 @@ import { handleFavorApi } from '../features/favorapi';
 import { handleFortuneApi } from '../features/fortuneapi';
 import { handleFunApi } from '../features/funapi';
 import { handleWelcomeApi } from '../features/welcomeapi';
-import { avatarCacheFile, avatarExtFromMime, avatarMimeFromBuffer, isValidAvatarUrl } from '../features/avatar';
+import { avatarCacheFile, avatarExtFromMime, avatarMimeFromBuffer, isValidAvatarUrl, isValidAvatarRef, isLocalAvatarRef, localAvatarFilePath, LOCAL_AVATAR_PREFIX, localAvatarBaseName } from '../features/avatar';
+import { compressImage } from '../imagecompress';
+import { imageSize } from '../imageSize';
+import { decodeBase64 } from '../features/greetingapi/helpers';
 import { handleSoupApi } from '../features/soupapi';
 import { isOfficialMembersDenied, OFFICIAL_MEMBERS_DENIED_HINT } from '../features/membersync';
 import { findKickCandidates, hasKickFilter, normalizeKickCriteria } from '../features/memberkick';
@@ -356,8 +359,14 @@ export async function getApiMemberAvatar(this: LocalHttpServer, ctx: RouteContex
   const openid = String(url.searchParams.get('openid') ?? '').trim().slice(0, 255);
   if (!openid) { json(res, 400, { ok: false, error: '缺少 openid' }); return; }
   const avatarUrl = await this.bot.db.getMemberAvatar(openid).catch(() => '');
-  if (!isValidAvatarUrl(avatarUrl)) { json(res, 404, { ok: false, error: '还没有头像' }); return; }
+  if (!isValidAvatarRef(avatarUrl)) { json(res, 404, { ok: false, error: '还没有头像' }); return; }
   const dir = path.join(process.cwd(), 'public', 'avatars');
+  if (isLocalAvatarRef(avatarUrl)) {
+    const manual = path.join(process.cwd(), 'public', localAvatarFilePath(avatarUrl));
+    if (!fs.existsSync(manual)) { json(res, 404, { ok: false, error: '手工头像文件丢了' }); return; }
+    await proxyMedia(req, res, { filePath: manual, filename: path.basename(manual) }, 'inline');
+    return;
+  }
   const probe = avatarCacheFile(avatarUrl);
   // 可能已有不同后缀的同哈希缓存
   const existing = ['png', 'jpg', 'gif', 'webp'].map((ext) => path.join(dir, `${probe.filename.slice(0, -probe.ext.length || undefined)}.${ext}`));
@@ -402,8 +411,39 @@ export async function postApiMemberAvatarRefresh(this: LocalHttpServer, ctx: Rou
     await this.bot.db.setMemberAvatar(openid, avatar);
     json(res, 200, { ok: true, avatar, url: signMediaUrl('/api/member/avatar', { openid }, this.bot.config.http.token) });
   } catch (error) {
-    json(res, 400, { ok: false, error: `刷新失败：${error instanceof Error ? error.message : String(error)}（40184001 = 无好友关系）` });
+    json(res, 400, { ok: false, error: `刷新失败：${error instanceof Error ? error.message : String(error)}（40184001 = 无好友关系，可改用「📷 上传头像」）` });
   }
+}
+
+/** 手工上传头像：base64 图片 → 校验真实格式 → 压到 200KB → 落盘 public/avatars/manual/ → 写入 bot_members.avatar。 */
+export async function postApiMemberAvatarUpload(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res } = ctx;
+  const body = await readJson(req);
+  const openid = String(body.openid ?? '').trim().slice(0, 255);
+  if (!openid) { json(res, 400, { ok: false, error: '缺少 openid' }); return; }
+  const decoded = decodeBase64(body.data, 4 * 1024 * 1024);
+  if (!decoded) { json(res, 400, { ok: false, error: '图片数据不合法或超过 4MB' }); return; }
+  const raw = Buffer.from(decoded.base64, 'base64');
+  const mime = avatarMimeFromBuffer(raw);
+  if (!mime || !imageSize(raw)) { json(res, 400, { ok: false, error: '只支持 png / jpg / gif / webp 图片' }); return; }
+  const packed = await compressImage(raw, { limitBytes: 200 * 1024 });
+  const data = packed.buffer;
+  const realMime = avatarMimeFromBuffer(data) || mime;
+  const ext = avatarExtFromMime(realMime);
+  if (!ext) { json(res, 400, { ok: false, error: '压缩后格式异常' }); return; }
+  const dir = path.join(process.cwd(), 'public', 'avatars', 'manual');
+  fs.mkdirSync(dir, { recursive: true });
+  const base = localAvatarBaseName(openid);
+  const file = path.join(dir, `${base}.${ext}`);
+  // 换新后缀时清掉旧后缀文件
+  for (const oldExt of ['png', 'jpg', 'gif', 'webp']) {
+    const old = path.join(dir, `${base}.${oldExt}`);
+    if (old !== file && fs.existsSync(old)) { try { fs.unlinkSync(old); } catch { /* 忽略 */ } }
+  }
+  fs.writeFileSync(file, data);
+  const ref = `${LOCAL_AVATAR_PREFIX}${base}.${ext}`;
+  await this.bot.db.setMemberAvatar(openid, ref);
+  json(res, 200, { ok: true, avatar: ref, bytes: data.length, url: signMediaUrl('/api/member/avatar', { openid }, this.bot.config.http.token) });
 }
 
 export async function postApiMemberProfile(this: LocalHttpServer, ctx: RouteContext): Promise<void> {

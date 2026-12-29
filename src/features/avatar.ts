@@ -21,6 +21,31 @@ export function isValidAvatarUrl(value: unknown): value is string {
   }
 }
 
+/** 手工上传头像的本地引用前缀：local:/avatars/manual/<sha1(openid)>.<ext> */
+export const LOCAL_AVATAR_PREFIX = 'local:/avatars/manual/';
+
+/** 合法的本地手工头像引用（严格白名单文件名，防路径穿越）。 */
+export function isLocalAvatarRef(value: unknown): value is string {
+  const raw = String(value ?? '').trim();
+  if (!raw.startsWith(LOCAL_AVATAR_PREFIX)) return false;
+  return /^local:\/avatars\/manual\/[a-f0-9]{40}\.(png|jpg|gif|webp)$/.test(raw);
+}
+
+/** 把本地引用转成 public 目录下的相对文件路径。 */
+export function localAvatarFilePath(ref: string): string {
+  return isLocalAvatarRef(ref) ? ref.slice('local:'.length) : '';
+}
+
+/** 合法的头像来源：官方 qq 外链或本地手工上传。 */
+export function isValidAvatarRef(value: unknown): value is string {
+  return isLocalAvatarRef(value) || isValidAvatarUrl(value);
+}
+
+/** 按 openid 生成稳定的本地头像文件名（不含后缀）。 */
+export function localAvatarBaseName(openid: string): string {
+  return createHash('sha1').update(String(openid ?? '')).digest('hex');
+}
+
 export interface AvatarCacheFile {
   filename: string;
   ext: string;

@@ -419,6 +419,34 @@
     } catch (error) { showAlert(error.message, 'err'); }
     finally { refreshAvatarBtn.disabled = false; }
   };
+  var uploadAvatarBtn = $('memberDrawerUploadAvatar');
+  var memberAvatarFile = $('memberAvatarFile');
+  if (uploadAvatarBtn && memberAvatarFile) {
+    uploadAvatarBtn.onclick = function () { memberAvatarFile.click(); };
+    memberAvatarFile.onchange = async function () {
+      var file = memberAvatarFile.files && memberAvatarFile.files[0];
+      memberAvatarFile.value = '';
+      if (!file) return;
+      var parts = String(memberDrawerKey || '').split('|');
+      var openid = parts[0];
+      if (!openid) { showAlert('先打开一个群友档案', 'err'); return; }
+      if (file.size > 4 * 1024 * 1024) { showAlert('图片不能超过 4MB', 'err'); return; }
+      uploadAvatarBtn.disabled = true;
+      try {
+        var base64 = await new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onload = function () { resolve(String(reader.result || '').replace(/^data:[^;]+;base64,/, '')); };
+          reader.onerror = function () { reject(new Error('读图失败')); };
+          reader.readAsDataURL(file);
+        });
+        var res = await api('/api/member/avatar/upload', { method: 'POST', body: JSON.stringify({ openid: openid, data: base64 }) });
+        var box = $('memberDrawerAvatar');
+        if (box && res.url) box.innerHTML = '<img class="avatar avatar-img big" src="' + esc(res.url) + '" alt="头像">';
+        showAlert('头像已上传（本地保存，无需好友关系）');
+      } catch (error) { showAlert(error.message, 'err'); }
+      finally { uploadAvatarBtn.disabled = false; }
+    };
+  }
   $('memberDrawerMask').onclick = closeDrawer;
   document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape' && $('memberDrawer').classList.contains('show')) closeDrawer();

@@ -1,5 +1,12 @@
 # 变更记录
 
+## 2.85.39 (2026-12-30)
+
+- **群友头像支持手工上传（解决官方 40184001 无好友关系）**：
+  - 详情抽屉新增「📷 上传头像」按钮（选图 ≤4MB），后端 `POST /api/member/avatar/upload` 按文件头校验 png/jpg/gif/webp、压到 200KB 内、落盘 `public/avatars/manual/<sha1(openid)>.<ext>`，并在 `bot_members.avatar` 写入 `local:/avatars/manual/…`。
+  - 头像读取新增本地引用白名单（严格 40 位十六进制文件名，防路径穿越），`/api/member/avatar` 直接读本地文件不走外网；`setMemberAvatar` 改为 upsert，手工上传不依赖成员行已存在；「🔄 刷新头像」失败提示补充可改用上传。
+  - 本地库端到端验证上传 → 签名读取返回 200 image/png；测试 617/617 通过。
+
 ## 2.85.38 (2026-12-29)
 
 - **群友档案接入真实 QQ 头像**：

@@ -91,6 +91,7 @@ const ROUTES: Route[] = [
   { method: 'POST', pattern: '/api/members/qun/import', auth: 'token', handler: routes_members.postApiMembersQunImport },
   { method: 'GET', pattern: '/api/member/avatar', auth: 'signed', handler: routes_members.getApiMemberAvatar },
   { method: 'POST', pattern: '/api/member/avatar/refresh', auth: 'token', handler: routes_members.postApiMemberAvatarRefresh },
+  { method: 'POST', pattern: '/api/member/avatar/upload', auth: 'token', handler: routes_members.postApiMemberAvatarUpload },
   { method: 'GET', pattern: '/api/member/detail', auth: 'token', handler: routes_members.getApiMemberDetail },
   { method: 'POST', pattern: '/api/member/profile', auth: 'token', handler: routes_members.postApiMemberProfile },
   { method: 'GET', pattern: '/api/member/export.csv', auth: 'token', handler: routes_members.getApiMemberExportcsv },

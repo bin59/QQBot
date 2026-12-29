@@ -4,7 +4,8 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   AVATAR_HOST_SUFFIXES, avatarCacheFile, avatarExtFromMime,
-  avatarMimeFromBuffer, isValidAvatarUrl,
+  avatarMimeFromBuffer, isValidAvatarUrl, isValidAvatarRef, isLocalAvatarRef,
+  localAvatarFilePath, localAvatarBaseName,
 } from '../src/features/avatar';
 import { toMessageContext } from '../src/context';
 
@@ -18,6 +19,11 @@ test('头像 URL 白名单：只允许 QQ 官方域名，拦住内网和伪装�
   assert.equal(isValidAvatarUrl('https://evil.com/a.png'), false);
   assert.equal(isValidAvatarUrl(''), false);
   assert.deepEqual(AVATAR_HOST_SUFFIXES, ['.qlogo.cn', '.qq.com']);
+  assert.equal(isLocalAvatarRef('local:/avatars/manual/' + 'a'.repeat(40) + '.png'), true);
+  assert.equal(isLocalAvatarRef('local:/avatars/manual/../etc/passwd'), false);
+  assert.equal(isValidAvatarRef('local:/avatars/manual/' + 'a'.repeat(40) + '.webp'), true);
+  assert.equal(localAvatarFilePath('local:/avatars/manual/' + 'a'.repeat(40) + '.png'), '/avatars/manual/' + 'a'.repeat(40) + '.png');
+  assert.equal(localAvatarBaseName('U1').length, 40);
 });
 
 test('头像缓存路径与文件头识别：只按真实格式命名，不让外链后缀乱来', () => {

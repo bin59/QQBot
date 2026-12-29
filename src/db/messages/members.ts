@@ -2,6 +2,7 @@ import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 
 import type { MessageContext } from '../../types';
 import { shouldRecordRename, MemberNameState, renameInScene } from '../types';
+import { isLocalAvatarRef } from '../../features/avatar';
 import type { Database } from '../../db';
 
 export async function upsertMember(this: Database, ctx: MessageContext): Promise<void> {
@@ -127,10 +128,11 @@ export async function getMemberAvatar(this: Database, openid: string): Promise<s
 export async function setMemberAvatar(this: Database, openid: string, avatar: string): Promise<boolean> {
   const id = String(openid ?? '').trim();
   const url = String(avatar ?? '').trim().slice(0, 1000);
-  if (!id || !/^https:\/\//i.test(url)) return false;
+  if (!id || !isLocalAvatarRef(url) && !/^https:\/\//i.test(url)) return false;
   const result = await this.q<ResultSetHeader>(
-    `UPDATE ${this.t('members')} SET \`avatar\` = ? WHERE \`openid\` = ?`,
-    [url, id],
+    `INSERT INTO ${this.t('members')} (\`openid\`, \`name\`, \`avatar\`) VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE \`avatar\` = VALUES(\`avatar\`)`,
+    [id, id.slice(0, 255), url],
   );
   return Number(result.affectedRows) > 0;
 }
