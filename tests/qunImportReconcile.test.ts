@@ -5,7 +5,7 @@ import type { Database } from '../src/db';
 import { addQunImportBatch, clearQunImportSession, getQunImportSession } from '../src/features/qunImportSession';
 
 /** 假库：表名/行按 (group_openid, openid) 存，模拟本群独立状态。 */
-function fakeDb(rows: Array<{ openid: string; group: string; qqUin: string; inGroup: number }>) {
+function fakeDb(rows: Array<{ openid: string; group: string; qqUin: string; inGroup: number; messageCount?: number }>) {
   const state = rows.map((r) => ({ ...r }));
   const changes: Array<{ openid: string; group: string }> = [];
   const db: any = {
@@ -13,7 +13,7 @@ function fakeDb(rows: Array<{ openid: string; group: string; qqUin: string; inGr
     async q(sql: string, params: any[]) {
       if (/SELECT [\s\S]*qqUin/.test(sql)) {
         return state.filter((r) => r.group === params[0] && r.inGroup === 1)
-          .map((r) => ({ openid: r.openid, qqUin: r.qqUin }));
+          .map((r) => ({ openid: r.openid, qqUin: r.qqUin, messageCount: r.messageCount ?? 0, lastSpeakAt: '', lastSeen: '' }));
       }
       if (/UPDATE [\s\S]*SET mg/.test(sql)) {
         const group = params[0];
@@ -109,4 +109,20 @@ test('跨群同人不同昵称：认领按本群群名片，对账按 QQ 号认�
   const out = await markMissingQunUins.call(db, 'G2', [...many, '77777'], []);
   assert.equal(out.left, 0);
   assert.equal(state.find((r) => r.group === 'G2')!.inGroup, 1);
+});
+
+test('明明在群且在本群发过言（如 werqa）：名单里没对上也不标退群；跨群名片认领已启用', async () => {
+  const src = (await import('node:fs')).readFileSync('src/db/membergroups/qunimport.ts', 'utf8');
+  assert.ok(src.includes('claim(byOtherCard'), '应支持按同 openid 其他群的群名片认领');
+
+  const many = Array.from({ length: 12 }, (_, i) => String(40000 + i));
+  const { db, state } = fakeDb([
+    { openid: 'WERQA_OPENID', group: 'G1', qqUin: '', inGroup: 1, messageCount: 354 },
+    { openid: 'WERQA_OPENID', group: 'G2', qqUin: '', inGroup: 1, messageCount: 72 },
+    { openid: 'NO_MSG_MEMBER', group: 'G1', qqUin: '', inGroup: 1, messageCount: 0 },
+  ]);
+  const out = await markMissingQunUins.call(db, 'G1', many, []);
+  assert.equal(out.left, 1, '只标没发言且不在名单的，绝不碰有发言记录的 werqa');
+  assert.equal(state.find((r) => r.openid === 'WERQA_OPENID')!.inGroup, 1);
+  assert.equal(state.find((r) => r.openid === 'NO_MSG_MEMBER')!.inGroup, 0);
 });

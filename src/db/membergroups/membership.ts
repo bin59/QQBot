@@ -282,12 +282,22 @@ export async function markMissingMembers(this: Database, groupOpenid: string, of
     if (!group || ids.length < 10) return 0;
     const keep = new Set(ids);
     const activeRows = await this.q<RowDataPacket[]>(
-      `SELECT \`openid\` FROM ${this.t('member_groups')} WHERE \`group_openid\` = ? AND \`in_group\` = 1`,
+      `SELECT \`openid\`, COALESCE(\`message_count\`, 0) AS \`messageCount\`,
+              COALESCE(DATE_FORMAT(\`last_speak_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`lastSpeakAt\`,
+              COALESCE(DATE_FORMAT(\`last_seen\`, '%Y-%m-%d %H:%i:%s'), '') AS \`lastSeen\`
+       FROM ${this.t('member_groups')} WHERE \`group_openid\` = ? AND \`in_group\` = 1`,
       [group],
     );
+    const recentCutoff = Date.now() - 30 * 86_400_000;
     const missing = activeRows
-      .map((row) => String(row.openid ?? ''))
-      .filter((openid) => openid && !keep.has(openid));
+      .map((row) => ({
+        openid: String(row.openid ?? ''),
+        messageCount: Number(row.messageCount ?? 0),
+        lastActive: Date.parse(String(row.lastSpeakAt || row.lastSeen || '').replace(' ', 'T') + '+08:00') || 0,
+      }))
+      // 有发言记录 / 近 30 天活跃的人不算缺席（名单不全时绝不误标退群）
+      .filter((row) => row.openid && !keep.has(row.openid) && row.messageCount === 0 && row.lastActive < recentCutoff)
+      .map((row) => row.openid);
     let marked = 0;
     for (let i = 0; i < missing.length; i += 500) {
       const chunk = missing.slice(i, i + 500);

@@ -153,17 +153,22 @@ export async function importQunMembers(this: Database, input: {
     }
 
     // 2) 本群里还没绑 QQ 号的老档案，作为「认领」候选
-    // 认领必须用**本群群名片** mg.group_card（同一人在不同群昵称不同），不能用全局 m.group_name。
+    // 认领必须用**本群群名片** mg.group_card（同一人在不同群昵称不同），不能用全局 m.group_name；
+    // 同时带出同 openid 在其他群的群名片 otherCards，供跨群同名认领（避免建 qun:QQ号 占位造成同人分裂）。
     const candidates = await this.q<RowDataPacket[]>(
       `SELECT mg.\`openid\`, mg.\`qq_uin\` AS \`uin\`, mg.\`in_group\` AS \`inGroup\`,
               COALESCE(NULLIF(mg.\`group_card\`, ''), m.\`group_name\`, m.\`name\`, '') AS \`card\`,
-              COALESCE(m.\`name\`, '') AS \`name\`
+              COALESCE(m.\`name\`, '') AS \`name\`,
+              (SELECT GROUP_CONCAT(DISTINCT mg2.\`group_card\`)
+               FROM ${this.t('member_groups')} mg2
+               WHERE mg2.\`openid\` = mg.\`openid\` AND mg2.\`group_card\` <> '') AS \`otherCards\`
        FROM ${this.t('member_groups')} mg
        LEFT JOIN ${this.t('members')} m ON m.\`openid\` = mg.\`openid\`
        WHERE mg.\`group_openid\` = ?`,
       [group],
     );
     const byCard = new Map<string, string[]>();
+    const byOtherCard = new Map<string, string[]>();
     const byName = new Map<string, string[]>();
     const inGroupOf = new Map<string, boolean>();
     const push = (map: Map<string, string[]>, key: string, openid: string): void => {
@@ -177,6 +182,7 @@ export async function importQunMembers(this: Database, input: {
       inGroupOf.set(openid, Number(row.inGroup ?? 1) === 1);
       if (String(row.uin ?? '').trim()) continue;
       push(byCard, String(row.card ?? '').trim(), openid);
+      for (const name of String(row.otherCards ?? '').split(',')) push(byOtherCard, name.trim(), openid);
       push(byName, String(row.name ?? '').trim(), openid);
     }
     // 认领是「一对一」的：一个人被认走就不再参与下一行的匹配
@@ -186,8 +192,9 @@ export async function importQunMembers(this: Database, input: {
       const openid = list2[0]!;
       const other = map.get(key)!;
       other.length = 0;
-      for (const [, ids] of byCard) { const at = ids.indexOf(openid); if (at >= 0) ids.splice(at, 1); }
-      for (const [, ids] of byName) { const at = ids.indexOf(openid); if (at >= 0) ids.splice(at, 1); }
+      for (const [k, ids] of byCard) { const at = ids.indexOf(openid); if (at >= 0) ids.splice(at, 1); if (!ids.length) byCard.delete(k); }
+      for (const [k, ids] of byOtherCard) { const at = ids.indexOf(openid); if (at >= 0) ids.splice(at, 1); if (!ids.length) byOtherCard.delete(k); }
+      for (const [k, ids] of byName) { const at = ids.indexOf(openid); if (at >= 0) ids.splice(at, 1); if (!ids.length) byName.delete(k); }
       return openid;
     };
 
@@ -199,7 +206,9 @@ export async function importQunMembers(this: Database, input: {
       let openid = existing.get(row.uin) ?? '';
       let action: 'added' | 'updated' | 'claimed' = 'updated';
       if (!openid) {
-        openid = claim(byCard, row.card.trim()) || claim(byName, row.nickname.trim());
+        openid = claim(byCard, row.card.trim())
+          || claim(byOtherCard, row.card.trim())
+          || claim(byName, row.nickname.trim());
         if (openid) action = 'claimed';
       }
       if (!openid) {
@@ -390,13 +399,25 @@ export async function markMissingQunUins(
     [group],
   );
   const activeRows = await this.q<RowDataPacket[]>(
-    `SELECT \`openid\`, COALESCE(\`qq_uin\`, '') AS \`qqUin\` FROM ${this.t('member_groups')}
+    `SELECT \`openid\`, COALESCE(\`qq_uin\`, '') AS \`qqUin\`,
+            COALESCE(\`message_count\`, 0) AS \`messageCount\`,
+            COALESCE(DATE_FORMAT(\`last_speak_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`lastSpeakAt\`,
+            COALESCE(DATE_FORMAT(\`last_seen\`, '%Y-%m-%d %H:%i:%s'), '') AS \`lastSeen\`
+     FROM ${this.t('member_groups')}
      WHERE \`group_openid\` = ? AND \`in_group\` = 1`,
     [group],
   );
+  const recentCutoff = Date.now() - 30 * 86_400_000;
   const gone = activeRows
-    .map((row) => ({ openid: String(row.openid ?? ''), qqUin: String(row.qqUin ?? '') }))
-    .filter((row) => row.openid && !keepOpenids.has(row.openid) && !(row.qqUin && keepUins.has(row.qqUin)))
+    .map((row) => ({
+      openid: String(row.openid ?? ''),
+      qqUin: String(row.qqUin ?? ''),
+      messageCount: Number(row.messageCount ?? 0),
+      lastActive: Date.parse(String(row.lastSpeakAt || row.lastSeen || '').replace(' ', 'T') + '+08:00') || 0,
+    }))
+    // 有发言记录或近 30 天活跃的人「明明在群」：名单里没他多半是 QQ 号没对上或名单不全，绝不标退群
+    .filter((row) => row.openid && !keepOpenids.has(row.openid) && !(row.qqUin && keepUins.has(row.qqUin))
+      && row.messageCount === 0 && row.lastActive < recentCutoff)
     .map((row) => row.openid);
   for (let i = 0; i < gone.length; i += 500) {
     const chunk = gone.slice(i, i + 500);
