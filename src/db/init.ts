@@ -48,6 +48,10 @@ export async function initDatabase(this: Database): Promise<number> {
     await this.ensureColumn(conn, 'activities', 'mention_all', '`mention_all` TINYINT NOT NULL DEFAULT 0');
     // 活动通知卡片时间行显隐：3 位依次为 开始 / 结束 / 截止，默认全显
     await this.ensureColumn(conn, 'activities', 'show_detail', "`show_detail` VARCHAR(16) NOT NULL DEFAULT '111'");
+    // 20261229：活动报名选项（参赛 / 旁观 / 评委 / 自定义，可启用与多选）
+    await this.ensureColumn(conn, 'activities', 'signup_options', '`signup_options` TEXT NULL');
+    await this.ensureColumn(conn, 'activity_templates', 'signup_options', '`signup_options` TEXT NULL');
+    await this.ensureColumn(conn, 'activity_signups', 'options', "`options` VARCHAR(500) NOT NULL DEFAULT ''");
     // 20261225：消息按群 / 场景检索 + 图库按用途分页与清理的索引（老库补索引）
     await this.ensureIndex(conn, 'messages', 'idx_messages_group', 'KEY `idx_messages_group` (`group_openid`, `received_at`)');
     await this.ensureIndex(conn, 'messages', 'idx_messages_scene', 'KEY `idx_messages_scene` (`scene`, `received_at`)');

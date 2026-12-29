@@ -7,6 +7,7 @@ import { resolveSceneTarget } from '../../../target';
 import { humanTime } from '../../../timeutil';
 import { ACTIVITY_STATUS_LABEL, STATUS_ICON, capacityText, startOf } from '../message';
 import { pickActivity } from '../helpers';
+import { normalizeSignupOptions, optionBreakdown, signupOptionLabelsOf } from '../../../activityOptions';
 export function registerSignupCommands(router: Router, db: BotDatabase): void {
   router.register({
     name: '名单',
@@ -22,6 +23,8 @@ export function registerSignupCommands(router: Router, db: BotDatabase): void {
 
       const rows = await db.listActivitySignups(activity.id, [], 1000);
       const active = rows.filter((row) => row.status !== 'canceled');
+      const options = normalizeSignupOptions(activity.signupOptions?.trim() || '').options;
+      const breakdown = optionBreakdown(rows, options);
       const signed = active.filter((row) => row.status === 'signed' || row.status === 'present' || row.status === 'absent');
       const waitlist = active.filter((row) => row.status === 'waitlist');
       const present = active.filter((row) => row.status === 'present');
@@ -35,12 +38,15 @@ export function registerSignupCommands(router: Router, db: BotDatabase): void {
         const no = (current - 1) * size + index + 1;
         const badge = row.status === 'present' ? '✅' : row.status === 'waitlist' ? '⏳' : row.status === 'absent' ? '❌' : '🎟';
         const note = row.note ? ` · ${row.note}` : '';
-        return `${badge} ${no}. **${row.name || row.openid.slice(0, 8)}**${note}`;
+        const optText = signupOptionLabelsOf(row.options ?? '', options).join(' / ');
+        return `${badge} ${no}. **${row.name || row.openid.slice(0, 8)}**${optText ? ` [${optText}]` : ''}${note}`;
       });
+      const optionSummary = Object.entries(breakdown).filter(([, n]) => n > 0).map(([label, n]) => `${label} ${n}`).join(' · ');
       const meta = [
         `已报名 ${capacityText(activity, signed.length)}`,
         `签到 ${present.length}`,
         waitlist.length ? `候补 ${waitlist.length}` : '',
+        optionSummary,
         active.length > size ? `第 ${current}/${pages} 页` : '',
       ].filter(Boolean).join(' · ');
       const buttons: ButtonSpec[][] = [];

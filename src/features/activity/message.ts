@@ -6,6 +6,7 @@ import type { ButtonSpec } from '../../messages';
 import { humanTime, parseLocal, parseRemindMinutes } from '../../timeutil';
 import { DEFAULT_DURATION } from './constants';
 import { AT_EVERYONE_TAG } from './parse';
+import { enabledOptions, normalizeSignupOptions } from '../../activityOptions';
 
 // ---------- 文案 ----------
 
@@ -43,6 +44,12 @@ export function endOf(activity: ActivityRow): number {
 
 export function capacityText(activity: ActivityRow, signed: number): string {
   return activity.capacity > 0 ? `${signed}/${activity.capacity}` : `${signed} 人`;
+}
+
+/** 活动可用报名选项一行文案。 */
+export function signupOptionsText(activity: ActivityRow): string {
+  const enabled = enabledOptions(normalizeSignupOptions(activity.signupOptions?.trim() || '').options);
+  return enabled.length ? enabled.map((o) => o.label).join(' / ') : '参赛';
 }
 
 /** 活动正文：标题 / 状态 / 时间 / 名额 / 提醒 / 说明，markdown 与纯文本各一份。 */
@@ -128,11 +135,13 @@ export function activityMessage(
   ].filter(Boolean).join(' · ');
 
   const show = normalizeShowDetail(activity.showDetail);
+  const optionLine = `**🎭 可报选项**　${signupOptionsText(activity)}（可多选，如 /报名 ${activity.id} 参赛 评委）`;
   const detail: string[] = [];
   if (show[0] === '1') detail.push(`**🕗 开始**　${humanTime(start)}`);
   if (show[1] === '1') detail.push(`**🏁 结束**　${humanTime(end)}`);
   if (show[2] === '1' && activity.status !== 'ongoing') detail.push(`**⏳ 截止**　${humanTime(signup)}`);
   if (remind.length > 0) detail.push(`**🔔 提醒**　开始前 ${remind.join(' / ')} 分钟`);
+  if (enabledOptions(normalizeSignupOptions(activity.signupOptions?.trim() || '').options).length > 1) detail.push(optionLine);
 
   const md: string[] = [];
   // @全体成员 只能写在 markdown 里，纯文本降级时不会真的 at
@@ -154,6 +163,8 @@ export function activityMessage(
     show[1] === '1' ? `结束：${humanTime(end)}` : '',
     show[2] === '1' ? `截止：${humanTime(signup)}` : '',
     remind.length > 0 ? `提醒：开始前 ${remind.join(' / ')} 分钟` : '',
+    enabledOptions(normalizeSignupOptions(activity.signupOptions?.trim() || '').options).length > 1
+      ? `可报选项：${signupOptionsText(activity)}（可多选，如 /报名 ${activity.id} 参赛 评委）` : '',
     '',
     '点按钮报名 / 看名单，到场记得签到',
   );
@@ -177,20 +188,34 @@ export function activityButtons(activity: ActivityRow): ButtonSpec[][] {
     reply: true,
     style,
   });
-  return [
+  const rows: ButtonSpec[][] = [
     [
       spec('join', '🎟报名', '报名', 1),
       spec('quit', '🚪退报', '退报名', 4),
       spec('check', '✅签到', '活动签到', 1),
       spec('list', '📋名单', '名单', 4),
     ],
-    [
-      spec('notice', '📣通知', '活动通知', 4),
-      spec('remind', '⏰提醒', '活动提醒', 4),
-      spec('finish', '🏁结束', '活动结束', 4),
-      spec('cancel', '🚫取消', '活动取消', 4),
-    ],
   ];
+  const options = enabledOptions(normalizeSignupOptions(activity.signupOptions?.trim() || '').options);
+  if (options.length > 1) {
+    const icons: Record<string, string> = { player: '🎟', spectator: '👀', judge: '⚖️' };
+    rows.push(options.slice(0, 5).map((opt, i) => ({
+      id: `opt_${opt.id}_${id}`,
+      label: `${icons[opt.id] ?? '▫️'}${opt.label}`,
+      actionType: 2,
+      data: `/报名 ${id} ${opt.label}`,
+      enter: true,
+      reply: true,
+      style: i === 0 ? 1 : 0,
+    })));
+  }
+  rows.push([
+    spec('notice', '📣通知', '活动通知', 4),
+    spec('remind', '⏰提醒', '活动提醒', 4),
+    spec('finish', '🏁结束', '活动结束', 4),
+    spec('cancel', '🚫取消', '活动取消', 4),
+  ]);
+  return rows;
 }
 
 export function activityResult(

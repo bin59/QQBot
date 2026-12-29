@@ -1843,9 +1843,11 @@ $$">独立公式</button>
             </div>
           </div>
           <div class="act-toolbar">
-            <select id="actGroup" title="只看某个群">
-              <option value="">全部群</option>
-            </select>
+            <div class="act-group-pick">
+              <button class="btn sm" type="button" id="actGroupBtn" title="选择要看的群（可多选）">全部群 ▾</button>
+              <div class="act-group-pop" id="actGroupPop" hidden></div>
+              <input type="hidden" id="actGroup" value="" />
+            </div>
             <select id="actStatus" title="按状态筛选">
               <option value="">全部状态</option>
               <option value="open,closed">报名中 / 已截止</option>

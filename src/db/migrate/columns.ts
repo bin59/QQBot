@@ -112,7 +112,7 @@ export async function migrateMemberNameColumns(this: Database, conn: PoolConnect
    */
 export async function ensureColumn(this: Database, 
     conn: PoolConnection,
-    table: 'checkins' | 'group_config' | 'members' | 'member_groups' | 'custom_commands' | 'guilds' | 'groups' | 'activities' | 'messages' | 'greeting_images',
+    table: 'checkins' | 'group_config' | 'members' | 'member_groups' | 'custom_commands' | 'guilds' | 'groups' | 'activities' | 'activity_templates' | 'activity_signups' | 'messages' | 'greeting_images',
     column: string,
     ddl: string,
   ): Promise<void> {

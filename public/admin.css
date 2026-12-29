@@ -1349,3 +1349,28 @@
   .uni-pager-btns .btn.sm { padding: 4px 9px; font-size: 12px; }
   .uni-pg-now { min-width: 58px; text-align: center; font-size: 12px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
   .uni-pager-btns button:disabled, .tbl-pager-btns button:disabled { opacity: .35; pointer-events: none; }
+
+  /* 活动：多选群下拉 + 多选报名选项 */
+  .act-group-pick { position: relative; }
+  .act-group-pop {
+    position: absolute; z-index: 60; top: calc(100% + 4px); left: 0; min-width: 240px;
+    max-width: 340px; max-height: 280px; overflow: auto; padding: 8px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow);
+  }
+  .act-group-pop label { display: flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: 12px; cursor: pointer; }
+  .act-group-pop input[type="checkbox"] { width: auto; flex: none; }
+  .act-group-pop .act-gp-ops { display: flex; gap: 8px; justify-content: space-between; padding: 0 2px 6px; border-bottom: 1px dashed var(--border); margin-bottom: 4px; }
+  .act-group-pop .act-gp-ops button { border: 0; background: none; color: var(--accent); cursor: pointer; font-size: 11px; padding: 0; }
+  .act-opt-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .act-opt-item {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px;
+    border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); font-size: 12px;
+  }
+  .act-opt-item.off { opacity: .55; }
+  .act-opt-item input[type="checkbox"] { width: auto; }
+  .act-opt-item .act-opt-del { border: 0; background: none; color: var(--red); cursor: pointer; padding: 0 2px; font-size: 13px; }
+  .act-opt-add { display: flex; gap: 6px; align-items: center; }
+  .act-opt-add input { flex: 1; min-width: 120px; }
+  .act-opt-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .act-opt-tag { padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-size: 11px; }
+  .act-signup-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

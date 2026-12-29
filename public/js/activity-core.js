@@ -3,7 +3,7 @@
   // ---------- 活动面板 ----------
   var actState = {
     list: [], groups: [], overview: {}, selected: 0, detail: null,
-    mode: 'detail', tplGroup: '', editing: null
+    mode: 'detail', tplGroup: '', editing: null, formOptions: [], editingSignup: ''
   };
 
   var ACT_STATUS_META = {
@@ -53,6 +53,99 @@
     return group.name || (group.groupCode ? '群 ' + group.groupCode : String(openid).slice(0, 8));
   }
 
+  // ---------- 多选群 & 报名选项 ----------
+  var ACT_DEFAULT_OPTIONS = [
+    { id: 'player', label: '参赛', enabled: true, countsCapacity: true },
+    { id: 'spectator', label: '旁观', enabled: false, countsCapacity: false },
+    { id: 'judge', label: '评委', enabled: false, countsCapacity: false },
+  ];
+
+  function actParseOptions(raw) {
+    try {
+      var parsed = JSON.parse(String(raw || ''));
+      if (Array.isArray(parsed) && parsed.length) {
+        return parsed.map(function (item, i) {
+          return {
+            id: item.id || ('custom_' + (i + 1)),
+            label: String(item.label || '').slice(0, 12),
+            enabled: item.enabled !== false,
+            countsCapacity: item.countsCapacity !== false,
+          };
+        }).filter(function (item) { return item.label; });
+      }
+    } catch (error) { /* 老活动无配置，用默认 */ }
+    return ACT_DEFAULT_OPTIONS.map(function (o) { return Object.assign({}, o); });
+  }
+
+  function actEnabledOptions() {
+    return actState.formOptions.filter(function (o) { return o.enabled; });
+  }
+
+  function actOptLabelsOf(raw, options) {
+    var text = String(raw || '').trim();
+    var enabled = (options || []).filter(function (o) { return o.enabled; });
+    var valid = enabled.map(function (o) { return o.label; });
+    if (!text) {
+      var first = enabled.filter(function (o) { return o.id === 'player'; })[0] || enabled[0];
+      return first ? [first.label] : [];
+    }
+    return text.split(/[,，、;；|]+/).map(function (x) { return x.trim(); })
+      .filter(function (x) { return valid.indexOf(x) >= 0; });
+  }
+
+  function actGroupBtnLabel(ids, groups) {
+    var picked = String(ids || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+    if (!picked.length) return '全部群 ▾';
+    if (picked.length === 1) return actGroupLabel(picked[0]) + ' ▾';
+    return '已选 ' + picked.length + ' 群 ▾';
+  }
+
+  function actRenderGroupPop(popId, inputId, btnId, groups, selected) {
+    var pop = $(popId), input = $(inputId), btn = $(btnId);
+    if (!pop || !input || !btn) return;
+    var picked = String(selected || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+    input.value = picked.join(',');
+    btn.textContent = actGroupBtnLabel(picked.join(','), groups);
+    var html = '<div class="act-gp-ops"><button type="button" data-gp="all">全选</button><button type="button" data-gp="none">清空</button></div>';
+    html += groups.map(function (item) {
+      var label = item.name || (item.groupCode ? '群 ' + item.groupCode : String(item.groupOpenid).slice(0, 8));
+      return '<label><input type="checkbox" value="' + esc(item.groupOpenid) + '"'
+        + (picked.indexOf(item.groupOpenid) >= 0 ? ' checked' : '') + '> ' + esc(label) + '</label>';
+    }).join('');
+    pop.innerHTML = html || '<span class="hint">还没有群数据</span>';
+    pop.onchange = function (event) {
+      var box = event.target;
+      if (!box || box.type !== 'checkbox') return;
+      var chosen = Array.prototype.slice.call(pop.querySelectorAll('input[type="checkbox"]:checked'))
+        .map(function (b) { return b.value; });
+      input.value = chosen.join(',');
+      btn.textContent = actGroupBtnLabel(input.value, groups);
+      if (inputId === 'actGroup') loadActivities();
+    };
+    pop.onclick = function (event) {
+      var op = event.target.closest('[data-gp]');
+      if (!op) return;
+      var all = op.dataset.gp === 'all';
+      Array.prototype.slice.call(pop.querySelectorAll('input[type="checkbox"]')).forEach(function (b) { b.checked = all; });
+      var chosen = all ? groups.map(function (g) { return g.groupOpenid; }) : [];
+      input.value = chosen.join(',');
+      btn.textContent = actGroupBtnLabel(input.value, groups);
+      if (inputId === 'actGroup') loadActivities();
+    };
+  }
+
+  function actRenderFormOptions() {
+    var box = $('actFormOptions');
+    if (!box) return;
+    box.innerHTML = actState.formOptions.map(function (opt, i) {
+      return '<span class="act-opt-item' + (opt.enabled ? '' : ' off') + '">'
+        + '<label class="check"><input type="checkbox" data-opt-enabled="' + i + '"' + (opt.enabled ? ' checked' : '') + '> ' + esc(opt.label) + '</label>'
+        + '<label class="check" title="勾选后占用活动名额（旁观 / 评委默认不占）"><input type="checkbox" data-opt-cap="' + i + '"' + (opt.countsCapacity ? ' checked' : '') + '> 占名额</label>'
+        + (opt.id.indexOf('custom_') === 0 ? '<button type="button" class="act-opt-del" data-act="del-opt" data-index="' + i + '" title="删除">×</button>' : '')
+        + '</span>';
+    }).join('');
+  }
+
   async function loadActivities() {
     try {
       var params = ['limit=100'];
@@ -81,16 +174,8 @@
   }
 
   function fillActGroups(current) {
-    var select = $('actGroup');
-    var wanted = current === undefined ? select.value : current;
-    var html = '<option value="">全部群</option>';
-    actState.groups.forEach(function (item) {
-      var label = item.name || (item.groupCode ? '群 ' + item.groupCode : String(item.groupOpenid).slice(0, 8));
-      html += '<option value="' + esc(item.groupOpenid) + '">' + esc(label)
-        + (item.memberCount ? '（' + item.memberCount + ' 人）' : '') + '</option>';
-    });
-    select.innerHTML = html;
-    select.value = wanted || '';
+    actRenderGroupPop('actGroupPop', 'actGroup', 'actGroupBtn', actState.groups,
+      current === undefined ? $('actGroup').value : current);
   }
 
   function renderActStats() {
@@ -163,6 +248,10 @@
       + (a.description ? '<div class="guild-intro">' + esc(a.description) + '</div>' : '')
       + '<div class="hint">提前提醒：' + (String(a.remindBefore || '').trim() || '未设置') + ' 分钟 · 已群发 ' + actNum(a.notifyCount) + ' 次</div>'
       + '<div class="hint">通知卡片时间：' + actShowDetailLabel(a.showDetail) + '</div>'
+      + '<div class="hint">报名选项：' + (data.signupOptions || []).map(function (opt) {
+        var n = (data.optionStats || {})[opt.label] || 0;
+        return (opt.enabled ? '✅ ' : '⬜ ') + esc(opt.label) + ' ' + n + ' 人' + (opt.countsCapacity ? '（占名额）' : '');
+      }).join(' · ') + '</div>'
       + '<div class="btn-row" style="margin-top:12px">'
       + '<button class="btn sm primary" data-act="notify" data-id="' + a.id + '">📣 群发通知</button>'
       + '<button class="btn sm" data-act="edit" data-id="' + a.id + '">✎ 修改</button>'
@@ -178,14 +267,28 @@
       + '<div class="guild-section-title"><h3>报名名单（有效 ' + active.length + ' · 共 ' + rows.length + '）</h3>'
       + '<span class="hint">🎟 已报名 · ⏳ 候补 · ✅ 已签到 · ❌ 缺席 · ⚪ 已取消</span></div>'
       + (rows.length
-        ? '<div class="table-wrap"><table><thead><tr><th>状态</th><th>群友</th><th>备注</th><th>报名时间</th><th>操作</th></tr></thead><tbody>'
+        ? '<div class="table-wrap"><table><thead><tr><th>状态</th><th>群友</th><th>报名选项</th><th>备注</th><th>报名时间</th><th>操作</th></tr></thead><tbody>'
           + rows.map(function (row) {
             var badge = row.status === 'present' ? '✅' : row.status === 'waitlist' ? '⏳' : row.status === 'absent' ? '❌' : row.status === 'canceled' ? '⚪' : '🎟';
             var cell = function (label, status, cls) {
               return '<button class="btn sm ' + (cls || '') + '" data-act="signup-status" data-id="' + a.id
                 + '" data-openid="' + esc(row.openid) + '" data-status="' + status + '">' + label + '</button>';
             };
+            var optLabels = row.optionLabels || actOptLabelsOf(row.options, data.signupOptions || []);
+            var editingRow = actState.editingSignup === row.openid;
+            var optCell = editingRow
+              ? '<div class="act-signup-edit">'
+                + (data.signupOptions || []).filter(function (o) { return o.enabled; }).map(function (o) {
+                  return '<label class="check"><input type="checkbox" data-edit-opt="' + esc(o.label) + '"'
+                    + (optLabels.indexOf(o.label) >= 0 ? ' checked' : '') + '> ' + esc(o.label) + '</label>';
+                }).join('')
+                + '<button class="btn sm primary" data-act="save-signup-options" data-id="' + a.id + '" data-openid="' + esc(row.openid) + '">保存</button>'
+                + '<button class="btn sm" data-act="cancel-signup-options">取消</button></div>'
+              : '<div class="act-opt-tags">' + optLabels.map(function (label) {
+                  return '<span class="act-opt-tag">' + esc(label) + '</span>';
+                }).join('') + '</div>';
             var acts = '<div class="act-acts">'
+              + (row.status !== 'canceled' ? '<button class="btn sm" data-act="signup-options" data-openid="' + esc(row.openid) + '">改选项</button>' : '')
               + (row.status === 'canceled' ? cell('恢复报名', 'signed') : '')
               + (row.status !== 'canceled' && row.status !== 'present' ? cell('签到', 'present') : '')
               + (row.status === 'waitlist' ? cell('转正', 'signed') : '')
@@ -194,6 +297,7 @@
               + '</div>';
             return '<tr><td>' + badge + ' ' + esc(row.statusLabel || row.status) + '</td>'
               + '<td class="act-signup-name">' + esc(row.name || String(row.openid).slice(0, 8)) + '</td>'
+              + '<td>' + optCell + '</td>'
               + '<td>' + esc(row.note || '') + '</td>'
               + '<td>' + esc(actTime(row.signedAt)) + '</td>'
               + '<td>' + acts + '</td></tr>';
@@ -202,7 +306,11 @@
         : '<div class="act-empty">还没有人报名</div>')
       + '<div class="act-tpl" style="border-bottom:0;margin-top:8px">'
       + '<div class="act-tpl-main"><input id="actAddOpenid" placeholder="补录 openid（聚焦可选群友）" style="min-width:200px" data-pick="member" data-pick-name="actAddName"> '
-      + '<input id="actAddName" placeholder="昵称（可选）" style="min-width:120px"></div>'
+      + '<input id="actAddName" placeholder="昵称（可选）" style="min-width:120px">'
+      + '<div class="act-signup-edit" style="margin-top:6px">' + (data.signupOptions || []).filter(function (o) { return o.enabled; }).map(function (o) {
+        return '<label class="check"><input type="checkbox" class="act-add-opt" value="' + esc(o.label) + '"'
+          + (o.id === 'player' ? ' checked' : '') + '> ' + esc(o.label) + '</label>';
+      }).join('') + '</div></div>'
       + '<button class="btn sm" data-act="add-signup" data-id="' + a.id + '">➕ 补录</button></div>'
       + '</div>';
 
@@ -235,17 +343,18 @@
     if (editing) {
       groupOptions = '<input id="actFormGroup" value="' + esc(activity.groupOpenid) + '" disabled>';
     } else {
-      var current = $('actGroup').value || (actState.groups[0] ? actState.groups[0].groupOpenid : '');
-      groupOptions = '<select id="actFormGroup">' + actState.groups.map(function (item) {
-        var label = item.name || (item.groupCode ? '群 ' + item.groupCode : String(item.groupOpenid).slice(0, 8));
-        return '<option value="' + esc(item.groupOpenid) + '"' + (item.groupOpenid === current ? ' selected' : '') + '>'
-          + esc(label) + '</option>';
-      }).join('') + '</select>';
+      var current = ($('actGroup').value || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+      if (!current.length && actState.groups[0]) current = [actState.groups[0].groupOpenid];
+      groupOptions = '<div class="act-group-pick">'
+        + '<button class="btn sm" type="button" id="actFormGroupBtn">选群 ▾</button>'
+        + '<div class="act-group-pop" id="actFormGroupPop" hidden></div>'
+        + '<input type="hidden" id="actFormGroup" value="' + esc(current.join(',')) + '"></div>';
     }
+    actState.formOptions = actParseOptions(editing ? activity.signupOptions : '');
     $('actDetail').innerHTML = '<div class="card act-form">'
       + '<div class="guild-section-title"><h3>' + (editing ? '✎ 修改活动 #' + activity.id : '➕ 发起活动') + '</h3>'
       + '<span class="hint">' + (editing ? '改完提醒会自动重排' : '等价于群里 /活动发起') + '</span></div>'
-      + '<div class="field"><label>群</label>' + groupOptions + '</div>'
+      + '<div class="field"><label>群（可多选，一次给多个群各开一场）</label>' + groupOptions + '</div>'
       + '<div class="field"><label>标题</label><input id="actFormTitle" maxlength="30" value="' + esc(editing ? activity.title : '') + '" placeholder="周六副本团"></div>'
       + '<div class="act-form-row">'
       + '<div class="field"><label>开始时间</label><input type="datetime-local" id="actFormStart" value="' + esc(startValue) + '"></div>'
@@ -256,6 +365,10 @@
       + '<div class="field"><label>提前提醒（分钟，逗号分隔）</label><input id="actFormRemind" value="' + esc(editing ? activity.remindBefore : '30,5') + '"></div>'
       + '</div>'
       + '<div class="field"><label>说明</label><textarea id="actFormDesc" maxlength="500" placeholder="带什么、在哪集合、注意事项…">' + esc(editing ? activity.description : '') + '</textarea></div>'
+      + '<div class="field"><label>报名选项（勾选启用；默认只有「参赛」，可勾选旁观 / 评委或自由添加；多选时群内可一次报多个身份）</label>'
+      + '<div id="actFormOptions" class="act-opt-grid"></div>'
+      + '<div class="act-opt-add"><input id="actFormOptNew" maxlength="12" placeholder="自由添加选项，如 主持 / 摄影">'
+      + '<button class="btn sm" type="button" data-act="add-opt">➕ 添加选项</button></div></div>'
       + '<div class="field">'
       + '<label class="check"><input type="checkbox" id="actFormAt"' + (editing && activity.mentionAll ? ' checked' : '') + '> 通知里 @全体成员</label>'
       + '<label class="check"><input type="checkbox" id="actFormNotify"' + (editing ? '' : ' checked') + '> ' + (editing ? '保存后群里再通知一次' : '创建后立刻群发') + '</label>'
@@ -272,11 +385,16 @@
       + '<button class="btn sm primary" data-act="submit-form" data-id="' + (editing ? activity.id : 0) + '">' + (editing ? '保存' : '创建活动') + '</button>'
       + '<button class="btn sm" data-act="close-form" data-id="' + (editing ? activity.id : 0) + '">取消</button>'
       + '</div></div>';
+    actRenderFormOptions();
+    if (!editing) actRenderGroupPop('actFormGroupPop', 'actFormGroup', 'actFormGroupBtn', actState.groups, current.join(','));
   }
 
   async function submitActForm(id) {
+    var groupIds = $('actFormGroup').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
     var body = {
-      groupOpenid: $('actFormGroup').value,
+      groupOpenid: groupIds[0] || '',
+      groupOpenids: groupIds,
+      signupOptions: actState.formOptions,
       title: ($('actFormTitle').value || '').trim(),
       startAt: $('actFormStart').value,
       durationMin: Number($('actFormDuration').value) || 120,
@@ -303,7 +421,9 @@
       } else {
         if (!body.groupOpenid) { showAlert('先选一个群', 'err'); return; }
         var created = await api('/api/activity/create', { method: 'POST', body: JSON.stringify(body) });
-        showAlert(created.pushed && created.pushed !== 'skipped' ? '活动已发起，群里已通知' : '活动已发起（未群发）');
+        var count = (created.activities || [created.activity]).length;
+        showAlert((count > 1 ? '已在 ' + count + ' 个群发起' : '活动已发起')
+          + (created.pushed && created.pushed !== 'skipped' ? '，群里已通知' : '（未群发）'));
         actState.mode = 'detail';
         actState.selected = created.activity.id;
         await loadActivities();
@@ -406,6 +526,12 @@
     if (item) loadActDetail(item.dataset.actId);
   };
   $('actDetail').onclick = async function (event) {
+    var groupBtn = event.target.closest('#actFormGroupBtn');
+    if (groupBtn) {
+      var pop = $('actFormGroupPop'); if (pop) pop.hidden = !pop.hidden;
+      var topPop = $('actGroupPop'); if (topPop) topPop.hidden = true;
+      return;
+    }
     var btn = event.target.closest('[data-act]');
     if (!btn) return;
     var action = btn.dataset.act;
@@ -419,6 +545,44 @@
       return;
     }
     if (action === 'submit-form') { submitActForm(id); return; }
+    if (action === 'add-opt') {
+      var input = $('actFormOptNew');
+      var label = ((input && input.value) || '').trim().slice(0, 12);
+      if (!label) { showAlert('填一个选项名字', 'err'); return; }
+      if (actState.formOptions.some(function (o) { return o.label === label; })) { showAlert('已经有这个选项了', 'err'); return; }
+      if (actState.formOptions.length >= 12) { showAlert('最多加 12 个选项', 'err'); return; }
+      actState.formOptions.push({ id: 'custom_' + Date.now(), label: label, enabled: true, countsCapacity: true });
+      if (input) input.value = '';
+      actRenderFormOptions();
+      return;
+    }
+    if (action === 'del-opt') {
+      var idx = Number(btn.dataset.index);
+      var item = actState.formOptions[idx];
+      if (!item) return;
+      if (!await uiConfirm('删除报名选项「' + item.label + '」？')) return;
+      actState.formOptions.splice(idx, 1);
+      actRenderFormOptions();
+      return;
+    }
+    if (action === 'signup-options') {
+      actState.editingSignup = btn.dataset.openid || '';
+      renderActDetail();
+      return;
+    }
+    if (action === 'cancel-signup-options') {
+      actState.editingSignup = '';
+      renderActDetail();
+      return;
+    }
+    if (action === 'save-signup-options') {
+      var pickedOpts = Array.prototype.slice.call($('actDetail').querySelectorAll('[data-edit-opt]:checked'))
+        .map(function (b) { return b.dataset.editOpt; });
+      if (!pickedOpts.length) { showAlert('至少选一个报名选项', 'err'); return; }
+      actState.editingSignup = '';
+      actAction('/api/activity/signup/options', { id: id, openid: btn.dataset.openid, options: pickedOpts }, '报名选项已更新');
+      return;
+    }
     if (action === 'notify') { notifyAct(id).then(function () { loadActDetail(id); }); return; }
     if (action === 'save-tpl') { saveActAsTemplate(id); return; }
     if (action === 'use-tpl') { useActTemplate(btn.dataset.key); return; }
@@ -430,7 +594,9 @@
     if (action === 'add-signup') {
       var openid = ($('actAddOpenid').value || '').trim();
       if (!openid) { showAlert('填一个 openid', 'err'); return; }
-      actAction('/api/activity/signup/add', { id: id, openid: openid, name: ($('actAddName').value || '').trim() }, '已补录');
+      var addOpts = Array.prototype.slice.call($('actDetail').querySelectorAll('.act-add-opt:checked'))
+        .map(function (b) { return b.value; });
+      actAction('/api/activity/signup/add', { id: id, openid: openid, name: ($('actAddName').value || '').trim(), options: addOpts }, '已补录');
       return;
     }
     if (action === 'signup-status') {
@@ -463,8 +629,30 @@
       return;
     }
   };
+  $('actDetail').onchange = function (event) {
+    var el = event.target;
+    if (el && el.dataset && el.dataset.optEnabled !== undefined) {
+      var i1 = Number(el.dataset.optEnabled);
+      if (actState.formOptions[i1]) actState.formOptions[i1].enabled = el.checked;
+      actRenderFormOptions();
+    } else if (el && el.dataset && el.dataset.optCap !== undefined) {
+      var i2 = Number(el.dataset.optCap);
+      if (actState.formOptions[i2]) actState.formOptions[i2].countsCapacity = el.checked;
+    }
+  };
+  $('actGroupBtn').onclick = function () {
+    var pop = $('actGroupPop'); if (pop) pop.hidden = !pop.hidden;
+    var fp = $('actFormGroupPop'); if (fp) fp.hidden = true;
+  };
+  document.addEventListener('click', function (event) {
+    if (!event.target.closest('.act-group-pick')) {
+      var pop = $('actGroupPop'); if (pop) pop.hidden = true;
+      var fp = $('actFormGroupPop'); if (fp) fp.hidden = true;
+    }
+  });
   $('actReloadBtn').onclick = function () { loadActivities(); };
   $('actNewBtn').onclick = function () {
+    actState.formOptions = ACT_DEFAULT_OPTIONS.map(function (o) { return Object.assign({}, o); });
     if (actState.groups.length) { renderActForm(null); return; }
     loadActivities().then(function () { renderActForm(null); });
   };

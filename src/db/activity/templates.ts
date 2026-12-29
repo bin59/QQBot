@@ -9,7 +9,7 @@ import type { Database } from '../../db';
 export function templateCols(this: Database): string {
     return `\`id\`, \`group_openid\` AS \`groupOpenid\`, \`name\`, \`title\`, \`description\`,
             \`duration_min\` AS \`durationMin\`, \`capacity\`, \`remind_before\` AS \`remindBefore\`,
-            \`mention_all\` AS \`mentionAll\`, \`created_by\` AS \`createdBy\`, \`use_count\` AS \`useCount\`,
+            \`mention_all\` AS \`mentionAll\`, COALESCE(\`signup_options\`, '') AS \`signupOptions\`, \`created_by\` AS \`createdBy\`, \`use_count\` AS \`useCount\`,
             DATE_FORMAT(\`created_at\`, '%Y-%m-%d %H:%i:%s') AS \`createdAt\``;
   }
 
@@ -23,22 +23,23 @@ export async function saveActivityTemplate(this: Database, input: {
     capacity: number;
     remindBefore: string;
     mentionAll: number;
+    signupOptions?: string;
     createdBy: string;
   }): Promise<ActivityTemplateRow> {
     await this.q(
       `INSERT INTO ${this.t('activity_templates')}
        (\`group_openid\`, \`name\`, \`title\`, \`description\`, \`duration_min\`, \`capacity\`,
-        \`remind_before\`, \`mention_all\`, \`created_by\`)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        \`remind_before\`, \`mention_all\`, \`signup_options\`, \`created_by\`)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          \`title\` = VALUES(\`title\`), \`description\` = VALUES(\`description\`),
          \`duration_min\` = VALUES(\`duration_min\`), \`capacity\` = VALUES(\`capacity\`),
-         \`remind_before\` = VALUES(\`remind_before\`), \`mention_all\` = VALUES(\`mention_all\`)`,
+         \`remind_before\` = VALUES(\`remind_before\`), \`mention_all\` = VALUES(\`mention_all\`), \`signup_options\` = VALUES(\`signup_options\`)`,
       [
         input.groupOpenid, input.name.slice(0, 60), input.title.slice(0, 120),
         input.description.slice(0, 1000), Math.max(1, Math.trunc(input.durationMin)),
         Math.max(0, Math.trunc(input.capacity)), input.remindBefore,
-        input.mentionAll ? 1 : 0, input.createdBy,
+        input.mentionAll ? 1 : 0, input.signupOptions ?? '', input.createdBy,
       ],
     );
     const row = await this.getActivityTemplate(input.groupOpenid, input.name);

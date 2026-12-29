@@ -2,6 +2,7 @@ import type { RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 
 import { ActivitySignupStatus, ActivityRow, ActivitySignupRow, ActivityStats } from '../types';
 import type { Database } from '../../db';
+import { normalizeSignupOptions, selectedCountsCapacity, signupOptionLabelsOf } from '../../activityOptions';
 
 // 由 src/db.ts 按域拆出；通过 Object.assign 挂到 Database.prototype，方法名与签名完全不变。
 
@@ -29,7 +30,7 @@ export async function tickActivities(this: Database): Promise<{ closed: number; 
 
 export async function getActivitySignup(this: Database, activityId: number, openid: string): Promise<ActivitySignupRow | null> {
     const rows = await this.q<RowDataPacket[]>(
-      `SELECT \`id\`, \`activity_id\` AS \`activityId\`, \`openid\`, \`name\`, \`note\`, \`status\`,
+      `SELECT \`id\`, \`activity_id\` AS \`activityId\`, \`openid\`, \`name\`, \`note\`, COALESCE(\`options\`, '') AS \`options\`, \`status\`,
               DATE_FORMAT(\`signed_at\`, '%Y-%m-%d %H:%i:%s') AS \`signedAt\`
        FROM ${this.t('activity_signups')} WHERE \`activity_id\` = ? AND \`openid\` = ? LIMIT 1`,
       [Math.trunc(activityId), openid],
@@ -49,7 +50,7 @@ export async function listActivitySignups(this: Database,
       params.push(...statuses);
     }
     const rows = await this.q<RowDataPacket[]>(
-      `SELECT \`id\`, \`activity_id\` AS \`activityId\`, \`openid\`, \`name\`, \`note\`, \`status\`,
+      `SELECT \`id\`, \`activity_id\` AS \`activityId\`, \`openid\`, \`name\`, \`note\`, COALESCE(\`options\`, '') AS \`options\`, \`status\`,
               DATE_FORMAT(\`signed_at\`, '%Y-%m-%d %H:%i:%s') AS \`signedAt\`
        FROM ${this.t('activity_signups')} WHERE ${where}
        ORDER BY FIELD(\`status\`, 'present', 'signed', 'waitlist', 'absent', 'canceled'), \`signed_at\` ASC
@@ -86,6 +87,7 @@ export async function signupActivity(this: Database, input: {
     openid: string;
     name: string;
     note: string;
+    options?: string[];
   }): Promise<{
     ok: boolean;
     message: string;
@@ -98,14 +100,25 @@ export async function signupActivity(this: Database, input: {
     if (activity.status === 'canceled') return { ok: false, message: '活动已经取消了' };
     if (activity.status === 'finished') return { ok: false, message: '活动已经结束了，下次早点来' };
 
+    const configured = normalizeSignupOptions(activity.signupOptions?.trim() || '').options;
+    const selected = input.options && input.options.length
+      ? input.options.filter((label) => configured.some((o) => o.enabled && o.label === label))
+      : signupOptionLabelsOf('', configured);
+    const optionText = selected.length ? `（${selected.join(' / ')}）` : '';
     const existing = await this.getActivitySignup(activity.id, input.openid);
     if (existing && existing.status !== 'canceled') {
+      // 多选模式下重复报名 = 更新自己的报名选项（不重复占名额、不改动签到状态）
+      const nextOptions = input.options && input.options.length ? selected : signupOptionLabelsOf(existing.options ?? '', configured);
+      await this.q(
+        `UPDATE ${this.t('activity_signups')} SET \`options\` = ? WHERE \`id\` = ?`,
+        [nextOptions.join(','), Number(existing.id)],
+      );
       const label = existing.status === 'waitlist'
         ? '你已经在候补名单里了'
         : existing.status === 'present'
           ? '你已经签到到场了'
           : '你已经报名过了';
-      return { ok: true, message: `${label}（${activity.title}）`, status: existing.status, waitlist: existing.status === 'waitlist' };
+      return { ok: true, message: `${label}${optionText}（${activity.title}）`, status: existing.status, waitlist: existing.status === 'waitlist' };
     }
     if (activity.status === 'open' && activity.signupUntil) {
       const until = new Date(activity.signupUntil.replace(' ', 'T')).getTime();
@@ -114,18 +127,19 @@ export async function signupActivity(this: Database, input: {
 
     const counts = await this.countActivitySignups(activity.id);
     const active = counts.signed + counts.present + counts.absent;
-    const full = activity.capacity > 0 && active >= activity.capacity;
+    const full = selectedCountsCapacity(selected, configured) && activity.capacity > 0 && active >= activity.capacity;
     const status: ActivitySignupStatus = full ? 'waitlist' : 'signed';
     const position = full ? counts.waitlist + 1 : active + 1;
 
     await this.q(
-      `INSERT INTO ${this.t('activity_signups')} (\`activity_id\`, \`openid\`, \`name\`, \`note\`, \`status\`)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO ${this.t('activity_signups')} (\`activity_id\`, \`openid\`, \`name\`, \`note\`, \`options\`, \`status\`)
+       VALUES (?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          \`name\` = VALUES(\`name\`), \`note\` = VALUES(\`note\`),
+         \`options\` = VALUES(\`options\`),
          \`status\` = VALUES(\`status\`), \`signed_at\` = CURRENT_TIMESTAMP(3)`,
       [
-        activity.id, input.openid, input.name.slice(0, 255), input.note.slice(0, 500), status,
+        activity.id, input.openid, input.name.slice(0, 255), input.note.slice(0, 500), selected.join(','), status,
       ],
     );
 
@@ -184,6 +198,20 @@ export async function setActivitySignupStatus(this: Database,
       `UPDATE ${this.t('activity_signups')} SET \`status\` = ?
        WHERE \`activity_id\` = ? AND \`openid\` = ?`,
       [status, Math.trunc(activityId), openid],
+    );
+    return result.affectedRows;
+  }
+
+/** 管理员修改某人已报名时的多选选项。 */
+export async function setActivitySignupOptions(this: Database,
+    activityId: number,
+    openid: string,
+    options: string[],
+  ): Promise<number> {
+    const result = await this.q<ResultSetHeader>(
+      `UPDATE ${this.t('activity_signups')} SET \`options\` = ?
+       WHERE \`activity_id\` = ? AND \`openid\` = ?`,
+      [options.join(',').slice(0, 500), Math.trunc(activityId), openid],
     );
     return result.affectedRows;
   }

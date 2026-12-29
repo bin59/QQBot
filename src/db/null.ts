@@ -417,6 +417,7 @@ export class NullDatabase {
     return { ok: false };
   }
   async setActivitySignupStatus(): Promise<number> { return 0; }
+  async setActivitySignupOptions(): Promise<number> { return 0; }
   async activityStats(activity: ActivityRow): Promise<ActivityStats> {
     return { activity, signed: 0, waitlist: 0, present: 0, absent: 0, canceled: 0, rate: 0 };
   }

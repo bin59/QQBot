@@ -8,6 +8,7 @@ import { parseActivityDraft } from '../parse';
 import { ACTIVITY_STATUS_LABEL, STATUS_ICON, activityResult, capacityText, startOf } from '../message';
 import { planActivityReminders, scheduleActivityReminders } from '../reminder';
 import { alreadyDone, pickActivity, usage } from '../helpers';
+import { enabledOptions, normalizeSignupOptions, parseSignupOptionText } from '../../../activityOptions';
 export function registerQueryCommands(router: Router, db: BotDatabase): void {
   router.register({
     name: '活动',
@@ -98,27 +99,75 @@ export function registerQueryCommands(router: Router, db: BotDatabase): void {
   router.register({
     name: '报名',
     aliases: ['join'],
-    description: '报名活动：/报名 [编号] [备注]（编号可省，自动认最新活动）',
+    description: '报名活动：/报名 [编号] [选项...] [备注]（可多选，如 /报名 参赛 评委）',
     cooldownMs: 800,
     handler: async ({ ctx, args }) => {
       if (ctx.scene !== 'group') return '活动报名在群里用，私聊报名管理员看不到';
       const token = args[0] && /^#?\d+$/.test(args[0]) ? args[0] : '';
-      const note = (token ? args.slice(1) : args).join(' ').slice(0, 100);
+      const rest = (token ? args.slice(1) : args).join(' ').trim();
       const { activity, error } = await pickActivity(db, ctx, token);
       if (!activity) return error!;
       const done = alreadyDone(activity);
       if (done) return done;
+      const configured = enabledOptions(normalizeSignupOptions(activity.signupOptions?.trim() || '').options);
 
+      // 从输入里贪心挑出所有启用的选项（支持多选 / 逗号 / 加号 / 空格分隔），其余当备注
+      const tokens = rest.split(/[,，、;；|+\/\s]+/).map((s) => s.trim()).filter(Boolean);
+      const labels: string[] = [];
+      const noteTokens: string[] = [];
+      for (const word of tokens) {
+        const parsed = parseSignupOptionText(word, configured);
+        if (parsed.labels.length && !parsed.unknown.length) {
+          for (const label of parsed.labels) if (!labels.includes(label)) labels.push(label);
+        } else {
+          noteTokens.push(word);
+        }
+      }
+      const note = noteTokens.join(' ').slice(0, 100);
+
+      // 有多个选项但没指定 → 给一排选项按钮，并提示可多选
+      if (configured.length > 1 && !labels.length) {
+        const icons: Record<string, string> = { player: '🎟', spectator: '👀', judge: '⚖️' };
+        const optionButtons: ButtonSpec[][] = [configured.slice(0, 5).map((opt, i) => ({
+          id: `pick_${opt.id}_${activity.id}`,
+          label: `${icons[opt.id] ?? '▫️'}${opt.label}`,
+          actionType: 2,
+          data: `/报名 ${activity.id} ${opt.label}`,
+          enter: true,
+          reply: true,
+          style: i === 0 ? 1 : 0,
+        }))];
+        return {
+          markdown: [
+            `# 🎭 ${activity.title} · 选报名身份`,
+            '',
+            `可选：${configured.map((o) => o.label).join(' / ')}`,
+            '点下面按钮选一项，也可以直接打字**多选**，例如：',
+            '`/报名 ' + activity.id + ' 参赛 评委`',
+            '`/报名 ' + activity.id + ' 旁观 看戏两小时`',
+          ].join('\n'),
+          plain: `${activity.title} · 选报名身份\n可选：${configured.map((o) => o.label).join(' / ')}\n可多选，如 /报名 ${activity.id} 参赛 评委`,
+          buttons: optionButtons,
+        };
+      }
+
+      if (labels.length) {
+        const unknown = labels.filter((label) => !configured.some((o) => o.label === label));
+        if (unknown.length) return `本场活动没有启用「${unknown.join('、')}」，可选：${configured.map((o) => o.label).join(' / ')}`;
+      }
+      const chosen = labels.length ? labels : (configured[0] ? [configured[0].label] : []);
       const result = await db.signupActivity({
         activityId: activity.id,
         groupOpenid: activity.groupOpenid,
         openid: ctx.userOpenid,
         name: ctx.authorName || ctx.userOpenid.slice(0, 8),
         note,
+        options: chosen,
       });
       const stats = await db.activityStats(activity);
       return [
         result.ok ? `✅ ${result.message}` : `❌ ${result.message}`,
+        `报名身份：${chosen.join(' / ') || '参赛'}${note ? ` · 备注：${note}` : ''}`,
         `活动 #${activity.id}「${activity.title}」· ${humanTime(startOf(activity))} 开始 · 已报名 ${capacityText(activity, stats.signed)}`,
         '',
         '到场记得发 /活动签到，名单用 /名单 看。',

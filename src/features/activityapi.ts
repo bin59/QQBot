@@ -12,6 +12,7 @@ import type {
 import type { ButtonSpec } from '../messages';
 import type { OutgoingMessage, Scene } from '../types';
 import { withKeyboard } from '../messages';
+import { normalizeSignupOptions, optionBreakdown, parseSignupOptionText, signupOptionLabelsOf } from '../activityOptions';
 import { parseLocal, parseRemindMinutes, toMysqlDate } from '../timeutil';
 import {
   BUILTIN_TEMPLATES,
@@ -152,10 +153,17 @@ export async function handleActivityApi(input: ActivityApiInput): Promise<Activi
       if (!activity) return fail(404, '没找到这个活动');
       const stats = await db.activityStats(activity);
       const signups = await db.listActivitySignups(id, [], 1000);
+      const options = normalizeSignupOptions(activity.signupOptions?.trim() || '').options;
       return ok({
         activity,
         stats,
-        signups: signups.map((row) => ({ ...row, statusLabel: SIGNUP_LABEL[row.status] ?? row.status })),
+        signupOptions: options,
+        optionStats: optionBreakdown(signups, options),
+        signups: signups.map((row) => ({
+          ...row,
+          optionLabels: signupOptionLabelsOf(row.options ?? '', options),
+          statusLabel: SIGNUP_LABEL[row.status] ?? row.status,
+        })),
         plan: planActivityReminders(activity).map((item) => ({ stage: item.stage, label: item.label, at: toMysqlDate(item.at) })),
         templates: (await db.listActivityTemplates(activity.groupOpenid, 50)).map(templateOut),
       });
@@ -163,8 +171,11 @@ export async function handleActivityApi(input: ActivityApiInput): Promise<Activi
 
     // ---------- 新建 ----------
     if (method === 'POST' && path === '/api/activity/create') {
-      const groupOpenid = String(body.groupOpenid ?? '').trim();
-      if (!groupOpenid) return fail(400, '需要 groupOpenid');
+      const groupList = Array.isArray(body.groupOpenids)
+        ? body.groupOpenids.map((v) => String(v ?? '').trim()).filter(Boolean)
+        : String(body.groupOpenid ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+      if (!groupList.length) return fail(400, '需要至少选一个群');
+      const groupOpenid = groupList[0]!;
       const title = String(body.title ?? '').trim();
       if (!title) return fail(400, '活动要有标题');
 
@@ -183,33 +194,40 @@ export async function handleActivityApi(input: ActivityApiInput): Promise<Activi
         ?? parseShowDetail({ showStart: body.showStart, showEnd: body.showEnd, showSignup: body.showSignup })
         ?? '111';
 
-      const activity = await db.createActivity({
-        groupOpenid,
-        title,
-        description: String(body.description ?? '').slice(0, 500),
-        startAt,
-        endAt,
-        signupUntil,
-        capacity,
-        remindBefore: (remind.length > 0 ? remind : [30, 5]).join(','),
-        mentionAll,
-        showDetail,
-        createdBy: String(body.createdBy ?? 'web'),
-      });
-      const scheduled = await scheduleActivityReminders(db, activity);
-
+      const signupOptions = normalizeSignupOptions(body.signupOptions).json;
+      const created: ActivityRow[] = [];
+      let scheduled = 0;
       let pushed: 'markdown' | 'plain' | 'skipped' = 'skipped';
-      if (body.notify) {
-        try {
-          await db.bumpActivityNotify(activity.id);
-          pushed = await pushActivity(bot, groupOpenid, activity, await db.activityStats(activity), {
-            notice: '> 由管理后台发起 · 点下面按钮报名',
-          });
-        } catch (error) {
-          log.warn('后台发起活动群发失败', { id: activity.id, error: String(error) });
+      for (const gid of [...new Set(groupList)].slice(0, 20)) {
+        const activity = await db.createActivity({
+          groupOpenid: gid,
+          title,
+          description: String(body.description ?? '').slice(0, 500),
+          startAt,
+          endAt,
+          signupUntil,
+          capacity,
+          remindBefore: (remind.length > 0 ? remind : [30, 5]).join(','),
+          mentionAll,
+          showDetail,
+          signupOptions,
+          createdBy: String(body.createdBy ?? 'web'),
+        });
+        created.push(activity);
+        scheduled += await scheduleActivityReminders(db, activity);
+        if (body.notify) {
+          try {
+            await db.bumpActivityNotify(activity.id);
+            const result = await pushActivity(bot, gid, activity, await db.activityStats(activity), {
+              notice: '> 由管理后台发起 · 点下面按钮报名',
+            });
+            if (pushed === 'skipped') pushed = result;
+          } catch (error) {
+            log.warn('后台发起活动群发失败', { id: activity.id, error: String(error) });
+          }
         }
       }
-      return ok({ activity, scheduled, pushed });
+      return ok({ activity: created[0], activities: created, scheduled, pushed });
     }
 
     // ---------- 修改 ----------
@@ -232,6 +250,7 @@ export async function handleActivityApi(input: ActivityApiInput): Promise<Activi
         }
       }
       if (body.mentionAll !== undefined) patch.mentionAll = body.mentionAll ? 1 : 0;
+      if (body.signupOptions !== undefined) patch.signupOptions = normalizeSignupOptions(body.signupOptions).json;
       const showDetail = parseShowDetail(body.showDetail)
         ?? parseShowDetail({ showStart: body.showStart, showEnd: body.showEnd, showSignup: body.showSignup });
       if (showDetail !== null) patch.showDetail = showDetail;
@@ -283,14 +302,44 @@ export async function handleActivityApi(input: ActivityApiInput): Promise<Activi
       if (!id || !openid) return fail(400, '需要 id 与 openid');
       const activity = await db.getActivity(id);
       if (!activity) return fail(404, '没找到这个活动');
+      const configured = normalizeSignupOptions(activity.signupOptions?.trim() || '').options;
+      const rawOptions = Array.isArray(body.options)
+        ? body.options.join(',')
+        : String(body.options ?? body.optionText ?? '');
+      let selected: string[] = [];
+      if (rawOptions.trim()) {
+        const parsed = parseSignupOptionText(rawOptions, configured);
+        if (parsed.unknown.length || !parsed.labels.length) {
+          return fail(400, `报名选项不对：${parsed.unknown.join('、') || '未选择'}；可选 ${configured.filter((o) => o.enabled).map((o) => o.label).join(' / ')}`);
+        }
+        selected = parsed.labels;
+      }
       const result = await db.signupActivity({
         activityId: id,
         groupOpenid: activity.groupOpenid,
         openid,
         name: String(body.name ?? '').slice(0, 32) || openid.slice(0, 8),
         note: String(body.note ?? '').slice(0, 100),
+        options: selected,
       });
       return result.ok ? ok({ result, stats: await db.activityStats(activity) }) : fail(400, result.message);
+    }
+
+    if (method === 'POST' && path === '/api/activity/signup/options') {
+      const id = parseId(body.id);
+      const openid = String(body.openid ?? '').trim();
+      if (!id || !openid) return fail(400, '需要 id 与 openid');
+      const activity = await db.getActivity(id);
+      if (!activity) return fail(404, '没找到这个活动');
+      const configured = normalizeSignupOptions(activity.signupOptions?.trim() || '').options;
+      const raw = Array.isArray(body.options) ? body.options.map(String).join(',') : String(body.options ?? '');
+      const parsed = parseSignupOptionText(raw, configured);
+      if (parsed.unknown.length || !parsed.labels.length) {
+        return fail(400, `报名选项不对：${parsed.unknown.join('、') || '未选择'}；可选 ${configured.filter((o) => o.enabled).map((o) => o.label).join(' / ')}`);
+      }
+      const changed = await db.setActivitySignupOptions(id, openid, parsed.labels);
+      if (!changed) return fail(404, '这个人不在名单里');
+      return ok({ changed, options: parsed.labels });
     }
 
     if (method === 'POST' && path === '/api/activity/signup/status') {
@@ -394,6 +443,7 @@ export async function handleActivityApi(input: ActivityApiInput): Promise<Activi
         capacity: activity.capacity,
         remindBefore: activity.remindBefore,
         mentionAll: activity.mentionAll,
+        signupOptions: activity.signupOptions ?? '',
         createdBy: String(body.createdBy ?? 'web'),
       });
       return ok({ template: templateOut(row) });
@@ -434,6 +484,7 @@ export async function handleActivityApi(input: ActivityApiInput): Promise<Activi
         capacity: custom ? custom.capacity : preset!.capacity,
         remindBefore: (remind.length > 0 ? remind : [30, 5]).join(','),
         mentionAll: mentionAll ? 1 : 0,
+        signupOptions: custom?.signupOptions ?? '',
         createdBy: String(body.createdBy ?? 'web'),
       });
       const scheduled = await scheduleActivityReminders(db, activity);

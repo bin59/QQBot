@@ -1,5 +1,15 @@
 # 变更记录
 
+## 2.85.35 (2026-12-29)
+
+- **活动：报名选项扩展（旁观 / 评委 / 自定义、启停、多选）+ 单选群改多选**：
+  - 新增 `src/activityOptions.ts` 纯规则层：内置「参赛 / 旁观 / 评委」（默认仅启用参赛，老活动与 `/报名 编号 备注` 行为不变），每项可独立启停、设置「占名额」（旁观 / 评委默认不占名额），支持自由添加最多 12 个自定义选项与删除；兼容别名（参加/选手、观众/围观、裁判/评审）与老数据（空 options 按参赛）。
+  - 数据库：`bot_activities.signup_options`、`bot_activity_templates.signup_options`（选项 JSON）与 `bot_activity_signups.options`（逗号分隔多选标签），`src/db/init.ts` 启动时 `ensureColumn` 自动补列，无需手工迁移；新增 `setActivitySignupOptions`。
+  - 群命令：`/报名 [编号] [选项...] [备注]` 支持多选（如 `/报名 1 参赛 评委`），多选项活动先给选项按钮；通知卡片列出可报选项，`/名单` 显示每人身份与各选项人数。
+  - 后台：发起 / 编辑表单新增报名选项勾选、占名额开关与自定义添加/删除（删除有确认）；报名名单新增「报名选项」列、逐人「改选项」内联多选编辑、补录时勾选多选；顶部群筛选与发起表单的「群」改为复选框多选（全选 / 清空），一次选多个群发起会给每个群各开一场并分别群发通知。
+  - 接口：`/api/activities` 的 `groupOpenid` 与 `/api/activity/create` 的 `groupOpenids` 支持多群，`/api/activity/signup/add` 支持 `options`，新增 `/api/activity/signup/options`，`create/update/detail/template` 贯通 `signupOptions`。
+  - 新增 `tests/activityOptions.test.ts`，`npm test` 609/609 全过；无头 Edge 截图核对活动面板、发起表单与多选群弹层无硬伤。
+
 ## 2.85.34 (2026-12-29)
 
 - **「发消息 → 自定义彩字」改名为「🎨 自定义文字」，拆成「彩字」与「文本」两模式**：

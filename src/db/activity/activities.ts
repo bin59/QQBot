@@ -12,7 +12,7 @@ export function activityCols(this: Database): string {
             COALESCE(DATE_FORMAT(\`end_at\`, '%Y-%m-%d %H:%i:%s'), '') AS \`endAt\`,
             COALESCE(DATE_FORMAT(\`signup_until\`, '%Y-%m-%d %H:%i:%s'), '') AS \`signupUntil\`,
             \`capacity\`, \`status\`, \`remind_before\` AS \`remindBefore\`,
-            \`mention_all\` AS \`mentionAll\`, \`show_detail\` AS \`showDetail\`,
+            \`mention_all\` AS \`mentionAll\`, \`show_detail\` AS \`showDetail\`, COALESCE(\`signup_options\`, '') AS \`signupOptions\`,
             \`created_by\` AS \`createdBy\`, \`notify_count\` AS \`notifyCount\`,
             DATE_FORMAT(\`created_at\`, '%Y-%m-%d %H:%i:%s') AS \`createdAt\``;
   }
@@ -28,18 +28,19 @@ export async function createActivity(this: Database, input: {
     remindBefore: string;
     mentionAll?: number;
     showDetail?: string;
+    signupOptions?: string;
     createdBy: string;
   }): Promise<ActivityRow> {
     const result = await this.q<ResultSetHeader>(
       `INSERT INTO ${this.t('activities')}
        (\`group_openid\`, \`title\`, \`description\`, \`start_at\`, \`end_at\`, \`signup_until\`,
-        \`capacity\`, \`status\`, \`remind_before\`, \`mention_all\`, \`show_detail\`, \`created_by\`)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)`,
+        \`capacity\`, \`status\`, \`remind_before\`, \`mention_all\`, \`show_detail\`, \`signup_options\`, \`created_by\`)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)`,
       [
         input.groupOpenid, input.title.slice(0, 120), input.description.slice(0, 1000),
         input.startAt, input.endAt || null, input.signupUntil || null,
         Math.max(0, Math.trunc(input.capacity)), input.remindBefore,
-        input.mentionAll ? 1 : 0, String(input.showDetail ?? '111').slice(0, 16), input.createdBy,
+        input.mentionAll ? 1 : 0, String(input.showDetail ?? '111').slice(0, 16), input.signupOptions ?? '', input.createdBy,
       ],
     );
     const row = await this.getActivity(Number(result.insertId));
@@ -103,6 +104,7 @@ export async function updateActivity(this: Database, id: number, patch: {
     remindBefore?: string;
     mentionAll?: number;
     showDetail?: string;
+    signupOptions?: string;
     status?: ActivityStatus;
   }): Promise<number> {
     const sets: string[] = [];
@@ -120,6 +122,7 @@ export async function updateActivity(this: Database, id: number, patch: {
     if (patch.remindBefore !== undefined) put('remind_before', patch.remindBefore.slice(0, 64));
     if (patch.mentionAll !== undefined) put('mention_all', patch.mentionAll ? 1 : 0);
     if (patch.showDetail !== undefined) put('show_detail', String(patch.showDetail).slice(0, 16));
+    if (patch.signupOptions !== undefined) put('signup_options', patch.signupOptions);
     if (patch.status !== undefined) put('status', patch.status);
     if (sets.length === 0) return 0;
     params.push(Math.trunc(id));
@@ -147,6 +150,14 @@ export async function deleteActivity(this: Database, id: number): Promise<number
   }
 
 /** 后台用：跨群列活动（不传 groupOpenid 就是全库），按状态排序 + 分页。 */
+/** 支持单个群或逗号分隔的多个群（后台多选群筛选）。 */
+export function groupFilterSql(groupOpenid: string, column = '`group_openid`'): { clause: string; params: string[] } {
+  const list = [...new Set(String(groupOpenid ?? '').split(',').map((s) => s.trim()).filter(Boolean))];
+  if (!list.length) return { clause: '', params: [] };
+  if (list.length === 1) return { clause: `${column} = ?`, params: list };
+  return { clause: `${column} IN (${list.map(() => '?').join(', ')})`, params: list };
+}
+
 export async function listAllActivities(this: Database, 
     statuses: ActivityStatus[] = [],
     limit = 100,
@@ -155,7 +166,8 @@ export async function listAllActivities(this: Database,
   ): Promise<ActivityRow[]> {
     const params: Array<string | number> = [];
     const where: string[] = [];
-    if (groupOpenid) { where.push('`group_openid` = ?'); params.push(groupOpenid); }
+    const gf = groupFilterSql(groupOpenid);
+    if (gf.clause) { where.push(gf.clause); params.push(...gf.params); }
     if (statuses.length > 0) {
       where.push(`\`status\` IN (${statuses.map(() => '?').join(', ')})`);
       params.push(...statuses);
@@ -175,7 +187,8 @@ export async function listAllActivities(this: Database,
 export async function countAllActivities(this: Database, statuses: ActivityStatus[] = [], groupOpenid = ''): Promise<number> {
     const params: Array<string | number> = [];
     const where: string[] = [];
-    if (groupOpenid) { where.push('`group_openid` = ?'); params.push(groupOpenid); }
+    const gf = groupFilterSql(groupOpenid);
+    if (gf.clause) { where.push(gf.clause); params.push(...gf.params); }
     if (statuses.length > 0) {
       where.push(`\`status\` IN (${statuses.map(() => '?').join(', ')})`);
       params.push(...statuses);
@@ -193,8 +206,9 @@ export async function activityOverview(this: Database, groupOpenid = ''): Promis
     signups: number; present: number; rate: number;
   }> {
     const params: Array<string | number> = [];
-    const where = groupOpenid ? 'WHERE `group_openid` = ?' : '';
-    if (groupOpenid) params.push(groupOpenid);
+    const gf = groupFilterSql(groupOpenid);
+    const where = gf.clause ? `WHERE ${gf.clause}` : '';
+    params.push(...gf.params);
     const rows = await this.q<RowDataPacket[]>(
       `SELECT \`status\`, COUNT(*) AS \`n\` FROM ${this.t('activities')} ${where} GROUP BY \`status\``,
       params,
@@ -204,14 +218,14 @@ export async function activityOverview(this: Database, groupOpenid = ''): Promis
       const status = String(row.status) as ActivityStatus;
       if (status in out) (out as Record<string, number>)[status] = Number(row.n);
     }
-    const signupWhere = groupOpenid
+    const signupWhere = gf.clause
       ? 'WHERE `status` IN (\'signed\', \'present\', \'absent\') AND `activity_id` IN '
-        + `(SELECT \`id\` FROM ${this.t('activities')} WHERE \`group_openid\` = ?)`
+        + `(SELECT \`id\` FROM ${this.t('activities')} WHERE ${gf.clause})`
       : 'WHERE `status` IN (\'signed\', \'present\', \'absent\')';
     const signupRows = await this.q<RowDataPacket[]>(
       `SELECT COUNT(*) AS \`signed\`, SUM(\`status\` = 'present') AS \`present\`
        FROM ${this.t('activity_signups')} ${signupWhere}`,
-      groupOpenid ? [groupOpenid] : [],
+      gf.params,
     );
     out.signups = Number(signupRows[0]?.signed ?? 0);
     out.present = Number(signupRows[0]?.present ?? 0);

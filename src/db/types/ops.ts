@@ -79,6 +79,8 @@ export interface ActivityRow {
   mentionAll: number;
   /** 通知卡片时间行显隐，3 位依次为 开始 / 结束 / 截止，缺省 '111' 全显示 */
   showDetail?: string;
+  /** 报名选项 JSON（SignupOption[]），空表示默认 参赛 / 旁观 / 评委 */
+  signupOptions?: string;
   createdBy: string;
   /** 已群发通知次数 */
   notifyCount: number;
@@ -97,6 +99,8 @@ export interface ActivityTemplateRow {
   capacity: number;
   remindBefore: string;
   mentionAll: number;
+  /** 报名选项 JSON（SignupOption[]） */
+  signupOptions?: string;
   createdBy: string;
   useCount: number;
   createdAt: string;
@@ -174,6 +178,8 @@ export interface ActivitySignupRow {
   openid: string;
   name: string;
   note: string;
+  /** 逗号分隔的报名选项标签（多选），空 = 老数据按「参赛」处理 */
+  options?: string;
   status: ActivitySignupStatus;
   signedAt: string;
 }
