@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>🎃 猫娘机器人 · 功能全景图</title>
+<style>
+  :root{
+    --bg:#0c0a14; --bg2:#151024; --card:rgba(30,24,48,.78); --line:rgba(255,255,255,.09);
+    --txt:#f4f1ff; --muted:#a9a0c4; --pumpkin:#ff8a3d; --pumpkin2:#ffc46b;
+    --violet:#a879ff; --cyan:#5be8e0; --pink:#ff79b0; --green:#6be59b; --blue:#6cb6ff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    width:1600px;background:var(--bg);color:var(--txt);
+    font-family:"Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    background-image:
+      radial-gradient(ellipse 900px 520px at 12% -6%,rgba(255,138,61,.20),transparent 70%),
+      radial-gradient(ellipse 820px 480px at 88% 4%,rgba(168,121,255,.18),transparent 70%),
+      radial-gradient(ellipse 700px 400px at 50% 100%,rgba(91,232,224,.09),transparent 70%),
+      linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px);
+    background-size:auto,auto,auto,52px 52px,52px 52px;
+    padding:56px 64px 44px;
+  }
+  .hero{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;padding-bottom:34px;border-bottom:1px solid var(--line);position:relative}
+  .hero::after{content:"";position:absolute;left:0;bottom:-1px;width:220px;height:2px;background:linear-gradient(90deg,var(--pumpkin),var(--pink),transparent)}
+  .badge{display:inline-flex;align-items:center;gap:9px;padding:7px 15px;border-radius:999px;border:1px solid rgba(255,138,61,.36);background:rgba(255,138,61,.10);color:var(--pumpkin2);font-size:13px;font-weight:700;letter-spacing:.06em}
+  .badge i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
+  h1{font-size:52px;line-height:1.2;margin:16px 0 10px;font-weight:800;letter-spacing:-.02em}
+  h1 .g{background:linear-gradient(95deg,var(--pumpkin2) 0%,var(--pumpkin) 42%,var(--pink) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{font-size:16px;color:var(--muted);line-height:1.7;max-width:860px}
+  .sub b{color:var(--txt);font-weight:600}
+  .ver{text-align:right;flex:none}
+  .ver .num{font-size:40px;font-weight:800;font-family:ui-monospace,Consolas,monospace;background:linear-gradient(120deg,var(--cyan),var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .ver .cap{font-size:12px;color:var(--muted);letter-spacing:.12em;margin-top:2px}
+
+  /* 统计条 */
+  .stats{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin:28px 0 34px}
+  .stat{position:relative;background:linear-gradient(160deg,rgba(42,33,66,.85),rgba(22,18,36,.85));border:1px solid var(--line);border-radius:14px;padding:18px 20px 16px;overflow:hidden}
+  .stat::before{content:"";position:absolute;top:0;left:0;width:56px;height:2px;background:var(--accent,var(--pumpkin))}
+  .stat .v{font-size:30px;font-weight:800;letter-spacing:-.02em;color:var(--accent,var(--pumpkin2));line-height:1.1}
+  .stat .k{font-size:12px;color:var(--muted);margin-top:6px;font-weight:600}
+  .stat .tiny{font-size:10px;color:rgba(169,160,196,.7);margin-top:3px}
+
+  /* 分区标题 */
+  .sec-title{display:flex;align-items:center;gap:12px;margin:30px 0 14px;font-size:14px;letter-spacing:.18em;color:var(--muted);font-weight:700}
+  .sec-title::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+  .sec-title span{color:var(--pumpkin2)}
+
+  /* 卡片网格 */
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 20px 18px;overflow:hidden;backdrop-filter:blur(8px);transition:transform .2s}
+  .card::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,var(--accent),transparent 75%)}
+  .card::after{content:"";position:absolute;right:-40px;top:-40px;width:130px;height:130px;border-radius:50%;background:var(--accent);opacity:.06;filter:blur(12px)}
+  .card-head{display:flex;align-items:center;gap:11px;margin-bottom:6px}
+  .ico{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:20px;background:var(--accent-soft);border:1px solid var(--accent-line);flex:none}
+  .card h2{font-size:17px;font-weight:750;letter-spacing:.01em}
+  .card .en{font-size:10px;color:var(--muted);letter-spacing:.10em;text-transform:uppercase;margin-top:2px}
+  .card .desc{font-size:12px;color:var(--muted);line-height:1.55;margin:8px 0 12px;min-height:37px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{font-size:11.5px;padding:5px 9px;border-radius:7px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);color:#ddd6f0;line-height:1.25;white-space:nowrap}
+  .chip.hot{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-txt);font-weight:700}
+  .chip .n{font-family:ui-monospace,Consolas,monospace;opacity:.75;font-size:10px;margin-left:3px}
+
+  .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .wide{grid-column:span 2}
+
+  /* 底部架构流 */
+  .flow{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-top:6px}
+  .node{position:relative;background:linear-gradient(160deg,rgba(36,29,58,.9),rgba(20,16,33,.9));border:1px solid var(--line);border-radius:13px;padding:15px 16px}
+  .node:not(:last-child)::after{content:"→";position:absolute;right:-14px;top:50%;transform:translateY(-50%);color:var(--pumpkin);font-size:16px;font-weight:800;z-index:2}
+  .node .t{font-size:13px;font-weight:750;color:var(--cyan)}
+  .node .d{font-size:11px;color:var(--muted);margin-top:5px;line-height:1.5}
+
+  footer{display:flex;justify-content:space-between;align-items:center;margin-top:30px;padding-top:18px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+  footer b{color:var(--pumpkin2)}
+  .pill{display:inline-block;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04);margin-right:6px}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <div>
+    <div class="badge"><i></i> QQ 官方 Open Platform · WebSocket / Webhook · 本地桥接程序</div>
+    <h1>🎃 猫娘机器人 <span class="g">功能全景图</span></h1>
+    <div class="sub">
+      面向 <b>南瓜国际服 Leaf 26.3 Java / 基岩互通服</b> 的群聊助手：把 <b>群玩法、社交养成、活动管理、群服互通、网页后台</b> 全部装进一只猫娘里。<br>
+      所有功能均提供 <b>网页配置入口</b>，群内命令与后台共用同一套 MySQL 数据，改完即时生效。
+    </div>
+  </div>
+  <div class="ver">
+    <div class="num">v2.85.36</div>
+    <div class="cap">2026 · 12 · 29</div>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat" style="--accent:#ff9a4d"><div class="v">133</div><div class="k">内置命令</div><div class="tiny">4 页菜单图 · 支持别名</div></div>
+  <div class="stat" style="--accent:#a879ff"><div class="v">52</div><div class="k">MySQL 数据表</div><div class="tiny">启动自动建表与补列</div></div>
+  <div class="stat" style="--accent:#5be8e0"><div class="v">21,425</div><div class="k">海龟汤题库</div><div class="tiny">AI 裁判 · 可屏蔽下架</div></div>
+  <div class="stat" style="--accent:#ff79b0"><div class="v">25,500+</div><div class="k">运势语料</div><div class="tiny">灵签 / 黄历 / 金句</div></div>
+  <div class="stat" style="--accent:#6be59b"><div class="v">354</div><div class="k">戳一戳回应</div><div class="tiny">334 常规 + 20 连戳彩蛋</div></div>
+  <div class="stat" style="--accent:#6cb6ff"><div class="v">152</div><div class="k">MC 资源站点</div><div class="tiny">10 分类 · 自动拉图标</div></div>
+</div>
+
+<div class="sec-title"><span>01</span> 核心能力 · 按板块浏览</div>
+
+<div class="grid">
+  <!-- 信息互动 -->
+  <div class="card" style="--accent:#ff9a4d;--accent-soft:rgba(255,154,77,.12);--accent-line:rgba(255,154,77,.28);--accent-txt:#ffc68e">
+    <div class="card-head"><div class="ico">💬</div><div><h2>信息互动</h2><div class="en">Messaging &amp; Interaction</div></div></div>
+    <div class="desc">文本 / Markdown / 富媒体全场景收发，自定义文字分「彩字 PNG」与「官方 Markdown 文本」。</div>
+    <div class="chips">
+      <span class="chip hot">发消息 · 自定义文字</span><span class="chip">43 种官方 Markdown 速插</span><span class="chip">手机兼容降级</span>
+      <span class="chip">截图彩字 5 预设</span><span class="chip">图片/GIF/视频/语音/文件</span><span class="chip">自动转 SILK 语音</span>
+      <span class="chip">消息记录按会话卡片</span><span class="chip">事件审计</span><span class="chip">AI 对话</span>
+      <span class="chip">@欢迎卡</span><span class="chip">新人入群欢迎</span><span class="chip">自动建议 / 互动召回</span>
+    </div>
+  </div>
+
+  <!-- 群玩法 -->
+  <div class="card" style="--accent:#a879ff;--accent-soft:rgba(168,121,255,.13);--accent-line:rgba(168,121,255,.3);--accent-txt:#d6beff">
+    <div class="card-head"><div class="ico">🎮</div><div><h2>群玩法</h2><div class="en">Games &amp; Fun</div></div></div>
+    <div class="desc">签到钓鱼抽卡一条龙，另有推理、恋爱模拟、互动彩蛋，兼顾客制与小游戏。</div>
+    <div class="chips">
+      <span class="chip hot">戳一戳 354 条回应</span><span class="chip hot">海龟汤 21,425 题</span><span class="chip">心动物语 6 角色 3 章</span>
+      <span class="chip">抽卡 20 张卡面</span><span class="chip">钓鱼 / 成语接龙</span><span class="chip">幸运转盘</span>
+      <span class="chip">赛马押注</span><span class="chip">数字炸弹</span><span class="chip">真心话 / 投票</span>
+      <span class="chip">群宠物 / 结缘</span><span class="chip">每日塔罗 / 运势</span><span class="chip">成就 / 群周报</span>
+    </div>
+  </div>
+
+  <!-- 社交养成 -->
+  <div class="card" style="--accent:#ff79b0;--accent-soft:rgba(255,121,176,.12);--accent-line:rgba(255,121,176,.28);--accent-txt:#ffb3d3">
+    <div class="card-head"><div class="ico">💗</div><div><h2>社交与养成</h2><div class="en">Affection &amp; Progression</div></div></div>
+    <div class="desc">群友↔机器人与群友互送好感，AI 按好感调语气；统一总积分贯通所有玩法。</div>
+    <div class="chips">
+      <span class="chip hot">好感度（含限流）</span><span class="chip">送好感 / 好感榜</span><span class="chip">AI 语气随好感变化</span>
+      <span class="chip">统一总积分口径</span><span class="chip">签到 / 连续签到</span><span class="chip">积分自洽自检与补回</span>
+      <span class="chip">积分榜 / 南瓜币榜</span><span class="chip">等级经验不掉级</span><span class="chip">本地台词规则库</span>
+      <span class="chip">群聊闲聊接话</span><span class="chip">词云 / 群报</span>
+    </div>
+  </div>
+
+  <!-- 活动与定时 -->
+  <div class="card" style="--accent:#6be59b;--accent-soft:rgba(107,229,155,.11);--accent-line:rgba(107,229,155,.27);--accent-txt:#a9f3c7">
+    <div class="card-head"><div class="ico">📅</div><div><h2>活动与定时</h2><div class="en">Events &amp; Scheduling</div></div></div>
+    <div class="desc">发起、报名、签到、统计、模板一条龙；多选群 + 多选报名身份，提醒自动排程。</div>
+    <div class="chips">
+      <span class="chip hot">活动发起 · 多选群</span><span class="chip hot">报名选项多选</span><span class="chip">参赛 / 旁观 / 评委 / 自定义</span>
+      <span class="chip">占名额独立控制</span><span class="chip">候补自动补位</span><span class="chip">活动签到 / 出勤统计</span>
+      <span class="chip">6 内置模板 + 自存</span><span class="chip">五档定时提醒</span><span class="chip">倒计时</span>
+      <span class="chip">每天 / 每隔 / 提醒</span><span class="chip">每日玩法播报</span><span class="chip">RSS 订阅</span>
+    </div>
+  </div>
+
+  <!-- 群管理 -->
+  <div class="card" style="--accent:#ff6b6b;--accent-soft:rgba(255,107,107,.12);--accent-line:rgba(255,107,107,.28);--accent-txt:#ffb3b3">
+    <div class="card-head"><div class="ico">🛡️</div><div><h2>群管理与安全</h2><div class="en">Moderation &amp; Safety</div></div></div>
+    <div class="desc">按官方接口禁言与审批，分段连续刷屏自动禁言，群友档案全量留存可追溯。</div>
+    <div class="chips">
+      <span class="chip hot">分段连续刷屏（可增删改）</span><span class="chip">4条/3分 · 6条/10分</span><span class="chip">连续重复禁言</span>
+      <span class="chip">触发关键词禁言</span><span class="chip">防刷屏 / 黑名单</span><span class="chip">按 @/昵称/时长禁言</span>
+      <span class="chip">入群申请审批</span><span class="chip">群公告 / 入群须知</span><span class="chip">群友档案 · 变更历史</span>
+      <span class="chip">按多维度批量踢出</span><span class="chip">Token 鉴权 / 日志脱敏</span>
+    </div>
+  </div>
+
+  <!-- 服务器与 MC -->
+  <div class="card" style="--accent:#6cb6ff;--accent-soft:rgba(108,182,255,.12);--accent-line:rgba(108,182,255,.28);--accent-txt:#b4ddff">
+    <div class="card-head"><div class="ico">🖥</div><div><h2>服务器与 MC</h2><div class="en">Minecraft Integration</div></div></div>
+    <div class="desc">QQ 与游戏服双向打通：绑定、在线玩家、公会战、南瓜币兑换、MCSM 面板。</div>
+    <div class="chips">
+      <span class="chip hot">兑换南瓜币（总积分 1:2）</span><span class="chip">群服互通 EasyBot 桥接</span><span class="chip">Java / 基岩角色绑定</span>
+      <span class="chip">在线玩家 / 今日活跃</span><span class="chip">公会 / 审批 / 捐献</span><span class="chip">公会战三路据点</span>
+      <span class="chip">MCSM 面板内嵌</span><span class="chip">资源导航 152 站</span><span class="chip">全物品查询</span>
+      <span class="chip">服务器概况与统计</span>
+    </div>
+  </div>
+
+  <!-- 图库与媒体 -->
+  <div class="card" style="--accent:#5be8e0;--accent-soft:rgba(91,232,224,.11);--accent-line:rgba(91,232,224,.27);--accent-txt:#a5f5ee">
+    <div class="card-head"><div class="ico">🖼</div><div><h2>图库与媒体</h2><div class="en">Gallery &amp; Assets</div></div></div>
+    <div class="desc">图片 / 视频 / 语音 / 文件都能存；官方素材托管免公网基址，早晚安轮转自动缩放压缩。</div>
+    <div class="chips">
+      <span class="chip hot">官方素材 qqbot-media://</span><span class="chip">三步预上传 / 拉取 / 导入</span><span class="chip">早安 / 晚安配图池</span>
+      <span class="chip">超 500KB 自动压 webp</span><span class="chip">消息附件自动登记</span><span class="chip">同名同链自动去重</span>
+      <span class="chip">过期链接自动清理</span><span class="chip">批量缓存到磁盘</span><span class="chip">历史资源扫描导入</span>
+      <span class="chip">短时签名查看/下载</span>
+    </div>
+  </div>
+
+  <!-- 后台与扩展 -->
+  <div class="card" style="--accent:#ffc46b;--accent-soft:rgba(255,196,107,.12);--accent-line:rgba(255,196,107,.28);--accent-txt:#ffe0ad">
+    <div class="card-head"><div class="ico">⚙️</div><div><h2>网页后台与扩展</h2><div class="en">Web Console &amp; Extensibility</div></div></div>
+    <div class="desc">一切功能都有可视化配置入口，多页签 + 统一侧栏；统一分页排序筛选与浅/深色主题。</div>
+    <div class="chips">
+      <span class="chip hot">全功能网页配置</span><span class="chip">顶部多页签 + 右键菜单</span><span class="chip">表格统一搜索/排序/分页</span>
+      <span class="chip">自定义命令 / 本地台词</span><span class="chip">参数设置与运行配置</span><span class="chip">AI 调用流水</span>
+      <span class="chip">CommonJS 插件钩子</span><span class="chip">多账号 QQBOT_ACCOUNTS</span><span class="chip">自包含增量部署包</span>
+      <span class="chip">浅色 / 深色主题</span>
+    </div>
+  </div>
+</div>
+
+<div class="sec-title"><span>02</span> 运行链路</div>
+<div class="flow">
+  <div class="node"><div class="t">📡 QQ 开放平台</div><div class="d">WebSocket / Webhook 接收消息、戳一戳、成员事件</div></div>
+  <div class="node"><div class="t">🧩 插件与命令路由</div><div class="d">133 条命令 + 防刷屏 / 欢迎 / 群服互通等内置插件</div></div>
+  <div class="node"><div class="t">🎲 纯规则层</div><div class="d">玩法 / 语料 / 积分 / 分段刷屏 / 报名选项各自独立可测</div></div>
+  <div class="node"><div class="t">🗄 MySQL 52 表</div><div class="d">全量持久化，启动自动建表与老库补列</div></div>
+  <div class="node"><div class="t">🌉 MCQQBotBridge</div><div class="d">eco give 南瓜币、在线玩家、群服消息互通</div></div>
+</div>
+
+<footer>
+  <div>
+    <b>🎃 猫娘机器人</b> · 南瓜国际服群聊助手 &nbsp;|&nbsp;
+    <span class="pill">TypeScript / Node.js</span><span class="pill">MySQL</span><span class="pill">Canvas PNG</span><span class="pill">SILK 语音</span><span class="pill">613 项测试全通过</span>
+  </div>
+  <div>依据 v2.85.36 真实代码、命令注册表与后台菜单生成 · 2026-12-29</div>
+</footer>
+
+</body>
+</html>
