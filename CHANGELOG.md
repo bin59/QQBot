@@ -2,6 +2,12 @@
 
 ## 2.85.32 (2026-12-29)
 
+- **新人欢迎 / 进群退群收不到事件的排查与配置补齐**：
+  - 默认 `QQBOT_INTENTS=GROUP_AND_C2C_EVENT` 不含 `1<<24`（官方 `GROUP_MEMBER_EVENT`，即平台「其他群友状态事件」），因此收不到 `GROUP_MEMBER_ADD` / `GROUP_MEMBER_REMOVE`，既没有新人欢迎也没有退群记录。
+  - `INTENT_FLAGS` 新增官方名 `GROUP_MEMBER_EVENT`（与 `GROUP_MEMBER` 同义）；启动提示改为按 intents 位判断并区分 WebSocket / Webhook 模式；网关 4014 给出具体授权提示。
+  - `deploy.sh` 支持 `QQBOT_INTENTS` 覆盖；`.env.example` / `deploy.env.example` / 群友档案后台提示 / README 排障表 / 部署文档同步补齐平台端勾选步骤。
+  - 测试新增 1 条（`tests/config.test.ts`），`npm run check` / `npm run build` 通过，全量 **588/588**（另有 3 条跳过）。
+
 - **修复语音条播放卡住不出声**：
   - `toSilk` 输出补上 SILK 流结束标记 `0xFF 0xFF`（微信/QQ 客户端靠它判断语音结束，缺失时进度条不动、无声，转文字仍能用）。
   - 语音截断上限从 60 秒降到 59 秒，避免正好顶到 QQ 上限时客户端卡在最后一秒。

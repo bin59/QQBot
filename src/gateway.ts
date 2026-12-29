@@ -106,6 +106,13 @@ export class GatewayClient extends EventEmitter {
 
       ws.on('close', (code, reason) => {
         this.log.warn('网关连接关闭', { code, reason: reason.toString() });
+        if (code === 4014) {
+          this.log.warn(
+            '网关拒绝鉴权（4014）：当前机器人没有所订阅 intent 的权限。' +
+            '若要收进群/退群事件，请在 QQ 开放平台「事件订阅与回调地址」勾选「其他群友状态事件」' +
+            '（群用户添加 / 群用户移除）；若平台未开放该权限，请先把 QQBOT_INTENTS 改回默认 GROUP_AND_C2C_EVENT。',
+          );
+        }
         finish(new Error(`网关连接关闭: ${code}`));
       });
     });

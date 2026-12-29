@@ -1,4 +1,4 @@
-import type { Config } from './config';
+import { INTENT_FLAGS, type Config } from './config';
 import type { Logger } from './logger';
 import { TokenManager } from './token';
 import { QQApi, ApiError, type FileUploadResult } from './api';
@@ -180,10 +180,18 @@ export class QQBot {
 
     await this.tokens.get();
     if (!this.config.webhook.enabled) void this.gateway.start();
-    if (!this.config.intentNames.includes('GROUP_MEMBER')) {
+    if (this.config.webhook.enabled) {
       this.log.warn(
-        '未订阅群成员变动事件（GROUP_MEMBER）：进群/退群不会实时更新档案，' +
-        '只能靠后台「同步群成员」比对。要实时监听就在 .env 的 QQBOT_INTENTS 追加 GROUP_MEMBER 后重启。',
+        'Webhook 模式：新人欢迎与退群记录依赖 QQ 开放平台勾选「其他群友状态事件」下的' +
+        '「群用户添加（GROUP_MEMBER_ADD）」「群用户移除（GROUP_MEMBER_REMOVE）」；没勾选就收不到进群/退群事件，' +
+        '只能靠后台「同步群成员」按官方名单对账。',
+      );
+    } else if ((this.config.intents & INTENT_FLAGS.GROUP_MEMBER) === 0) {
+      this.log.warn(
+        '未订阅群成员变动事件（GROUP_MEMBER / 官方名 GROUP_MEMBER_EVENT，1<<24）：进群/退群不会实时更新档案，' +
+        '也没有新人欢迎与退群记录；只能靠后台「同步群成员」比对。' +
+        '需在 QQ 开放平台勾选「其他群友状态事件」（群用户添加/群用户移除），' +
+        '并在 .env 的 QQBOT_INTENTS 追加 GROUP_MEMBER 后重启。',
       );
     }
     this.log.info('机器人已启动', {

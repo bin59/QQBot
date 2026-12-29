@@ -204,7 +204,7 @@ mysql -u qqbot -p qqbot < deploy/migrations/008-member-groups.sql
 mysql -u qqbot -p qqbot < deploy/migrations/009-member-status.sql
 ```
 
-> 想让进群 / 退群**实时**写进档案，还要在 `.env` 的 `QQBOT_INTENTS` 追加 `GROUP_MEMBER` 并重启（默认只订阅了 `GROUP_AND_C2C_EVENT`，收不到成员变动事件；启动日志会提示）。没权限申请就点后台「同步群成员」按官方名单对账，效果一样但没有实时性。
+> 想让进群 / 退群**实时**写进档案（并有新人欢迎），先在 QQ 开放平台「事件订阅与回调地址」勾选「其他群友状态事件」下的「群用户添加 / 群用户移除」（Webhook 模式按事件勾选）；WebSocket 模式还要在 `.env` 的 `QQBOT_INTENTS` 追加 `GROUP_MEMBER`（官方名 `GROUP_MEMBER_EVENT` 也认，均为 `1<<24`）并重启（默认只订阅了 `GROUP_AND_C2C_EVENT`，收不到成员变动事件；启动日志会提示，网关报 4014 表示平台未授权该事件）。没权限申请就点后台「同步群成员」按官方名单对账，效果一样但没有实时性。
 
 公会战（2.30）需要六张新表，老库升级时补跑一次（程序启动也会自动建；表都带 `IF NOT EXISTS`，重复执行不报错）：
 

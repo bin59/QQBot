@@ -12,6 +12,8 @@ export const INTENT_FLAGS: Record<string, number> = {
   GUILD_MESSAGE_REACTIONS: 1 << 10,
   DIRECT_MESSAGE: 1 << 12,
   GROUP_MEMBER: 1 << 24,
+  /** 官方事件文档里的 intent 名（GROUP_MEMBER_EVENT，1 << 24），与 GROUP_MEMBER 同义 */
+  GROUP_MEMBER_EVENT: 1 << 24,
   GROUP_AND_C2C_EVENT: 1 << 25,
   INTERACTION: 1 << 26,
   MESSAGE_AUDIT: 1 << 27,

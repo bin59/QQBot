@@ -12,6 +12,14 @@ test('支持按名称和数值组合订阅', () => {
   assert.equal(parseIntents('4').bits, 4);
 });
 
+test('官方名 GROUP_MEMBER_EVENT 与 GROUP_MEMBER 同义（1<<24）', () => {
+  const official = parseIntents('GROUP_AND_C2C_EVENT,GROUP_MEMBER_EVENT');
+  const alias = parseIntents('GROUP_AND_C2C_EVENT,GROUP_MEMBER');
+  assert.equal(INTENT_FLAGS.GROUP_MEMBER_EVENT, 1 << 24);
+  assert.equal(official.bits, alias.bits);
+  assert.equal(official.bits, INTENT_FLAGS.GROUP_AND_C2C_EVENT | (1 << 24));
+});
+
 test('未知 intent 抛错', () => {
   assert.throws(() => parseIntents('NO_SUCH_INTENT'), /未知的 intent/);
 });

@@ -2555,10 +2555,11 @@
               每项资料的变更历史）
             </div>
             <div class="hint">
-              进群 / 退群实时更新档案需要在 <span class="mono">.env</span> 的
+              进群 / 退群实时更新档案与新人欢迎，需在 QQ 开放平台「事件订阅与回调地址」勾选「其他群友状态事件」（群用户添加 / 群用户移除），并在
+              <span class="mono">.env</span> 的
               <span class="mono">QQBOT_INTENTS</span> 里加上
-              <span class="mono">GROUP_MEMBER</span
-              >；没订阅也能点「同步群成员」按官方名单对账（官方名单里没有的人标为已退群）。QQ
+              <span class="mono">GROUP_MEMBER</span>（官方名
+              <span class="mono">GROUP_MEMBER_EVENT</span> 也认；Webhook 模式只需平台勾选事件）后重启；没订阅也能点「同步群成员」按官方名单对账（官方名单里没有的人标为已退群）。QQ
               号 / 入群时间 / 群内最后发言官方接口不提供，点「从 Q群 导入」用
               qun.qq.com 的名单补。
             </div>
