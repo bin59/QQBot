@@ -2,6 +2,8 @@
 
 ## 2.85.32 (2026-12-29)
 
+- **修复 `/api/members?limit=all` 报 `Unknown column 'c.spent_points' in 'SELECT'`**：`memberSelectSql()` 改为 JOIN 总积分子查询后仍引用旧列名 `c.spent_points` / `c.fish_points`，与 `unifiedCheckinSql()` 输出的 `spentPoints` / `fishPoints` 不一致；现统一为别名列，并补 SQL 列引用一致性测试防止回归。
+
 - **所有列表表格统一分页 / 排序 / 筛选与外观**：
   - 新增 `public/js/unitable.js` 自动增强后台全部 `<table>`：统一工具条（整表关键字搜索、自动识别枚举列筛选下拉、命中条数、一键清空）、点击表头排序（数字 / 日期智能解析，▲/▼ 指示）、统一分页条（每页 10~500 条 + 首页/上一页/下一页/末页 + 「共 N 条 · 第 X–Y 条」）。
   - 已有独立分页的 8 张表沿用原分页，统一美化 `.tbl-pager` / `.pe-pager`；新分页偏好存 localStorage。
