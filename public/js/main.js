@@ -7,6 +7,11 @@
   if (initialWarTab) guildState.warTab = initialWarTab;
   var initialTab = params.get('tab');
   if (initialTab === 'data') initialTab = 'countdown';
+  // 旧深链（?tab=soup/poke/love/fortune/fun）统一迁到「小游戏」对应子页
+  if (initialTab && typeof MG_LEGACY_TABS !== 'undefined' && MG_LEGACY_TABS[initialTab]) {
+    if (typeof mgState !== 'undefined' && mgState) mgState.sub = MG_LEGACY_TABS[initialTab];
+    initialTab = 'minigames';
+  }
   if (initialTab && TITLES[initialTab]) switchTab(initialTab);
   // ?tab=members&qun=1 直接展开「从 Q群 导入」面板（截图 / 收藏都方便）
   if (params.get('qun') === '1') setTimeout(function () { openQunImport(); }, 600);

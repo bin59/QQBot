@@ -288,13 +288,8 @@
     members: ['群友档案', '发言 / 签到 / 命令 / MC 绑定 / 备注，一站式查看每位群友'],
     gacha: ['抽卡图鉴', '20 张卡面收集进度、抽卡流水与实际出货率'],
     favor: ['好感度', '群友 ↔ 机器人 / 群友之间的好感、等级与流水'],
-    fun: ['趣味玩法', '已合并进「小游戏」菜单'],
     minigames: ['小游戏', '全部小游戏统一菜单：赛马 / 转盘 / 炸弹 / 投票 / 宠物 / 结缘 / 成就 / 钓鱼 / 抽卡 / 成语 / 真心话 / 塔罗 / 骰子 / 海龟汤 / 戳一戳 / 心动物语 / 运势'],
-    love: ['心动物语', '恋爱模拟：6 位可攻略角色 × 3 章剧情 × 多结局，群里发 /心动物语 开始游玩（别名 /恋爱 /love）'],
     welcome: ['新人欢迎', '新人进群自动发欢迎卡：标题 / 欢迎语 / 配图 / 按钮 / 在哪些群发'],
-    soup: ['海龟汤', '情境推理：约 1.8 万条题库，猜汤底 / 提问 / 提示 / 对局记录与配置'],
-    poke: ['戳一戳', '官方 nudge 自动回应 + 334 条内置文案 / 20 条连戳彩蛋 / 自定义与屏蔽 / 冷却配置'],
-    fortune: ['运势', '每日运势：等级分布、今日运势榜、群友运势查询与语料库'],
     usage: ['命令统计', '每条命令的调用记录'],
     logs: ['运行日志', 'MySQL + 按天文件双存档，可按级别、关键词、时间检索'],
     settings: ['参数设置', '闲聊 / 大模型 / 小游戏 / 自动禁言 / 词云屏蔽词参数（可改，即时生效）'],
@@ -318,7 +313,7 @@
 
   var NAV_GROUPS = {
     send: 'chat', messages: 'chat', events: 'chat', ai: 'chat',
-    activity: 'play', schedule: 'play', members: 'play', gacha: 'play', favor: 'play', fortune: 'play', fun: 'play', minigames: 'play', welcome: 'play', soup: 'play', poke: 'play',
+    activity: 'play', schedule: 'play', members: 'play', gacha: 'play', favor: 'play', minigames: 'play', welcome: 'play',
     settings: 'settings', runtime: 'settings', commands: 'settings', custom: 'settings', rules: 'settings', usage: 'settings', countdown: 'settings', datareset: 'settings',
     mcres: 'mctools', mcitems: 'mctools'
   };
@@ -541,8 +536,12 @@
     if (currentTab !== 'overview' && openTabs.indexOf(currentTab) >= 0) switchTab(currentTab);
   }
 
+  var MG_LEGACY_TABS = { fun: 'overview', soup: 'soup', poke: 'poke', love: 'love', fortune: 'fortune' };
   function switchTab(name) {
-    if (name === 'fun') name = 'minigames';
+    if (MG_LEGACY_TABS[name]) {
+      if (typeof mgState !== 'undefined' && mgState) mgState.sub = MG_LEGACY_TABS[name];
+      name = 'minigames';
+    }
     if (name === 'data') name = 'countdown';
     if (name === 'mcbind' || name === 'guild') {
       pendingServerTab = name;
@@ -575,11 +574,8 @@
     if (name === 'members') loadMembers();
     if (name === 'gacha') loadGacha();
     if (name === 'favor') loadFavor();
-    if (name === 'fortune') loadFortune();
     if (name === 'minigames') loadMiniGames();
     if (name === 'welcome') loadWelcome();
-    if (name === 'soup') { loadSoup(); loadSoupGames(); loadSoupLibrary(); }
-    if (name === 'poke') loadPoke();
     if (name === 'usage') loadUsage();
     if (name === 'logs') { loadLogs(0); startLogTimer(); } else { stopLogTimer(); }
     if (name === 'settings') { loadOverview(); loadSettings(); }

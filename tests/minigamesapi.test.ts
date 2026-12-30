@@ -49,7 +49,8 @@ test('小游戏菜单目录返回所有真实玩法数据与运行参数', async
   assert.equal(data.catalog.tarot.cards.length, TAROT_CARDS.length);
   assert.ok(data.catalog.wheel.prizes.length > 0);
   assert.ok(data.catalog.pet.forms.length > 0);
-  assert.equal(data.catalog.links.length, 5);
+  assert.equal(data.catalog.links.length, 6);
+  assert.equal(data.catalog.links[0].sub, 'gacha');
 
   assert.equal(data.counts.gacha_logs, 42);
   assert.equal(data.counts.love_saves, 3);

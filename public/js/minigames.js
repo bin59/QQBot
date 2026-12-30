@@ -110,10 +110,9 @@
     if (sub === 'truth') { mgRenderTruth(); return; }
     if (sub === 'tarot') { mgRenderTarot(); return; }
     if (sub === 'dice') { mgRenderDice(); return; }
-    if (sub === 'soup') { mgLoadExternalCard('mgSoupCard', '/api/soup/overview', mgSoupHtml); return; }
-    if (sub === 'poke') { mgLoadExternalCard('mgPokeCard', '/api/poke/overview', mgPokeHtml); return; }
-    if (sub === 'love') { mgRenderLove(); return; }
-    if (sub === 'fortune') { mgLoadExternalCard('mgFortuneCard', '/api/fortune/overview', mgFortuneHtml); return; }
+    if (sub === 'soup') { loadSoup(); loadSoupGames(); loadSoupLibrary(); return; }
+    if (sub === 'poke') { loadPoke(); return; }
+    if (sub === 'fortune') { loadFortune(); return; }
   }
 
   function renderFunDigestState(digest) {
@@ -481,58 +480,6 @@
       : '近期还没有骰子 / 猜拳 / 硬币 / 随机数的调用记录。';
   }
 
-  function mgRenderLove() {
-    var box = $('mgLoveCard');
-    if (!box) return;
-    box.innerHTML = '<b>心动物语 · 恋爱模拟</b><div class="hint" style="margin-top:6px">' +
-      '6 位可攻略角色 × 3 章分支剧情 × 多结局，好感 / 信任 / 心动三数值驱动，进度存档。' +
-      '当前存档 ' + (mgState.counts.love_saves || 0) + ' 份 · ' + mgUsageText(['心动物语']) +
-      ' · 群内发 /心动物语（别名 /恋爱 /love）开始游玩。</div>';
-  }
-
-  async function mgLoadExternalCard(id, url, renderer) {
-    var box = $(id);
-    if (!box) return;
-    box.textContent = '加载中…';
-    try {
-      var data = await api(url);
-      box.innerHTML = renderer(data) || '<div class="hint">暂无数据</div>';
-      var link = box.closest('.sv-pane').querySelector('[data-mg-goto]');
-      if (link) link.onclick = function () { switchTab(link.getAttribute('data-mg-goto')); };
-    } catch (error) {
-      box.innerHTML = '<span class="hint">加载失败：' + esc(error.message) + '</span>';
-    }
-  }
-
-  function mgSoupHtml(data) {
-    var s = data.stats || {};
-    var lib = data.library || {};
-    return '<b>海龟汤 · 情境推理</b><div class="hint" style="margin-top:6px">' +
-      '题库 ' + (lib.total || 0) + ' 道（可用 ' + (data.blocked ? data.blocked.available : '—') + ' 道）· 累计开局 ' +
-      (s.total || 0) + ' 场 · 正在玩 ' + (s.playing || 0) + ' 场 · 已猜中 ' + (s.solved || 0) +
-      ' · AI 裁判：' + (data.aiReady ? '已接入' : '未配置（退回本地判定）') +
-      ' · ' + mgUsageText(['海龟汤']) + '</div>';
-  }
-
-  function mgPokeHtml(data) {
-    var settings = data.settings || {};
-    var stats = data.stats || {};
-    return '<b>戳一戳 · 官方 nudge 互动</b><div class="hint" style="margin-top:6px">' +
-      '总开关：' + (settings.enabled ? '开启' : '关闭') + ' · 生效群：' + (settings.groups && settings.groups.length ? settings.groups.length + ' 个' : '全部群') +
-      ' · 连戳禁言：' + (settings.streakMuteEnabled ? ('开启（' + (settings.streakMuteCount || 10) + ' 次 / ' + (settings.streakMuteSeconds || 180) + ' 秒）') : '关闭') +
-      ' · 文案分类 ' + (stats.byCategory ? stats.byCategory.length : 0) + ' 类' +
-      ' · ' + mgUsageText(['戳一戳']) + '</div>';
-  }
-
-  function mgFortuneHtml(data) {
-    var levels = data.levels || [];
-    var total = data.total || 0;
-    return '<b>每日运势 · 抽签 · 一言</b><div class="hint" style="margin-top:6px">' +
-      '今日参与 ' + total + ' 人 · 等级分布：' +
-      (levels.length ? levels.map(function (row) { return esc(row.name) + ' ' + row.count; }).join(' / ') : '暂无') +
-      ' · ' + mgUsageText(['运势', '抽签', '一言']) + '</div>';
-  }
-
   // ---- 页签事件绑定 ----
   try {
     var savedSub = localStorage.getItem('qqbot.mgSub');
@@ -550,9 +497,6 @@
   }
   document.querySelectorAll('#tab-minigames [data-mg-save-config]').forEach(function (btn) {
     btn.onclick = saveFunConfig;
-  });
-  document.querySelectorAll('#tab-minigames [data-mg-goto]').forEach(function (btn) {
-    btn.onclick = function () { switchTab(btn.getAttribute('data-mg-goto')); };
   });
   var funSaveBtn = $('funConfigSaveBtn');
   if (funSaveBtn) funSaveBtn.onclick = saveFunConfig;
