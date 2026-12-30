@@ -44,6 +44,7 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: '/bj-portal/*', auth: 'public', handler: routes_bj.getBjPortalStatic },
   { method: '*', pattern: '/api/bj/*', auth: 'token', handler: routes_bj.getBjPortalApi },
   { method: 'GET', pattern: '/status', auth: 'token', handler: routes_core.getStatus },
+  { method: 'GET', pattern: '/api/modules', auth: 'token', handler: routes_core.getApiModules },
   { method: 'GET', pattern: '/api/overview', auth: 'token', handler: routes_core.getApiOverview },
   { method: 'GET', pattern: '/api/mutes', auth: 'token', handler: routes_core.getApiMutes },
   { method: 'POST', pattern: '/api/mutes/mute', auth: 'token', handler: routes_core.postApiMutesMute },

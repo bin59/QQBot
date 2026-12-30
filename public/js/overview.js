@@ -106,6 +106,23 @@
       $('configList').innerHTML = items.map(function (item) {
         return '<div class="config-item"><span>' + esc(item[0]) + '</span><span class="mono">' + esc(item[1]) + '</span></div>';
       }).join('');
+      await loadModules();
+    } catch (error) { showAlert(error.message, 'err'); }
+  }
+
+  // ---- 功能模块总览（单一事实来源：src/modules/catalog.ts） ----
+  async function loadModules() {
+    try {
+      var data = await api('/api/modules');
+      var t = data.totals || {};
+      $('moduleSummary').textContent = '共 ' + (t.modules || 0) + ' 个模块 · ' + (t.commands || 0) +
+        ' 条命令 · ' + (t.tabs || 0) + ' 个后台页 · ' + (t.scripts || 0) + ' 个前端脚本 · ' + (t.tables || 0) + ' 张表' +
+        (data.errors && data.errors.length ? ' · ⚠ ' + data.errors.length + ' 项架构不一致' : ' · ✅ 架构校验通过');
+      $('moduleList').innerHTML = (data.modules || []).map(function (m) {
+        return '<div class="config-item"><span><b>' + esc(m.title) + '</b> <span class="hint">' + esc(m.id) + '</span></span>' +
+          '<span class="hint">' + m.counts.commands + ' 命令 · ' + m.counts.apiPatterns + ' 路由 · ' +
+          m.counts.tabs + ' 页 · ' + m.counts.scripts + ' 脚本 · ' + m.counts.tables + ' 表</span></div>';
+      }).join('');
     } catch (error) { showAlert(error.message, 'err'); }
   }
 

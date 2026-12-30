@@ -22,7 +22,7 @@ import { handleSoupApi } from '../features/soupapi';
 import { isOfficialMembersDenied, OFFICIAL_MEMBERS_DENIED_HINT } from '../features/membersync';
 import { findKickCandidates, hasKickFilter, normalizeKickCriteria } from '../features/memberkick';
 import { imageMime, mediaMime } from '../imageSize';
-import { normalizeSuggestPrompt } from '../official';
+import { moduleOverview, validateModuleCatalog, MODULES } from '../modules';
 import { normalizeMcPlatform, normalizeMcUuid } from '../db';
 import type { Scene } from '../types';
 import type { Logger, LogEntry } from '../logger';
@@ -50,6 +50,27 @@ export async function getStatus(this: LocalHttpServer, ctx: RouteContext): Promi
           intentNames: this.bot.config.intentNames,
         });
         return;
+}
+
+export async function getApiModules(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { res } = ctx;
+  const errors = validateModuleCatalog();
+  const modules = moduleOverview();
+  const commands = this.bot.router.list().length;
+  json(res, 200, {
+    ok: true,
+    modules,
+    totals: {
+      modules: modules.length,
+      commands,
+      apiPatterns: modules.reduce((sum, m) => sum + m.counts.apiPatterns, 0),
+      tabs: modules.reduce((sum, m) => sum + m.counts.tabs, 0),
+      scripts: modules.reduce((sum, m) => sum + m.counts.scripts, 0),
+      tables: new Set(modules.flatMap((m) => m.tables)).size,
+    },
+    errors,
+    ARCHITECTURE: 'docs/ARCHITECTURE.md',
+  });
 }
 
 export async function getApiOverview(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
