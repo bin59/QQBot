@@ -109,8 +109,8 @@
               <button class="nav-item" data-tab="fortune" title="运势">
                 <span class="ico">🔮</span><span class="lbl">运势</span>
               </button>
-              <button class="nav-item" data-tab="fun" title="趣味玩法">
-                <span class="ico">🎲</span><span class="lbl">趣味玩法</span>
+              <button class="nav-item" data-tab="minigames" title="小游戏">
+                <span class="ico">🎲</span><span class="lbl">小游戏</span>
               </button>
               <button class="nav-item" data-tab="love" title="心动物语">
                 <span class="ico">💞</span><span class="lbl">心动物语</span>
@@ -3284,13 +3284,39 @@ $$">独立公式</button>
         </section>
 
         <!-- 趣味玩法 -->
-        <section class="tab" id="tab-fun">
-          <div class="section">
-            <div class="btn-row" style="justify-content: space-between">
-              <h2 style="margin: 0">趣味玩法</h2>
+        <!-- 小游戏（群玩法统一菜单：所有小游戏 + 配置/统计/玩法界面） -->
+        <section class="tab" id="tab-minigames">
+          <div class="sv-head">
+            <nav class="sv-tabs" id="mgTabs" role="tablist" aria-label="小游戏导航">
+              <button class="sv-tab active" data-mg-tab="overview" role="tab">📊 总览</button>
+              <button class="sv-tab" data-mg-tab="race" role="tab">🐎 赛马押注</button>
+              <button class="sv-tab" data-mg-tab="wheel" role="tab">🎡 幸运转盘</button>
+              <button class="sv-tab" data-mg-tab="bomb" role="tab">💣 数字炸弹</button>
+              <button class="sv-tab" data-mg-tab="vote" role="tab">🗳 群投票</button>
+              <button class="sv-tab" data-mg-tab="pet" role="tab">🐾 群宠物</button>
+              <button class="sv-tab" data-mg-tab="bond" role="tab">💞 结缘</button>
+              <button class="sv-tab" data-mg-tab="achievement" role="tab">🏅 成就徽章</button>
+              <button class="sv-tab" data-mg-tab="fish" role="tab">🎣 钓鱼</button>
+              <button class="sv-tab" data-mg-tab="gacha" role="tab">🃏 抽卡</button>
+              <button class="sv-tab" data-mg-tab="idiom" role="tab">📖 成语接龙</button>
+              <button class="sv-tab" data-mg-tab="truth" role="tab">💬 真心话</button>
+              <button class="sv-tab" data-mg-tab="tarot" role="tab">🔮 每日塔罗</button>
+              <button class="sv-tab" data-mg-tab="dice" role="tab">🎲 骰子猜拳</button>
+              <button class="sv-tab" data-mg-tab="soup" role="tab">🕵️ 海龟汤</button>
+              <button class="sv-tab" data-mg-tab="poke" role="tab">👆 戳一戳</button>
+              <button class="sv-tab" data-mg-tab="love" role="tab">💞 心动物语</button>
+              <button class="sv-tab" data-mg-tab="fortune" role="tab">🌙 运势抽签</button>
+            </nav>
+            <span class="sv-status" id="mgStatus">数据来自 MySQL 实时读取</span>
+          </div>
+
+          <!-- 总览 -->
+          <div class="sv-pane" data-mg-pane="overview">
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">🎲 小游戏总览</h2>
               <div class="btn-row">
                 <span class="hint" id="funDayHint">—</span>
-                <button class="btn sm" id="reloadFunBtn">刷新</button>
+                <button class="btn sm" id="reloadFunBtn">↻ 刷新</button>
               </div>
             </div>
             <div class="card" id="funDigestCard" style="margin-top: 10px">
@@ -3307,50 +3333,45 @@ $$">独立公式</button>
                   </select>
                 </div>
                 <div class="field">
-                  <label for="funDigestTime"
-                    >每天发送时间（HH:MM，东八区）</label
-                  >
+                  <label for="funDigestTime">每天发送时间（HH:MM，东八区）</label>
                   <input id="funDigestTime" maxlength="5" placeholder="12:00" />
                 </div>
               </div>
               <div class="field" style="margin-top: 8px">
                 <label>发到哪些群（可多选）</label>
-                <div class="si-groups" id="funDigestGroups">
-                  <span class="hint">加载中…</span>
-                </div>
+                <div class="si-groups" id="funDigestGroups"><span class="hint">加载中…</span></div>
                 <div class="hint">
-                  到点后每天只发一次：一张「今日玩法速报」卡片（今日推荐玩法 +
-                  今日赛马 + 分类按钮）。一个都不勾就不发。
+                  到点后每天只发一次：一张「今日玩法速报」卡片（今日推荐玩法 + 今日赛马 + 分类按钮）。一个都不勾就不发。
                 </div>
               </div>
               <div class="settings-grid" style="margin-top: 8px">
                 <div class="field">
                   <label for="funGuideTitle">@机器人 欢迎卡 · 标题</label>
-                  <input
-                    id="funGuideTitle"
-                    maxlength="40"
-                    placeholder="🎃猫娘机器人"
-                  />
+                  <input id="funGuideTitle" maxlength="40" placeholder="🎃猫娘机器人" />
                 </div>
                 <div class="field">
                   <label for="funGuideIntro">@机器人 欢迎卡 · 介绍</label>
-                  <input
-                    id="funGuideIntro"
-                    maxlength="300"
-                    placeholder="南瓜国际服ai助手，陪你玩转群聊的猫娘助手～"
-                  />
+                  <input id="funGuideIntro" maxlength="300" placeholder="南瓜国际服ai助手，陪你玩转群聊的猫娘助手～" />
+                </div>
+              </div>
+              <div class="settings-grid" style="margin-top: 8px">
+                <div class="field">
+                  <label for="mgFishLimit">每日钓鱼次数（参数）</label>
+                  <input id="mgFishLimit" type="number" min="1" max="100" step="1" />
+                </div>
+                <div class="field">
+                  <label for="mgGachaCost">每次抽卡消耗积分</label>
+                  <input id="mgGachaCost" type="number" min="0" max="1000" step="1" />
+                </div>
+                <div class="field">
+                  <label for="mgGachaLimit">每日抽卡次数</label>
+                  <input id="mgGachaLimit" type="number" min="1" max="100" step="1" />
                 </div>
               </div>
               <div class="btn-row" style="margin-top: 10px">
-                <button class="btn primary" type="button" id="funConfigSaveBtn">
-                  保存配置
-                </button>
-                <button class="btn sm" type="button" id="funDigestSendBtn">
-                  立即发送播报
-                </button>
-                <button class="btn sm" type="button" id="funDigestReloadBtn">
-                  ↻ 重新读取
-                </button>
+                <button class="btn primary" type="button" id="funConfigSaveBtn">保存配置</button>
+                <button class="btn sm" type="button" id="funDigestSendBtn">立即发送播报</button>
+                <button class="btn sm" type="button" id="funDigestReloadBtn">↻ 重新读取</button>
                 <span class="hint" id="funConfigHint"></span>
               </div>
             </div>
@@ -3386,108 +3407,266 @@ $$">独立公式</button>
                 <div class="hint" id="funStatBombs">—</div>
               </div>
             </div>
+            <h2 style="margin: 18px 0 10px">全部小游戏入口</h2>
+            <div class="mg-entry-grid" id="mgEntryGrid"><div class="hint">加载中…</div></div>
+            <div class="hint" style="margin-top: 10px">
+              点上面子页签或入口卡片可查看 / 配置每个小游戏；赛马结果按日期哈希生成（同一天固定），20:00 后 /赛马 自动开奖派奖。积分统一走签到账户，群里发 /玩法 [分类] 看分类命令，只 @机器人 还会弹欢迎卡。
+            </div>
+          </div>
 
-            <h2 style="margin: 18px 0 10px">今日赛马</h2>
-            <div class="card" id="funRaceCard">
-              <div class="hint">加载中…</div>
+          <!-- 赛马押注 -->
+          <div class="sv-pane" data-mg-pane="race" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">🐎 今日赛马</h2>
+              <span class="hint" id="mgRaceHint">押注 5~200 分，每人每天一注</span>
+            </div>
+            <div class="card" id="funRaceCard" style="margin-top: 10px"><div class="hint">加载中…</div></div>
+            <div class="card table-wrap" style="margin-top: 10px">
+              <table class="member-table">
+                <thead><tr><th>群友</th><th>押的马</th><th>下注</th><th>赔率</th><th>状态</th><th>派奖</th><th>时间</th></tr></thead>
+                <tbody id="funRaceBody"><tr><td colspan="7">加载中…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 幸运转盘 -->
+          <div class="sv-pane" data-mg-pane="wheel" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">🎡 幸运转盘</h2>
+              <span class="hint">花积分转一次，每天限次，奖池权重见下</span>
+            </div>
+            <div class="card" id="mgWheelPrize" style="margin-top: 10px"><div class="hint">加载中…</div></div>
+            <div class="card table-wrap" style="margin-top: 10px">
+              <table class="member-table">
+                <thead><tr><th>群友</th><th>奖品</th><th>积分变化</th><th>日期</th><th>时间</th></tr></thead>
+                <tbody id="funWheelBody"><tr><td colspan="5">加载中…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 数字炸弹 -->
+          <div class="sv-pane" data-mg-pane="bomb" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">💣 数字炸弹</h2>
+              <span class="hint">群里 /数字炸弹 [上限] 开局，猜中炸弹就结束</span>
             </div>
             <div class="card table-wrap" style="margin-top: 10px">
               <table class="member-table">
-                <thead>
-                  <tr>
-                    <th>群友</th>
-                    <th>押的马</th>
-                    <th>下注</th>
-                    <th>赔率</th>
-                    <th>状态</th>
-                    <th>派奖</th>
-                    <th>时间</th>
-                  </tr>
-                </thead>
-                <tbody id="funRaceBody">
-                  <tr>
-                    <td colspan="7">加载中…</td>
-                  </tr>
-                </tbody>
+                <thead><tr><th>群</th><th>当前范围</th><th>已猜次数</th><th>开局人</th></tr></thead>
+                <tbody id="mgBombBody"><tr><td colspan="4">加载中…</td></tr></tbody>
               </table>
             </div>
+          </div>
 
-            <h2 style="margin: 18px 0 10px">群投票</h2>
-            <div class="card" id="funVotesCard">
-              <div class="hint">加载中…</div>
+          <!-- 群投票 -->
+          <div class="sv-pane" data-mg-pane="vote" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">🗳 群投票</h2>
+              <span class="hint">群内 /投票 标题 | 选项1 | 选项2 开一场</span>
             </div>
+            <div class="card" id="funVotesCard" style="margin-top: 10px"><div class="hint">加载中…</div></div>
+          </div>
 
-            <h2 style="margin: 18px 0 10px">群宠物</h2>
-            <div class="card table-wrap">
+          <!-- 群宠物 -->
+          <div class="sv-pane" data-mg-pane="pet" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">🐾 群宠物</h2>
+              <span class="hint" id="mgPetHint">每群一只，喂一次 +5 经验</span>
+            </div>
+            <div class="card table-wrap" style="margin-top: 10px">
               <table class="member-table">
-                <thead>
-                  <tr>
-                    <th>群</th>
-                    <th>宠物</th>
-                    <th>形态 / 等级</th>
-                    <th>经验</th>
-                    <th>被喂次数</th>
-                    <th>最近喂的人</th>
-                    <th>最近喂</th>
-                  </tr>
-                </thead>
-                <tbody id="funPetsBody">
-                  <tr>
-                    <td colspan="7">加载中…</td>
-                  </tr>
-                </tbody>
+                <thead><tr><th>群</th><th>宠物</th><th>形态 / 等级</th><th>经验</th><th>被喂次数</th><th>最近喂的人</th><th>最近喂</th></tr></thead>
+                <tbody id="funPetsBody"><tr><td colspan="7">加载中…</td></tr></tbody>
               </table>
             </div>
+          </div>
 
-            <h2 style="margin: 18px 0 10px">结缘</h2>
-            <div class="card table-wrap">
+          <!-- 结缘 -->
+          <div class="sv-pane" data-mg-pane="bond" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">💞 结缘</h2>
+              <span class="hint">双向好感合计 ≥30，群内 /结缘 @群友</span>
+            </div>
+            <div class="card table-wrap" style="margin-top: 10px">
               <table class="member-table">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>一方</th>
-                    <th>另一方</th>
-                    <th>结缘时间</th>
-                  </tr>
-                </thead>
-                <tbody id="funBondsBody">
-                  <tr>
-                    <td colspan="4">加载中…</td>
-                  </tr>
-                </tbody>
+                <thead><tr><th>#</th><th>一方</th><th>另一方</th><th>结缘时间</th></tr></thead>
+                <tbody id="funBondsBody"><tr><td colspan="4">加载中…</td></tr></tbody>
               </table>
             </div>
+          </div>
 
-            <h2 style="margin: 18px 0 10px">成就徽章墙</h2>
-            <div class="card" id="funAchCard">
-              <div class="hint">加载中…</div>
+          <!-- 成就徽章 -->
+          <div class="sv-pane" data-mg-pane="achievement" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">🏅 成就徽章墙</h2>
+              <span class="hint">群内 /成就 查看自己的徽章</span>
             </div>
+            <div class="card" id="funAchCard" style="margin-top: 10px"><div class="hint">加载中…</div></div>
+          </div>
 
-            <h2 style="margin: 18px 0 10px">转盘流水</h2>
-            <div class="card table-wrap">
+          <!-- 钓鱼 -->
+          <div class="sv-pane" data-mg-pane="fish" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">🎣 钓鱼</h2>
+              <span class="hint" id="mgFishHint">钓一条鱼攒积分，每天 0 点重置次数</span>
+            </div>
+            <div class="card" style="margin-top: 10px">
+              <div class="btn-row" style="justify-content: space-between">
+                <h3 style="margin: 0">玩法配置</h3>
+                <span class="hint">改完立即生效（钓鱼次数与抽卡参数共用保存）</span>
+              </div>
+              <div class="settings-grid" style="margin-top: 8px">
+                <div class="field">
+                  <label for="mgFishLimitPane">每日钓鱼次数</label>
+                  <input id="mgFishLimitPane" type="number" min="1" max="100" step="1" />
+                </div>
+              </div>
+              <div class="btn-row" style="margin-top: 8px">
+                <button class="btn sm primary" type="button" data-mg-save-config="1">保存游戏参数</button>
+                <span class="hint">群内发 /钓鱼 开钓；积分直接进统一签到账户</span>
+              </div>
+            </div>
+            <div class="card table-wrap" style="margin-top: 10px">
+              <div class="btn-row" style="justify-content: space-between;padding:8px 0"><h3 style="margin: 0">鱼种与积分</h3><span class="hint" id="mgFishStat"></span></div>
               <table class="member-table">
-                <thead>
-                  <tr>
-                    <th>群友</th>
-                    <th>奖品</th>
-                    <th>积分变化</th>
-                    <th>日期</th>
-                    <th>时间</th>
-                  </tr>
-                </thead>
-                <tbody id="funWheelBody">
-                  <tr>
-                    <td colspan="5">加载中…</td>
-                  </tr>
-                </tbody>
+                <thead><tr><th>鱼</th><th>稀有度</th><th>积分</th></tr></thead>
+                <tbody id="mgFishBody"><tr><td colspan="3">加载中…</td></tr></tbody>
               </table>
             </div>
-            <div class="hint">
-              赛马结果按日期哈希生成（同一天固定），20:00 后 /赛马
-              自动开奖派奖；押注、转盘、投票、宠物、结缘、成就都在
-              MySQL。积分走签到同一账户。群里发 /玩法 [分类] 看各分类命令，只
-              @机器人 还会弹欢迎卡。
+          </div>
+
+          <!-- 抽卡 -->
+          <div class="sv-pane" data-mg-pane="gacha" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">🃏 抽卡</h2>
+              <div class="btn-row">
+                <span class="hint" id="mgGachaStat"></span>
+                <button class="btn sm" type="button" data-mg-goto="gacha">打开抽卡图鉴 →</button>
+              </div>
             </div>
+            <div class="card" style="margin-top: 10px">
+              <div class="btn-row" style="justify-content: space-between">
+                <h3 style="margin: 0">玩法配置</h3>
+                <span class="hint">改完立即生效</span>
+              </div>
+              <div class="settings-grid" style="margin-top: 8px">
+                <div class="field">
+                  <label for="mgGachaCostPane">每次抽卡消耗积分</label>
+                  <input id="mgGachaCostPane" type="number" min="0" max="1000" step="1" />
+                </div>
+                <div class="field">
+                  <label for="mgGachaLimitPane">每日抽卡次数</label>
+                  <input id="mgGachaLimitPane" type="number" min="1" max="100" step="1" />
+                </div>
+              </div>
+              <div class="btn-row" style="margin-top: 8px">
+                <button class="btn sm primary" type="button" data-mg-save-config="1">保存游戏参数</button>
+                <span class="hint">群内发 /抽卡 抽一张，卡池固定 20 张</span>
+              </div>
+            </div>
+            <div class="card" style="margin-top: 10px">
+              <h3>稀有度权重</h3>
+              <div id="mgGachaRates" class="hint">加载中…</div>
+            </div>
+            <div class="card" style="margin-top: 10px">
+              <h3>卡池一览</h3>
+              <div id="mgGachaCards" class="mg-card-grid"><div class="hint">加载中…</div></div>
+            </div>
+          </div>
+
+          <!-- 成语接龙 -->
+          <div class="sv-pane" data-mg-pane="idiom" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">📖 成语接龙</h2>
+              <span class="hint" id="mgIdiomStat"></span>
+            </div>
+            <div class="card" style="margin-top: 10px">
+              <h3>玩法与题库</h3>
+              <div class="hint">群内发 /成语 <四字> 接龙，按末字接下一成语，接不上或重复即结束；积分进统一账户。</div>
+              <div id="mgIdiomList" class="mg-word-grid" style="margin-top: 8px"><div class="hint">加载中…</div></div>
+            </div>
+          </div>
+
+          <!-- 真心话 -->
+          <div class="sv-pane" data-mg-pane="truth" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">💬 真心话</h2>
+              <span class="hint" id="mgTruthStat"></span>
+            </div>
+            <div class="card" style="margin-top: 10px">
+              <h3>玩法与题库</h3>
+              <div class="hint">群内发 /真心话 随机抽一题，适合破冰暖场。</div>
+              <div id="mgTruthList" class="mg-question-list" style="margin-top: 8px"><div class="hint">加载中…</div></div>
+            </div>
+          </div>
+
+          <!-- 每日塔罗 -->
+          <div class="sv-pane" data-mg-pane="tarot" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">🔮 每日塔罗</h2>
+              <div class="btn-row">
+                <span class="hint">22 张大阿尔卡那，同一人同一天固定</span>
+                <button class="btn sm" type="button" data-mg-goto="fortune">打开运势页 →</button>
+              </div>
+            </div>
+            <div class="card" style="margin-top: 10px">
+              <h3>牌库一览（正位 / 逆位）</h3>
+              <div id="mgTarotList" class="mg-card-grid" style="margin-top: 8px"><div class="hint">加载中…</div></div>
+            </div>
+          </div>
+
+          <!-- 骰子猜拳硬币 -->
+          <div class="sv-pane" data-mg-pane="dice" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">🎲 骰子 · 猜拳 · 硬币</h2>
+              <span class="hint">纯随机小玩法，无需配置</span>
+            </div>
+            <div class="grid" style="margin-top: 10px">
+              <div class="card"><h3>🎲 /骰子 3d6</h3><div class="hint">掷骰子，支持「次数d面数」，直接发 /骰子 掷 1d6。</div></div>
+              <div class="card"><h3>✊ /猜拳</h3><div class="hint">石头剪刀布，和机器人猜一轮。</div></div>
+              <div class="card"><h3>🪙 /硬币</h3><div class="hint">抛硬币看正反面，选择困难时扔一下。</div></div>
+              <div class="card"><h3>🔢 /随机数</h3><div class="hint">群内抽数字、分队伍用。</div></div>
+            </div>
+            <div class="card" style="margin-top: 10px">
+              <h3>近期调用热度</h3>
+              <div id="mgDiceUsage" class="hint">加载中…</div>
+            </div>
+          </div>
+
+          <!-- 海龟汤（简版 + 跳转完整管理） -->
+          <div class="sv-pane" data-mg-pane="soup" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">🕵️ 海龟汤</h2>
+              <button class="btn sm" type="button" data-mg-goto="soup">打开海龟汤完整管理 →</button>
+            </div>
+            <div class="card" style="margin-top: 10px"><div id="mgSoupCard" class="hint">加载中…</div></div>
+          </div>
+
+          <!-- 戳一戳（简版 + 跳转完整管理） -->
+          <div class="sv-pane" data-mg-pane="poke" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">👆 戳一戳</h2>
+              <button class="btn sm" type="button" data-mg-goto="poke">打开戳一戳完整配置 →</button>
+            </div>
+            <div class="card" style="margin-top: 10px"><div id="mgPokeCard" class="hint">加载中…</div></div>
+          </div>
+
+          <!-- 心动物语 -->
+          <div class="sv-pane" data-mg-pane="love" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">💞 心动物语</h2>
+              <button class="btn sm" type="button" data-mg-goto="love">打开心动物语完整页 →</button>
+            </div>
+            <div class="card" style="margin-top: 10px"><div id="mgLoveCard" class="hint">加载中…</div></div>
+          </div>
+
+          <!-- 运势 / 抽签 / 一言 -->
+          <div class="sv-pane" data-mg-pane="fortune" hidden>
+            <div class="act-toolbar" style="justify-content: space-between">
+              <h2 style="margin: 0">🌙 运势 · 抽签 · 一言</h2>
+              <button class="btn sm" type="button" data-mg-goto="fortune">打开运势完整页 →</button>
+            </div>
+            <div class="card" style="margin-top: 10px"><div id="mgFortuneCard" class="hint">加载中…</div></div>
           </div>
         </section>
 
@@ -4840,7 +5019,7 @@ $$">独立公式</button>
     <script src="/js/gallery-history.js"></script>
     <script src="/js/gallery-memberadmin.js"></script>
     <script src="/js/gallery-qun.js"></script>
-    <script src="/js/fun.js"></script>
+    <script src="/js/minigames.js"></script>
     <script src="/js/welcome-soup.js"></script>
     <script src="/js/poke.js"></script>
     <script src="/js/markdown-text.js"></script>

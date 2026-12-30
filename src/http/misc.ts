@@ -17,6 +17,7 @@ import { handleMcBridgeApi } from '../features/mcbridgeapi';
 import { handleFavorApi } from '../features/favorapi';
 import { handleFortuneApi } from '../features/fortuneapi';
 import { handleFunApi } from '../features/funapi';
+import { handleMiniGamesApi } from '../features/minigamesapi';
 import { handleWelcomeApi } from '../features/welcomeapi';
 import { handleSoupApi } from '../features/soupapi';
 import { handleMcresApi } from '../features/mcresapi';
@@ -225,6 +226,24 @@ export async function anyApiFortuneWildcard(this: LocalHttpServer, ctx: RouteCon
         }
         json(res, 404, { ok: false, error: '接口不存在' });
         return;
+}
+
+export async function anyApiMiniGamesWildcard(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
+  const { req, res, url, method } = ctx;
+  const handled = await handleMiniGamesApi({
+    method,
+    pathname: url.pathname,
+    query: url.searchParams,
+    body: {},
+    bot: this.bot,
+    db: this.bot.db,
+    log: this.log,
+  });
+  if (handled) {
+    json(res, handled.status, handled.data);
+    return;
+  }
+  json(res, 404, { ok: false, error: '接口不存在' });
 }
 
 export async function anyApiFunWildcard(this: LocalHttpServer, ctx: RouteContext): Promise<void> {

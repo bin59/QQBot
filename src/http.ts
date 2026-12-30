@@ -130,6 +130,7 @@ const ROUTES: Route[] = [
   { method: '*', pattern: '/api/favor*', auth: 'token', handler: routes_misc.anyApiFavorWildcard },
   { method: '*', pattern: '/api/fortune*', auth: 'token', handler: routes_misc.anyApiFortuneWildcard },
   { method: '*', pattern: '/api/fun/*', auth: 'token', handler: routes_misc.anyApiFunWildcard },
+  { method: '*', pattern: '/api/minigames*', auth: 'token', handler: routes_misc.anyApiMiniGamesWildcard },
   { method: '*', pattern: '/api/soup*', auth: 'token', handler: routes_misc.anyApiSoupWildcard },
   { method: '*', pattern: '/api/mcres*', auth: 'token', handler: routes_misc.anyApiMcresWildcard },
   { method: '*', pattern: '/api/welcome*', auth: 'token', handler: routes_misc.anyApiWelcomeWildcard },

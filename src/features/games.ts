@@ -139,14 +139,14 @@ export function cardImagePath(id: string): string | null {
   return candidates.find((file) => fs.existsSync(file)) ?? null;
 }
 
-const IDIOMS = [
+export const IDIOMS = [
   '一心一意', '意气风发', '发扬光大', '大显身手', '手到擒来', '来日方长',
   '长驱直入', '入木三分', '分秒必争', '争先恐后', '后来居上', '上行下效',
   '效犬马力', '力挽狂澜', '澜沧江畔', '畔岸无边', '边走边看', '见多识广',
   '广开言路', '路不拾遗', '遗世独立', '立意新颖', '颖脱而出', '出类拔萃',
 ];
 
-const TRUTHS = [
+export const TRUTHS = [
   '群里你最想@谁一起打游戏？',
   '你在本服干过最离谱的一件事是什么？',
   '如果明天服务器关服，你最舍不得什么？',

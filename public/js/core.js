@@ -288,7 +288,8 @@
     members: ['群友档案', '发言 / 签到 / 命令 / MC 绑定 / 备注，一站式查看每位群友'],
     gacha: ['抽卡图鉴', '20 张卡面收集进度、抽卡流水与实际出货率'],
     favor: ['好感度', '群友 ↔ 机器人 / 群友之间的好感、等级与流水'],
-    fun: ['趣味玩法', '每日玩法播报 / 群周报 / 成就徽章 / 赛马押注 / 幸运转盘 / 数字炸弹 / 群投票 / 群宠物 / 结缘'],
+    fun: ['趣味玩法', '已合并进「小游戏」菜单'],
+    minigames: ['小游戏', '全部小游戏统一菜单：赛马 / 转盘 / 炸弹 / 投票 / 宠物 / 结缘 / 成就 / 钓鱼 / 抽卡 / 成语 / 真心话 / 塔罗 / 骰子 / 海龟汤 / 戳一戳 / 心动物语 / 运势'],
     love: ['心动物语', '恋爱模拟：6 位可攻略角色 × 3 章剧情 × 多结局，群里发 /心动物语 开始游玩（别名 /恋爱 /love）'],
     welcome: ['新人欢迎', '新人进群自动发欢迎卡：标题 / 欢迎语 / 配图 / 按钮 / 在哪些群发'],
     soup: ['海龟汤', '情境推理：约 1.8 万条题库，猜汤底 / 提问 / 提示 / 对局记录与配置'],
@@ -317,7 +318,7 @@
 
   var NAV_GROUPS = {
     send: 'chat', messages: 'chat', events: 'chat', ai: 'chat',
-    activity: 'play', schedule: 'play', members: 'play', gacha: 'play', favor: 'play', fortune: 'play', fun: 'play', welcome: 'play', soup: 'play', poke: 'play',
+    activity: 'play', schedule: 'play', members: 'play', gacha: 'play', favor: 'play', fortune: 'play', fun: 'play', minigames: 'play', welcome: 'play', soup: 'play', poke: 'play',
     settings: 'settings', runtime: 'settings', commands: 'settings', custom: 'settings', rules: 'settings', usage: 'settings', countdown: 'settings', datareset: 'settings',
     mcres: 'mctools', mcitems: 'mctools'
   };
@@ -406,6 +407,10 @@
     if (name === 'server') {
       var meta = SV_TITLES[svState && svState.tab];
       if (meta) return meta[0];
+    }
+    if (name === 'minigames' && typeof mgState !== 'undefined' && mgState && mgState.sub &&
+        typeof MG_TITLES !== 'undefined' && MG_TITLES[mgState.sub]) {
+      return '小游戏 · ' + MG_TITLES[mgState.sub];
     }
     return TITLES[name] ? TITLES[name][0] : name;
   }
@@ -537,6 +542,7 @@
   }
 
   function switchTab(name) {
+    if (name === 'fun') name = 'minigames';
     if (name === 'data') name = 'countdown';
     if (name === 'mcbind' || name === 'guild') {
       pendingServerTab = name;
@@ -570,7 +576,7 @@
     if (name === 'gacha') loadGacha();
     if (name === 'favor') loadFavor();
     if (name === 'fortune') loadFortune();
-    if (name === 'fun') loadFun();
+    if (name === 'minigames') loadMiniGames();
     if (name === 'welcome') loadWelcome();
     if (name === 'soup') { loadSoup(); loadSoupGames(); loadSoupLibrary(); }
     if (name === 'poke') loadPoke();

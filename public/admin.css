@@ -1383,3 +1383,32 @@
 
   /* 群友真实头像：加载失败时 onerror 回退首字母色块 */
   .avatar-img { object-fit: cover; border-radius: 3px; padding: 0; }
+
+  /* 小游戏统一菜单：入口网格与玩法目录 */
+  #tab-minigames .mg-entry-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px;
+  }
+  #tab-minigames .mg-entry {
+    display: flex; align-items: center; gap: 10px; text-align: left; cursor: pointer;
+    padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--surface); color: var(--text); transition: border-color .15s, background .15s;
+  }
+  #tab-minigames .mg-entry:hover { border-color: var(--accent); background: var(--surface-2); }
+  #tab-minigames .mg-ico { font-size: 22px; line-height: 1; flex: none; }
+  #tab-minigames .mg-body { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+  #tab-minigames .mg-body .hint { margin: 0; font-size: 11px; }
+  #tab-minigames .mg-stat { font-size: 10px; color: var(--muted); flex: none; white-space: nowrap; }
+  #tab-minigames .mg-card-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px;
+  }
+  #tab-minigames .mg-mini-card {
+    padding: 8px 10px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2);
+  }
+  #tab-minigames .mg-mini-card .hint { margin-top: 3px; font-size: 11px; line-height: 1.4; }
+  #tab-minigames .mg-word-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  #tab-minigames .mg-word {
+    padding: 3px 8px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--surface-2); font-size: 12px;
+  }
+  #tab-minigames .mg-question { padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+  #tab-minigames .mg-question:last-child { border-bottom: 0; }
