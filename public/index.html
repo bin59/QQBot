@@ -1194,10 +1194,15 @@ $$">独立公式</button>
                 </tbody>
               </table>
             </div>
-            <div class="sch-pager">
-              <button class="btn sm" id="svRankPrev">← 上一页</button>
-              <span class="hint" id="svRankPage">—</span>
-              <button class="btn sm" id="svRankNext">下一页 →</button>
+            <div class="pg-bar" id="svRankPager">
+              <span class="hint" data-pg-info id="svRankInfo">—</span>
+              <div class="pg-btns">
+                <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                <span class="pg-now" data-pg-now id="svRankPage">1 / 1</span>
+                <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
+              </div>
             </div>
           </div>
 
@@ -1252,7 +1257,6 @@ $$">独立公式</button>
                     placeholder="按群友 / 角色名筛选"
                     style="width: 200px"
                   />
-                  <select class="tbl-size" id="mcBindSize" title="每页显示条数"></select>
                   <button class="btn sm" id="reloadMcBtn">刷新</button>
                 </div>
               </div>
@@ -1277,12 +1281,13 @@ $$">独立公式</button>
                   </tbody>
                 </table>
               </div>
-              <div class="tbl-pager" id="mcBindPager">
-                <span class="hint" id="mcBindInfo">—</span>
-                <div class="tbl-pager-btns">
+              <div class="pg-bar" id="mcBindPager">
+                <span class="hint" data-pg-info id="mcBindInfo">—</span>
+                <div class="pg-btns">
+                  <select class="pg-size" data-pg-size id="mcBindSize" title="每页显示条数"><option value="10">10 条/页</option><option value="20">20 条/页</option><option value="50">50 条/页</option><option value="100">100 条/页</option><option value="200">200 条/页</option><option value="500">500 条/页</option><option value="1000">1000 条/页</option></select>
                   <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
                   <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
-                  <span class="pg-now" id="mcBindPage">1 / 1</span>
+                  <span class="pg-now" data-pg-now id="mcBindPage">1 / 1</span>
                   <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
                   <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
                 </div>
@@ -1296,7 +1301,6 @@ $$">独立公式</button>
             <div class="section">
               <div class="btn-row" style="justify-content: space-between">
                 <h2 style="margin: 0">玩家信息（登录上报）</h2>
-                <select class="tbl-size" id="mcPlayerSize" title="每页显示条数"></select>
               </div>
               <div class="card table-wrap" style="margin-top: 10px">
                 <table id="mcPlayerTable">
@@ -1319,12 +1323,13 @@ $$">独立公式</button>
                   </tbody>
                 </table>
               </div>
-              <div class="tbl-pager" id="mcPlayerPager">
-                <span class="hint" id="mcPlayerInfo">—</span>
-                <div class="tbl-pager-btns">
+              <div class="pg-bar" id="mcPlayerPager">
+                <span class="hint" data-pg-info id="mcPlayerInfo">—</span>
+                <div class="pg-btns">
+                  <select class="pg-size" data-pg-size id="mcPlayerSize" title="每页显示条数"><option value="10">10 条/页</option><option value="20">20 条/页</option><option value="50">50 条/页</option><option value="100">100 条/页</option><option value="200">200 条/页</option><option value="500">500 条/页</option><option value="1000">1000 条/页</option></select>
                   <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
                   <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
-                  <span class="pg-now" id="mcPlayerPage">1 / 1</span>
+                  <span class="pg-now" data-pg-now id="mcPlayerPage">1 / 1</span>
                   <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
                   <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
                 </div>
@@ -1383,7 +1388,6 @@ $$">独立公式</button>
                 <div class="card">
                   <div class="btn-row" style="justify-content: space-between">
                     <h3 style="margin: 0">绑定名额</h3>
-                    <select class="tbl-size" id="mcQuotaSize" title="每页显示条数"></select>
                   </div>
                   <div class="card table-wrap" style="margin-top: 10px">
                     <table id="mcQuotaTable">
@@ -1402,12 +1406,13 @@ $$">独立公式</button>
                       </tbody>
                     </table>
                   </div>
-                  <div class="tbl-pager" id="mcQuotaPager">
-                    <span class="hint" id="mcQuotaInfo">—</span>
-                    <div class="tbl-pager-btns">
+                  <div class="pg-bar" id="mcQuotaPager">
+                    <span class="hint" data-pg-info id="mcQuotaInfo">—</span>
+                    <div class="pg-btns">
+                      <select class="pg-size" data-pg-size id="mcQuotaSize" title="每页显示条数"><option value="10">10 条/页</option><option value="20">20 条/页</option><option value="50">50 条/页</option><option value="100">100 条/页</option><option value="200">200 条/页</option><option value="500">500 条/页</option><option value="1000">1000 条/页</option></select>
                       <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
                       <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
-                      <span class="pg-now" id="mcQuotaPage">1 / 1</span>
+                      <span class="pg-now" data-pg-now id="mcQuotaPage">1 / 1</span>
                       <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
                       <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
                     </div>
@@ -1744,16 +1749,16 @@ $$">独立公式</button>
                   <tr><td colspan="7">加载中…</td></tr>
                 </tbody>
               </table>
-              <div class="sch-pager pe-pager">
-                <select id="peBoardSize" class="pe-size" aria-label="积分榜每页条数">
-                  <option value="10">10 条/页</option>
-                  <option value="20" selected>20 条/页</option>
-                  <option value="50">50 条/页</option>
-                  <option value="100">100 条/页</option>
-                </select>
-                <button class="btn sm" id="peBoardPrev">← 上一页</button>
-                <span class="hint" id="peBoardPageHint">—</span>
-                <button class="btn sm" id="peBoardNext">下一页 →</button>
+              <div class="pg-bar" id="peBoardPager">
+                <span class="hint" data-pg-info id="peBoardInfo">—</span>
+                <div class="pg-btns">
+                  <select class="pg-size" data-pg-size aria-label="积分榜每页条数" id="peBoardSize" title="每页显示条数"><option value="10">10 条/页</option><option value="20">20 条/页</option><option value="50">50 条/页</option><option value="100">100 条/页</option></select>
+                  <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                  <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                  <span class="pg-now" data-pg-now id="peBoardPageHint">1 / 1</span>
+                  <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                  <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
+                </div>
               </div>
             </div>
 
@@ -1780,16 +1785,16 @@ $$">独立公式</button>
                   <tr><td colspan="9">加载中…</td></tr>
                 </tbody>
               </table>
-              <div class="sch-pager pe-pager">
-                <select id="peSize" class="pe-size" aria-label="兑换记录每页条数">
-                  <option value="10">10 条/页</option>
-                  <option value="20" selected>20 条/页</option>
-                  <option value="50">50 条/页</option>
-                  <option value="100">100 条/页</option>
-                </select>
-                <button class="btn sm" id="pePrevBtn">← 上一页</button>
-                <span class="hint" id="pePageHint">—</span>
-                <button class="btn sm" id="peNextBtn">下一页 →</button>
+              <div class="pg-bar" id="peRecordsPager">
+                <span class="hint" data-pg-info id="peRecordsPagerInfo">—</span>
+                <div class="pg-btns">
+                  <select class="pg-size" data-pg-size aria-label="兑换记录每页条数" id="peSize" title="每页显示条数"><option value="10">10 条/页</option><option value="20">20 条/页</option><option value="50">50 条/页</option><option value="100">100 条/页</option></select>
+                  <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                  <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                  <span class="pg-now" data-pg-now id="pePageHint">1 / 1</span>
+                  <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                  <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
+                </div>
               </div>
             </div>
           </div>
@@ -2011,10 +2016,15 @@ $$">独立公式</button>
             <div id="schList" class="sch-list">
               <div class="guild-empty">加载中…</div>
             </div>
-            <div class="sch-pager">
-              <button class="btn sm" id="schPrev">‹ 上一页</button>
-              <span class="hint" id="schPageInfo">—</span>
-              <button class="btn sm" id="schNext">下一页 ›</button>
+            <div class="pg-bar" id="schPager">
+              <span class="hint" data-pg-info id="schPageInfo">—</span>
+              <div class="pg-btns">
+                <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                <span class="pg-now" data-pg-now id="schNow">1 / 1</span>
+                <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
+              </div>
             </div>
           </div>
         </section>
@@ -2193,14 +2203,9 @@ $$">独立公式</button>
                 <div class="hint" style="margin: 0; padding: 10px">加载中…</div>
               </div>
             </div>
-            <div
-              class="btn-row"
-              style="justify-content: space-between; margin-top: 8px"
-            >
-              <div class="hint" id="messageCount">全部消息永久保留</div>
-              <div class="hint">
-                所有群 / 私聊都会显示卡片，每张卡片里都有「上一页 / 下一页」
-              </div>
+            <div class="pg-bar" id="messageSummaryPager">
+              <span class="hint" data-pg-info id="messageCount">全部消息永久保留</span>
+              <span class="hint">所有群 / 私聊都会显示卡片，每张卡片里都有「上一页 / 下一页」</span>
             </div>
           </div>
         </section>
@@ -2242,11 +2247,6 @@ $$">独立公式</button>
               <input type="datetime-local" id="aiFrom" title="起始时间" />
               <span class="range-sep">至</span>
               <input type="datetime-local" id="aiTo" title="结束时间" />
-              <select id="aiPageSize">
-                <option value="50">50 条/页</option>
-                <option value="100" selected>100 条/页</option>
-                <option value="200">200 条/页</option>
-              </select>
               <button class="btn sm primary" id="aiSearchBtn">查询</button>
               <button class="btn sm" id="aiResetBtn">重置</button>
             </div>
@@ -2270,14 +2270,15 @@ $$">独立公式</button>
                 </tbody>
               </table>
             </div>
-            <div
-              class="btn-row"
-              style="justify-content: space-between; margin-top: 8px"
-            >
-              <div class="hint" id="aiCount">共 0 条</div>
-              <div class="btn-row">
-                <button class="btn sm" id="aiPrev">上一页</button
-                ><button class="btn sm" id="aiNext">下一页</button>
+            <div class="pg-bar" id="aiPager">
+              <span class="hint" data-pg-info id="aiCount">共 0 条</span>
+              <div class="pg-btns">
+                <select class="pg-size" data-pg-size id="aiPageSize" title="每页显示条数"><option value="50">50 条/页</option><option value="100">100 条/页</option><option value="200">200 条/页</option></select>
+                <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                <span class="pg-now" data-pg-now id="aiPage">1 / 1</span>
+                <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
               </div>
             </div>
             <div class="card" id="aiDetail" style="margin-top: 10px">
@@ -2307,11 +2308,6 @@ $$">独立公式</button>
               <select id="eventType">
                 <option value="">全部类型</option>
               </select>
-              <select id="eventPageSize">
-                <option value="50">50 条/页</option>
-                <option value="100" selected>100 条/页</option>
-                <option value="200">200 条/页</option>
-              </select>
               <button class="btn sm primary" id="eventSearchBtn">查询</button>
               <button class="btn sm" id="eventResetBtn">重置</button>
             </div>
@@ -2332,16 +2328,15 @@ $$">独立公式</button>
                 </tbody>
               </table>
             </div>
-            <div
-              class="btn-row"
-              style="justify-content: space-between; margin-top: 8px"
-            >
-              <div class="hint" id="eventCount">
-                需要订阅对应事件；WebSocket 与 Webhook 都会记录
-              </div>
-              <div class="btn-row">
-                <button class="btn sm" id="eventPrev">上一页</button
-                ><button class="btn sm" id="eventNext">下一页</button>
+            <div class="pg-bar" id="eventPager">
+              <span class="hint" data-pg-info id="eventCount">—</span>
+              <div class="pg-btns">
+                <select class="pg-size" data-pg-size id="eventPageSize" title="每页显示条数"><option value="50">50 条/页</option><option value="100">100 条/页</option><option value="200">200 条/页</option></select>
+                <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                <span class="pg-now" data-pg-now id="eventPage">1 / 1</span>
+                <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
               </div>
             </div>
             <div class="hint">
@@ -2640,13 +2635,13 @@ $$">独立公式</button>
                   </tr>
                 </tbody>
               </table>
-              <div class="tbl-pager" id="memberPager">
-                <span class="hint" id="memberInfo">—</span>
-                <div class="tbl-pager-btns">
-                  <select class="tbl-size" id="memberSize" title="每页显示条数"></select>
+              <div class="pg-bar" id="memberPager">
+                <span class="hint" data-pg-info id="memberInfo">—</span>
+                <div class="pg-btns">
+                  <select class="pg-size" data-pg-size id="memberSize" title="每页显示条数"><option value="10">10 条/页</option><option value="20">20 条/页</option><option value="50">50 条/页</option><option value="100">100 条/页</option><option value="200">200 条/页</option><option value="500">500 条/页</option><option value="1000">1000 条/页</option></select>
                   <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
                   <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
-                  <span class="pg-now" id="memberPage">1 / 1</span>
+                  <span class="pg-now" data-pg-now id="memberPage">1 / 1</span>
                   <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
                   <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
                 </div>
@@ -3057,7 +3052,6 @@ $$">独立公式</button>
                 <option value="received">👥 群友人气榜（收到的好感）</option>
                 <option value="pairs">💞 群友 CP 榜（单条关系）</option>
               </select>
-              <select class="tbl-size" id="favorBoardSize" title="每页显示条数"></select>
               <span class="hint" id="favorBoardHint">加载中…</span>
             </div>
             <div class="card table-wrap" style="margin-top: 10px">
@@ -3070,12 +3064,13 @@ $$">独立公式</button>
                 </tbody>
               </table>
             </div>
-            <div class="tbl-pager" id="favorBoardPager">
-              <span class="hint" id="favorBoardInfo">—</span>
-              <div class="tbl-pager-btns">
+            <div class="pg-bar" id="favorBoardPager">
+              <span class="hint" data-pg-info id="favorBoardInfo">—</span>
+              <div class="pg-btns">
+                <select class="pg-size" data-pg-size id="favorBoardSize" title="每页显示条数"><option value="10">10 条/页</option><option value="20">20 条/页</option><option value="50">50 条/页</option><option value="100">100 条/页</option><option value="200">200 条/页</option><option value="500">500 条/页</option><option value="1000">1000 条/页</option></select>
                 <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
                 <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
-                <span class="pg-now" id="favorBoardPage">1 / 1</span>
+                <span class="pg-now" data-pg-now id="favorBoardPage">1 / 1</span>
                 <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
                 <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
               </div>
@@ -3093,7 +3088,6 @@ $$">独立公式</button>
                 id="favorLogKeyword"
                 placeholder="筛选名字 / 来源 / 留言"
               />
-              <select class="tbl-size" id="favorLogSize" title="每页显示条数"></select>
             </div>
             <div class="card table-wrap" style="margin-top: 10px">
               <table class="member-table" id="favorLogTable">
@@ -3115,12 +3109,13 @@ $$">独立公式</button>
                 </tbody>
               </table>
             </div>
-            <div class="tbl-pager" id="favorLogPager">
-              <span class="hint" id="favorLogInfo">—</span>
-              <div class="tbl-pager-btns">
+            <div class="pg-bar" id="favorLogPager">
+              <span class="hint" data-pg-info id="favorLogInfo">—</span>
+              <div class="pg-btns">
+                <select class="pg-size" data-pg-size id="favorLogSize" title="每页显示条数"><option value="10">10 条/页</option><option value="20">20 条/页</option><option value="50">50 条/页</option><option value="100">100 条/页</option><option value="200">200 条/页</option><option value="500">500 条/页</option><option value="1000">1000 条/页</option></select>
                 <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
                 <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
-                <span class="pg-now" id="favorLogPage">1 / 1</span>
+                <span class="pg-now" data-pg-now id="favorLogPage">1 / 1</span>
                 <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
                 <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
               </div>
@@ -3697,10 +3692,6 @@ $$">独立公式</button>
                 placeholder="按题号看详情"
                 style="width: 140px; flex: 0 0 140px"
               />
-              <select id="soupSearchSize">
-                <option value="20">20 条/页</option>
-                <option value="50">50 条/页</option>
-              </select>
               <button class="btn sm primary" id="soupSearchBtn">搜索</button>
             </div>
             <div
@@ -3726,14 +3717,15 @@ $$">独立公式</button>
                 </tbody>
               </table>
             </div>
-            <div
-              class="btn-row"
-              style="justify-content: space-between; margin-top: 8px"
-            >
-              <div class="hint" id="soupLibHint"></div>
-              <div class="btn-row">
-                <button class="btn sm" id="soupLibPrev">上一页</button
-                ><button class="btn sm" id="soupLibNext">下一页</button>
+            <div class="pg-bar" id="soupLibPager">
+              <span class="hint" data-pg-info id="soupLibHint"></span>
+              <div class="pg-btns">
+                <select class="pg-size" data-pg-size id="soupSearchSize" title="每页显示条数"><option value="20">20 条/页</option><option value="50">50 条/页</option></select>
+                <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                <span class="pg-now" data-pg-now id="soupLibPage">1 / 1</span>
+                <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
               </div>
             </div>
             <div class="hint">
@@ -3809,11 +3801,20 @@ $$">独立公式</button>
                   <input id="pokeLibSearch" placeholder="搜文案…" style="width: 180px" />
                   <select id="pokeLibCat" style="width: auto"><option value="">全部分类</option><option value="custom">自定义</option></select>
                   <select id="pokeLibStatus" style="width: auto"><option value="">全部状态</option><option value="active">可用</option><option value="blocked">已屏蔽</option></select>
-                  <select id="pokeLibSize" style="width: auto"><option value="20">20 条/页</option><option value="50">50 条/页</option></select>
                 </div>
               </div>
               <div class="table-wrap" style="margin-top: 8px"><table class="member-table"><thead><tr><th>分类</th><th>文案</th><th>来源</th><th>状态</th><th>操作</th></tr></thead><tbody id="pokeLibBody"></tbody></table></div>
-              <div class="btn-row" style="margin-top: 8px"><span class="hint grow" id="pokeLibPage"></span><button class="btn sm" id="pokeLibPrev">上一页</button><button class="btn sm" id="pokeLibNext">下一页</button></div>
+              <div class="pg-bar" id="pokeLibPager">
+                <span class="hint" data-pg-info id="pokeLibInfo"></span>
+                <div class="pg-btns">
+                  <select class="pg-size" data-pg-size id="pokeLibSize" title="每页显示条数"><option value="20">20 条/页</option><option value="50">50 条/页</option></select>
+                  <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                  <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                  <span class="pg-now" data-pg-now id="pokeLibPage">1 / 1</span>
+                  <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                  <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
+                </div>
+              </div>
             </div>
 
             <details class="card" style="margin-top: 10px">
@@ -4488,11 +4489,6 @@ $$">独立公式</button>
                 <option value="warn">WARN</option>
                 <option value="error">ERROR</option>
               </select>
-              <select id="logPageSize">
-                <option value="100">100 条/页</option>
-                <option value="200" selected>200 条/页</option>
-                <option value="500">500 条/页</option>
-              </select>
               <label><input type="checkbox" id="logAuto" />自动刷新</label>
               <button class="btn sm primary" id="logSearchBtn">查询</button>
               <button class="btn sm" id="logResetBtn">重置</button>
@@ -4500,14 +4496,15 @@ $$">独立公式</button>
             <div class="logs mono" id="logBox" style="margin-top: 10px">
               <div class="log-line">加载中…</div>
             </div>
-            <div
-              class="btn-row"
-              style="justify-content: space-between; margin-top: 8px"
-            >
-              <div class="hint" id="logCount"></div>
-              <div class="btn-row">
-                <button class="btn sm" id="logPrev">上一页</button
-                ><button class="btn sm" id="logNext">下一页</button>
+            <div class="pg-bar" id="logPager">
+              <span class="hint" data-pg-info id="logCount"></span>
+              <div class="pg-btns">
+                <select class="pg-size" data-pg-size id="logPageSize" title="每页显示条数"><option value="100">100 条/页</option><option value="200">200 条/页</option><option value="500">500 条/页</option></select>
+                <button class="btn sm" type="button" data-pg="first" title="首页">«</button>
+                <button class="btn sm" type="button" data-pg="prev">‹ 上一页</button>
+                <span class="pg-now" data-pg-now id="logPage">1 / 1</span>
+                <button class="btn sm" type="button" data-pg="next">下一页 ›</button>
+                <button class="btn sm" type="button" data-pg="last" title="末页">»</button>
               </div>
             </div>
           </div>
@@ -4945,6 +4942,7 @@ $$">独立公式</button>
 
     <script src="/js/hmac.js"></script>
     <script src="/js/core.js"></script>
+    <script src="/js/pager.js"></script>
     <script src="/js/server-core.js"></script>
     <script src="/js/server-bj.js"></script>
     <script src="/js/server-profile.js"></script>

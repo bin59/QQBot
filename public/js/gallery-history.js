@@ -271,16 +271,14 @@
   $('messageKeyword').onkeydown = function (event) { if (event.key === 'Enter') loadMessages(); };
   $('eventSearchBtn').onclick = function () { loadEvents(0); };
   $('eventResetBtn').onclick = function () { resetRecord('event'); loadEvents(0); };
-  $('eventPrev').onclick = function () { loadEvents(recordPage.event - 1); };
-  $('eventNext').onclick = function () { loadEvents(recordPage.event + 1); };
+  Pager.attach('eventPager', { onPage: function (page) { loadEvents(page - 1); } });
   $('eventPageSize').onchange = function () { loadEvents(0); };
   $('eventType').onchange = function () { loadEvents(0); };
   $('eventKeyword').onkeydown = function (event) { if (event.key === 'Enter') loadEvents(0); };
   $('reloadAiBtn').onclick = function () { loadAiLogs(recordPage.ai || 0); };
   $('aiSearchBtn').onclick = function () { loadAiLogs(0); };
   $('aiResetBtn').onclick = function () { resetRecord('ai'); loadAiLogs(0); };
-  $('aiPrev').onclick = function () { loadAiLogs(Math.max(0, (recordPage.ai || 0) - 1)); };
-  $('aiNext').onclick = function () { loadAiLogs((recordPage.ai || 0) + 1); };
+  Pager.attach('aiPager', { onPage: function (page) { loadAiLogs(page - 1); } });
   $('aiKeyword').addEventListener('keydown', function (event) { if (event.key === 'Enter') loadAiLogs(0); });
   $('aiUser').addEventListener('keydown', function (event) { if (event.key === 'Enter') loadAiLogs(0); });
   $('aiBody').onclick = function (event) {

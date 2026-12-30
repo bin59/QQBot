@@ -240,6 +240,7 @@
     var data = await api('/api/server/ranks?kind=' + encodeURIComponent(kind) + '&limit=' + svState.size + '&offset=' + offset);
     if (!data.available) {
       $('svRankBody').innerHTML = '<tr><td colspan="4">' + svUnavailable(data.reason) + '</td></tr>';
+      Pager.paint('svRankPager', { page: 1, pages: 1, total: 0, size: svState.size }, '人');
       return;
     }
     var rows = data.rows || [];
@@ -253,7 +254,7 @@
       return '<tr><td>' + (offset + index + 1) + '</td><td>' + esc(row.name) + '</td><td>' +
         (row.platform === 'bedrock' ? '基岩' : 'Java') + '</td><td>' + value + (extra ? ' <span class="hint">' + extra + '</span>' : '') + '</td></tr>';
     }).join('') : '<tr><td colspan="4">这个榜单还没有数据</td></tr>';
-    $('svRankPage').textContent = '第 ' + svState.rankPage + ' / ' + svPages(data.total) + ' 页 · 共 ' + svNum(data.total) + ' 人';
+    Pager.paint('svRankPager', { page: svState.rankPage, pages: svPages(data.total), total: data.total, size: svState.size }, '人');
   }
 
   function svRenderGroups() {

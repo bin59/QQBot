@@ -146,7 +146,7 @@
       }).join('');
     }
     var pages = Math.max(1, Math.ceil((total || 0) / peState.boardSize));
-    peText('peBoardPageHint', peState.boardPage + ' / ' + pages);
+    Pager.paint('peBoardPager', { page: peState.boardPage, pages: pages, total: total, size: peState.boardSize }, '人');
   }
 
   function peRenderRecords(rows) {
@@ -200,7 +200,7 @@
       peRenderRecords(data.records);
       peRenderAudit(data.audit);
       peText('peRecordsHint', '共 ' + peState.total + ' 条记录');
-      peText('pePageHint', peState.page + ' / ' + Math.max(1, Math.ceil(peState.total / peState.size)));
+      Pager.paint('peRecordsPager', { page: peState.page, total: peState.total, size: peState.size });
     } catch (error) {
       peText('peHint', '加载失败：' + error.message);
       showAlert('加载兑换南瓜币配置失败：' + error.message, 'err');
@@ -376,36 +376,12 @@
     }
   };
 
-  // ---- 玩家积分榜分页 ----
-  var peBoardSizeSel = pe$('peBoardSize');
-  if (peBoardSizeSel) peBoardSizeSel.onchange = function () {
-    peState.boardSize = Number(peBoardSizeSel.value) || 20;
-    peState.boardPage = 1;
-    loadPumpkinExchange();
-  };
-  var peBoardPrev = pe$('peBoardPrev');
-  if (peBoardPrev) peBoardPrev.onclick = function () {
-    if (peState.boardPage > 1) { peState.boardPage -= 1; loadPumpkinExchange(); }
-  };
-  var peBoardNext = pe$('peBoardNext');
-  if (peBoardNext) peBoardNext.onclick = function () {
-    var pages = Math.max(1, Math.ceil(peState.boardTotal / peState.boardSize));
-    if (peState.boardPage < pages) { peState.boardPage += 1; loadPumpkinExchange(); }
-  };
-
-  // ---- 兑换记录分页 ----
-  var peSizeSel = pe$('peSize');
-  if (peSizeSel) peSizeSel.onchange = function () {
-    peState.size = Number(peSizeSel.value) || 20;
-    peState.page = 1;
-    loadPumpkinExchange();
-  };
-  var pePrevBtn = pe$('pePrevBtn');
-  if (pePrevBtn) pePrevBtn.onclick = function () {
-    if (peState.page > 1) { peState.page -= 1; loadPumpkinExchange(); }
-  };
-  var peNextBtn = pe$('peNextBtn');
-  if (peNextBtn) peNextBtn.onclick = function () {
-    var pages = Math.max(1, Math.ceil(peState.total / peState.size));
-    if (peState.page < pages) { peState.page += 1; loadPumpkinExchange(); }
-  };
+  // ---- 公共分页组件：玩家积分榜 / 兑换记录 ----
+  Pager.attach('peBoardPager', {
+    onPage: function (page) { peState.boardPage = page; loadPumpkinExchange(); },
+    onSize: function (size) { peState.boardSize = size; peState.boardPage = 1; loadPumpkinExchange(); },
+  });
+  Pager.attach('peRecordsPager', {
+    onPage: function (page) { peState.page = page; loadPumpkinExchange(); },
+    onSize: function (size) { peState.size = size; peState.page = 1; loadPumpkinExchange(); },
+  });

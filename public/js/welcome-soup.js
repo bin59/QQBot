@@ -323,8 +323,10 @@
       var data = await api('/api/soup/search?' + params.toString());
       soupLibState.total = Number(data.total || 0);
       var pages = Math.max(1, Math.ceil(soupLibState.total / soupLibState.size));
-      $('soupLibHint').textContent = (soupLibState.q ? '匹配 ' : '共 ') + guildNum(soupLibState.total) +
-        ' 题 · 第 ' + (soupLibState.page + 1) + ' / ' + pages + ' 页';
+      Pager.paint('soupLibPager', {
+        page: soupLibState.page + 1, pages: pages,
+        total: soupLibState.total, size: soupLibState.size,
+      }, '题');
       $('soupLibBody').innerHTML = (data.rows || []).map(function (row) {
         return '<tr' + (row.blocked ? ' style="opacity:.55"' : '') + '><td class="mono">#' + row.id +
           (row.blocked ? ' <span class="tag red">已屏蔽</span>' : '') + '</td><td>' + esc(row.riddle) +
@@ -360,12 +362,10 @@
     loadSoupLibrary();
   };
   $('soupSearchInput').onkeydown = function (event) { if (event.key === 'Enter') $('soupSearchBtn').click(); };
-  $('soupSearchSize').onchange = function () { soupLibState.size = Number(this.value) || 20; soupLibState.page = 0; loadSoupLibrary(); };
-  $('soupLibPrev').onclick = function () { if (soupLibState.page > 0) { soupLibState.page -= 1; loadSoupLibrary(); } };
-  $('soupLibNext').onclick = function () {
-    var pages = Math.max(1, Math.ceil(soupLibState.total / soupLibState.size));
-    if (soupLibState.page + 1 < pages) { soupLibState.page += 1; loadSoupLibrary(); }
-  };
+  Pager.attach('soupLibPager', {
+    onPage: function (page) { soupLibState.page = page - 1; loadSoupLibrary(); },
+    onSize: function (size) { soupLibState.size = size; soupLibState.page = 0; loadSoupLibrary(); },
+  });
   $('soupSearchId').onkeydown = function (event) {
     if (event.key !== 'Enter') return;
     var id = Number(String(this.value || '').trim());
@@ -383,9 +383,7 @@
   };
   loadFunDigestConfig();
   $('favorBoardKind').onchange = function () { favorState.board.page = 1; loadFavorBoard(); };
-  $('favorBoardSize').onchange = function () { tblSetSize('favorBoard', favorState.board, this.value); loadFavorBoard(); };
   $('favorLogKind').onchange = function () { favorState.log.page = 1; loadFavorLogs(); };
-  $('favorLogSize').onchange = function () { tblSetSize('favorLog', favorState.log, this.value); loadFavorLogs(); };
   $('favorLogKeyword').onkeydown = function (event) {
     if (event.key !== 'Enter') return;
     favorState.log.page = 1;
@@ -456,8 +454,7 @@
   $('reloadLogsBtn').onclick = function () { loadLogs(0); };
   $('logSearchBtn').onclick = function () { loadLogs(0); };
   $('logResetBtn').onclick = function () { resetRecord('log'); loadLogs(0); };
-  $('logPrev').onclick = function () { loadLogs(recordPage.log - 1); };
-  $('logNext').onclick = function () { loadLogs(recordPage.log + 1); };
+  Pager.attach('logPager', { onPage: function (page) { loadLogs(page - 1); } });
   $('logLevel').onchange = function () { loadLogs(0); };
   $('logPageSize').onchange = function () { loadLogs(0); };
   $('logKeyword').onkeydown = function (event) { if (event.key === 'Enter') loadLogs(0); };

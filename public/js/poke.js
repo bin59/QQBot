@@ -183,11 +183,10 @@ async function loadPokeLibrary() {
     }
     var pages = Math.max(1, Math.ceil(pokeState.libTotal / pokeState.libSize));
     if (pokeState.libPage > pages) pokeState.libPage = pages;
-    setText('pokeLibPage', '第 ' + pokeState.libPage + ' / ' + pages + ' 页');
-    var prev = $('pokeLibPrev');
-    var next = $('pokeLibNext');
-    if (prev) prev.disabled = pokeState.libPage <= 1;
-    if (next) next.disabled = pokeState.libPage >= pages;
+    Pager.paint('pokeLibPager', {
+      page: pokeState.libPage, pages: pages,
+      total: pokeState.libTotal, size: pokeState.libSize,
+    });
   } catch (error) { showAlert('读取文案库失败：' + error.message, 'err'); }
 }
 
@@ -306,11 +305,13 @@ window.addEventListener('DOMContentLoaded', function () {
     };
     search.onkeydown = function (e) { if (e.key === 'Enter') { clearTimeout(searchTimer); pokeState.libPage = 1; loadPokeLibrary(); } };
   }
-  ['pokeLibCat', 'pokeLibStatus', 'pokeLibSize'].forEach(function (id) {
+  ['pokeLibCat', 'pokeLibStatus'].forEach(function (id) {
     bindChange(id, function () { pokeState.libPage = 1; loadPokeLibrary(); });
   });
-  bind('pokeLibPrev', function () { if (pokeState.libPage > 1) { pokeState.libPage -= 1; loadPokeLibrary(); } });
-  bind('pokeLibNext', function () { pokeState.libPage += 1; loadPokeLibrary(); });
+  Pager.attach('pokeLibPager', {
+    onPage: function (page) { pokeState.libPage = page; loadPokeLibrary(); },
+    onSize: function (size) { pokeState.libSize = size; pokeState.libPage = 1; loadPokeLibrary(); },
+  });
   bind('pokeBlockedClearBtn', async function () {
     if (!await uiConfirm('确认解禁全部被屏蔽的戳一戳文案吗？')) return;
     try {

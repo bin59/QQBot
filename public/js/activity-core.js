@@ -733,16 +733,9 @@
     clearTimeout(window.__schTimer);
     window.__schTimer = setTimeout(function () { schState.page = 1; loadSchedules(); }, 320);
   };
-  $('schPrev').onclick = function () {
-    if (schState.page <= 1) return;
-    schState.page -= 1;
-    loadSchedules();
-  };
-  $('schNext').onclick = function () {
-    if (schState.page >= schState.pages) return;
-    schState.page += 1;
-    loadSchedules();
-  };
+  Pager.attach('schPager', {
+    onPage: function (page) { schState.page = page; loadSchedules(); },
+  });
   $('schList').onclick = function (event) {
     var btn = event.target.closest('[data-act]');
     if (!btn) return;

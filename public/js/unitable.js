@@ -174,44 +174,27 @@ function uniBuildBar(ut) {
 
 function uniBuildPager(ut) {
   if (ut.ownPager) return;
-  var pager = document.createElement('div');
-  pager.className = 'uni-pager';
-  pager.innerHTML =
-    '<span class="uni-pager-info">—</span>' +
-    '<div class="uni-pager-btns">' +
-      '<select class="uni-size" title="每页显示条数">' +
-        UNI_PAGE_SIZES.map(function (n) {
-          return '<option value="' + n + '"' + (n === ut.size ? ' selected' : '') + '>' + n + ' 条/页</option>';
-        }).join('') +
-      '</select>' +
-      '<button type="button" class="btn sm" data-uni-pg="first" title="首页">«</button>' +
-      '<button type="button" class="btn sm" data-uni-pg="prev">‹ 上一页</button>' +
-      '<span class="uni-pg-now">1 / 1</span>' +
-      '<button type="button" class="btn sm" data-uni-pg="next">下一页 ›</button>' +
-      '<button type="button" class="btn sm" data-uni-pg="last" title="末页">»</button>' +
-    '</div>';
+  var holder = document.createElement('div');
+  holder.innerHTML = Pager.html({ sizes: UNI_PAGE_SIZES, size: ut.size });
+  var pager = holder.firstElementChild;
   ut.pager = pager;
-  ut.pagerInfo = pager.querySelector('.uni-pager-info');
-  ut.sizeEl = pager.querySelector('.uni-size');
-  ut.pgNow = pager.querySelector('.uni-pg-now');
-  ut.sizeEl.addEventListener('change', function () {
-    ut.size = Number(ut.sizeEl.value) || 20;
-    ut.page = 1;
-    uniSavePref(ut);
-    uniApply(ut, true);
-  });
-  pager.addEventListener('click', function (event) {
-    var btn = event.target.closest('[data-uni-pg]');
-    if (!btn || btn.disabled) return;
-    var act = btn.getAttribute('data-uni-pg');
-    if (act === 'first') ut.page = 1;
-    else if (act === 'prev') ut.page = Math.max(1, ut.page - 1);
-    else if (act === 'next') ut.page = Math.min(ut.pages, ut.page + 1);
-    else if (act === 'last') ut.page = ut.pages;
-    uniApply(ut, true);
-    // 翻页后表格滚回顶部，避免停在上一页的滚动位置
-    var wrap = ut.table.closest('.table-wrap');
-    if (wrap && wrap.scrollHeight > wrap.clientHeight) wrap.scrollTop = 0;
+  ut.pagerInfo = pager.querySelector('[data-pg-info]');
+  ut.sizeEl = pager.querySelector('[data-pg-size]');
+  ut.pgNow = pager.querySelector('[data-pg-now]');
+  Pager.attach(pager, {
+    onPage: function (page) {
+      ut.page = page;
+      uniApply(ut, true);
+      // 翻页后表格滚回顶部，避免停在上一页的滚动位置
+      var wrap = ut.table.closest('.table-wrap');
+      if (wrap && wrap.scrollHeight > wrap.clientHeight) wrap.scrollTop = 0;
+    },
+    onSize: function (size) {
+      ut.size = size;
+      ut.page = 1;
+      uniSavePref(ut);
+      uniApply(ut, true);
+    },
   });
   ut.table.parentNode.insertBefore(pager, ut.table.nextSibling);
 }
@@ -346,17 +329,7 @@ function uniApply(ut, force) {
     : '共 0 条';
   ut.clearBtn.disabled = !active;
 
-  if (ut.pager) {
-    ut.pagerInfo.textContent = count
-      ? '共 ' + count + ' 条 · 第 ' + (start + 1) + '–' + (start + pageRows.length) + ' 条'
-      : '共 0 条';
-    ut.pgNow.textContent = ut.page + ' / ' + pages;
-    ut.sizeEl.value = String(ut.size);
-    Array.prototype.forEach.call(ut.pager.querySelectorAll('[data-uni-pg]'), function (btn) {
-      var act = btn.getAttribute('data-uni-pg');
-      btn.disabled = (act === 'first' || act === 'prev') ? ut.page <= 1 : ut.page >= pages;
-    });
-  }
+  if (ut.pager) Pager.paint(ut.pager, { page: ut.page, pages: pages, total: count, size: ut.size });
   uniPaintSort(ut);
 }
 

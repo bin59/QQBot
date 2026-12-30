@@ -40,9 +40,21 @@
   function updatePager(name, page, limit, total) {
     recordPage[name] = page;
     recordTotal[name] = total;
-    $(name + 'Prev').disabled = page <= 0;
-    $(name + 'Next').disabled = (page + 1) * limit >= total;
-    $(name + 'Count').textContent = pagerText(name, page, limit, total);
+    var bar = $(name + 'Pager');
+    if (bar && typeof Pager !== 'undefined') {
+      Pager.paint(bar, {
+        page: page + 1,
+        pages: Math.max(1, Math.ceil(total / limit)),
+        total: total,
+        size: limit,
+      });
+    }
+    // 兼容仍使用旧按钮/文案的调用方
+    if ($(name + 'Prev')) $(name + 'Prev').disabled = page <= 0;
+    if ($(name + 'Next')) $(name + 'Next').disabled = (page + 1) * limit >= total;
+    if ($(name + 'Count') && $(name + 'Count').getAttribute('data-pg-info') === null) {
+      $(name + 'Count').textContent = pagerText(name, page, limit, total);
+    }
   }
 
   function msgIsServer(m) { return String(m.eventType || '') === 'SERVER_RELAY'; }

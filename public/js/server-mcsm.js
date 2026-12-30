@@ -126,8 +126,9 @@
   $('svGoCommands').onclick = function () { svSwitchTab('commands'); };
   $('svRankReload').onclick = function () { svState.rankPage = 1; svLoadRanks(); };
   $('svRankKind').onchange = function () { svState.rankPage = 1; svLoadRanks(); };
-  $('svRankPrev').onclick = function () { if (svState.rankPage > 1) { svState.rankPage -= 1; svLoadRanks(); } };
-  $('svRankNext').onclick = function () { svState.rankPage += 1; svLoadRanks(); };
+  Pager.attach('svRankPager', {
+    onPage: function (page) { svState.rankPage = page; svLoadRanks(); },
+  });
   $('svGroupReload').onclick = svLoadGroups;
   $('svGroupBox').onchange = function (event) {
     if (!event.target || event.target.type !== 'checkbox') return;

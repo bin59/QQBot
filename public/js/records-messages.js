@@ -91,11 +91,7 @@
       '<div class="msg-card-head">' + msgConvTag(conv) + '<b title="' + esc(titleText) + '">' + esc(titleText) + '</b>' + idHint +
         '<span class="hint" data-msg-total>共 ' + (conv.total || 0) + ' 条</span></div>' +
       '<div class="msg-rows" data-msg-rows><div class="msg-rows-empty">加载中…</div></div>' +
-      '<div class="msg-card-pager">' +
-        '<button class="btn sm" type="button" data-msg-page="prev" disabled>上一页</button>' +
-        '<span class="hint" data-msg-pager>第 1 页</span>' +
-        '<button class="btn sm" type="button" data-msg-page="next" disabled>下一页</button>' +
-      '</div>' + sendForm + '</div>';
+      Pager.html({ extraClass: 'msg-card-pager', showSize: false }) + sendForm + '</div>';
   }
 
   /** 把一张卡片的加载结果画出来（消息行 + 条数 + 卡片里的上一页 / 下一页状态）。 */
@@ -104,9 +100,7 @@
     if (!card) return;
     var rowsEl = card.querySelector('[data-msg-rows]');
     var totalEl = card.querySelector('[data-msg-total]');
-    var pagerEl = card.querySelector('[data-msg-pager]');
-    var prevBtn = card.querySelector('[data-msg-page="prev"]');
-    var nextBtn = card.querySelector('[data-msg-page="next"]');
+    var bar = card.querySelector('.pg-bar');
     var limit = Math.max(1, st.limit || 100);
     var total = st.total || 0;
     var pages = Math.max(1, Math.ceil(total / limit));
@@ -125,9 +119,7 @@
       }
     }
     if (totalEl) totalEl.textContent = '共 ' + total + ' 条';
-    if (pagerEl) pagerEl.textContent = '第 ' + (page + 1) + ' / ' + pages + ' 页 · 本页 ' + ((st.rows || []).length) + ' 条';
-    if (prevBtn) prevBtn.disabled = !!st.loading || page <= 0;
-    if (nextBtn) nextBtn.disabled = !!st.loading || (page + 1) * limit >= total;
+    if (bar) Pager.paint(bar, { page: page + 1, pages: pages, total: total, size: limit });
   }
 
   /** 单张卡片翻页：请求这一页的消息，只重画这一张卡片。 */
@@ -209,6 +201,15 @@
       Array.prototype.forEach.call(box.querySelectorAll('.msg-card'), function (el) {
         var key = el.getAttribute('data-msg-key') || '';
         if (key) msgConvEls[key] = el;
+        var bar = el.querySelector('.pg-bar');
+        if (bar) Pager.attach(bar, {
+          onPage: function (pg) {
+            var conv = msgConvList.filter(function (c) { return c.key === key; })[0];
+            var st = msgConvState[key];
+            if (!conv || !st || st.loading) return;
+            loadMsgConv(conv, pg - 1);
+          },
+        });
       });
       updateMsgSummary();
       await msgLoadAllConvs(seq);
@@ -318,21 +319,6 @@
         return;
       }
       if (act === 'gallery') { msgGalPopOpen(pick, form); }
-    });
-
-    // 每张卡片自己的「上一页 / 下一页」：只重画这张卡片（翻页调用 loadMsgConv）
-    $('messageCards').addEventListener('click', function (event) {
-      var btn = event.target.closest ? event.target.closest('[data-msg-page]') : null;
-      if (!btn || btn.disabled) return;
-      var card = btn.closest('.msg-card');
-      if (!card) return;
-      var key = card.getAttribute('data-msg-key') || '';
-      var conv = msgConvList.filter(function (c) { return c.key === key; })[0];
-      var st = msgConvState[key];
-      if (!conv || !st || st.loading) return;
-      var page = Math.max(0, (st.page || 0) + (btn.getAttribute('data-msg-page') === 'next' ? 1 : -1));
-      if (page === st.page) return;
-      loadMsgConv(conv, page);
     });
 
     $('messageCards').addEventListener('change', async function (event) {

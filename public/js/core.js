@@ -50,10 +50,7 @@
     } catch (error) { /* ignore */ }
   }
   function tblSizeHtml(selected) {
-    var size = Number(selected) || 20;
-    return TBL_PAGE_SIZES.map(function (n) {
-      return '<option value="' + n + '"' + (n === size ? ' selected' : '') + '>' + n + ' 条/页</option>';
-    }).join('');
+    return Pager.sizeOptions(TBL_PAGE_SIZES, Number(selected) || 20);
   }
   function tblSetSize(key, st, size) {
     var n = Number(size);
@@ -124,27 +121,28 @@
         ? '共 ' + view.total + ' ' + u + ' · 第 ' + (view.start + 1) + '–' + (view.start + view.rows.length) + ' ' + u
         : '共 0 ' + u;
     }
-    if (!pager) return;
-    Array.prototype.forEach.call(pager.querySelectorAll('[data-pg]'), function (btn) {
-      var action = btn.getAttribute('data-pg');
-      btn.disabled = (action === 'first' || action === 'prev') ? view.page <= 1 : view.page >= view.pages;
-    });
+    if (pager) {
+      var sizeEl = pager.querySelector('[data-pg-size]') || $(prefix + 'Size');
+      Pager.paint(pager, Object.assign({}, view, { size: sizeEl ? Number(sizeEl.value) || view.size : undefined }), u);
+    }
   }
   function tblWirePager(prefix, st, rerender) {
     var pager = $(prefix + 'Pager');
-    if (!pager || pager._wired) return;
-    pager._wired = true;
-    pager.addEventListener('click', function (event) {
-      var btn = event.target.closest('[data-pg]');
-      if (!btn || btn.disabled) return;
-      var action = btn.getAttribute('data-pg');
-      var pages = st._pages || 1;
-      if (action === 'first') st.page = 1;
-      else if (action === 'prev') st.page = Math.max(1, st.page - 1);
-      else if (action === 'next') st.page = Math.min(pages, st.page + 1);
-      else if (action === 'last') st.page = pages;
-      rerender();
+    if (!pager) return;
+    Pager.attach(pager, {
+      onPage: function (page) { st.page = page; rerender(); },
+      onSize: function (size) { tblSetSize(prefix, st, size); rerender(); },
     });
+    // 兼容工具条里的旧页大小下拉（如 #memberSize / #favorBoardSize / #favorLogSize）
+    var sizeEl = $(prefix + 'Size');
+    if (sizeEl && !sizeEl._tblWired) {
+      sizeEl._tblWired = true;
+      sizeEl.innerHTML = tblSizeHtml(st.size);
+      sizeEl.addEventListener('change', function () {
+        tblSetSize(prefix, st, sizeEl.value);
+        rerender();
+      });
+    }
   }
   function tblWireSort(tableEl, key, st, rerender) {
     if (!tableEl || tableEl._sortWired) return;

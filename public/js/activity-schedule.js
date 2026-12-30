@@ -171,10 +171,8 @@
       schState.pages = data.pages || 1;
       schState.page = data.page || 1;
       renderScheduleList();
-      $('schPageInfo').textContent = '第 ' + schState.page + ' / ' + schState.pages + ' 页 · 共 ' + schState.total + ' 条';
+      Pager.paint('schPager', { page: schState.page, pages: schState.pages, total: schState.total });
       $('schListHint').textContent = keyword ? ('筛选出 ' + schState.total + ' 条') : '';
-      $('schPrev').disabled = schState.page <= 1;
-      $('schNext').disabled = schState.page >= schState.pages;
     } catch (error) {
       $('schList').innerHTML = '<div class="guild-empty">' + esc(error.message) + '</div>';
     }
