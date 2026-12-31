@@ -1,4 +1,24 @@
 import type { AddressInfo } from 'node:net';
+import fs from 'node:fs';
+import path from 'node:path';
+
+/** 读取全部前端源码（web/src 下 .vue / .ts），key 为仓库相对路径（正斜杠）。 */
+export function vueSources(root = process.cwd()): Map<string, string> {
+  const out = new Map<string, string>();
+  const walk = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) { walk(full); continue; }
+      if (!entry.name.endsWith('.vue') && !entry.name.endsWith('.ts')) continue;
+      out.set(
+        path.relative(root, full).replace(/\\/g, '/'),
+        fs.readFileSync(full, 'utf8').replace(/\r\n/g, '\n'),
+      );
+    }
+  };
+  walk(path.join(root, 'web/src'));
+  return out;
+}
 
 /**
  * 测试用：等 `server.start()` 真正监听上再返回端口。

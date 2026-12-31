@@ -221,7 +221,9 @@ export async function getMcItemsWildcard(this: LocalHttpServer, ctx: RouteContex
 
 export async function getAdmincss(this: LocalHttpServer, ctx: RouteContext): Promise<void> {
   const { req, res, url, method } = ctx;
-        const asset = url.pathname.slice(1);
+  // 2.85.52：admin.css 源码已迁至 web/src/styles/admin.scss 并编译进 app/style.css；
+  // 旧缓存页面仍可能请求 /admin.css?v=老版本，这里直接回退同一份编译产物，不裂样式。
+  const asset = url.pathname === '/admin.css' ? 'app/style.css' : url.pathname.slice(1);
         const candidates = [
           path.resolve(process.cwd(), 'public', asset),
           path.resolve(__dirname, '..', 'public', asset),

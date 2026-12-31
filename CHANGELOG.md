@@ -1,5 +1,104 @@
 # 变更记录
 
+## 2.85.61 (2026-12-31)
+
+- **后台前端旧模块全部退役，Vue 3 单一实现（原 11726 行 `web/src/modules/*.ts` 全删）**：
+  - 最后一批 `server.ts`（3013 行：服务器十子页）转为 Vue SFC：`TabServer.vue` 外壳 + `views/server/` 十个子组件（概况 / 玩家 BJ 面板 / 排行榜 / 展示群 / 群内命令 / 公会 + 公会战 / MC 绑定 / 群服互通 / MCSM / 兑换南瓜币），`tabs.serverTab` 与左侧子菜单、`?svtab=` 深链、页签标题覆盖全部联动；MCSM iframe 状态跨切换保留（不丢登录态）。
+  - 新增共享组件 `ui/DataPicker.vue`：替代旧 `data-pick` 全局机制（attachAnyPicker / createMemberPicker），member 走分页搜索（范围筛选 / 加载更多 / 滚动续页 / ↑↓ 回车键盘导航），group / groupcode / player / guild 一次拉取本地过滤；MC 绑定表单（选群友 / 选玩家带 UUID 平台回填）与公会拉人接入。新增 `utils/table.ts`（表格排序 / 分页 / localStorage 偏好，兼容旧 `qqbot.tbl.*` 键）。
+  - 删除按需加载器 `web/src/router/index.ts` 与全部 `web/src/modules/*.ts`（activity / chat / commands / gallery / mcitems / mcres / members / overview / play / send / server / shared）；grep 确认后台不再有 `$()` / `innerHTML` / `window.S` / `@ts-nocheck` 残留（仅 BJ 面板 Shadow DOM 挂载有意保留）。
+  - README 同步改写前端架构说明（统一分页 / 表格 / 小游戏 / 手机兼容开关的新实现位置）。
+- **README 全面压缩重写**：1352 行 / 405KB → 301 行 / 26KB，砍掉表格对齐填充与历史沿革式描述，保留快速上手、功能概览、命令分类表、接口分组、数据库表组、部署与 FAQ；细节指引到 `deploy/README.md` 与后台「模块中心」。
+- **修复切页签报 `ctx.deactivate is not a function`**：编译器给 `<component :is>` 自动补 `key:0`，全部页签的 KeepAlive 缓存撞同一个槽，切页签时拿 A 页缓存实例 patch B 页 vnode 必炸；`App.vue` 给动态组件显式绑 `:key="tabs.currentTab"`（每页签独立缓存槽，顺便保证页签状态各自保留）。已用无头浏览器逐一切换全部 26 个页签验证 0 报错。
+
+## 2.85.60 (2026-12-31)
+
+- **彻底根治 Vue `nextSibling` 崩溃与菜单/服务器页加载失败（静态外壳隔离架构）**：
+  - 根因：26 个页面骨架由 Vue 运行期渲染，而旧 TS 模块直接 `innerHTML` / `classList` / `appendChild` 修改同一棵 DOM，两侧争抢锚点导致 mount / patch 阶段 `nextSibling` 为 null。
+  - 新增 `scripts/sync-shell.mjs`：构建期把 `App.vue` + `Tab*.vue` 的纯静态 `<template>` 展开同步为 `public/index.html`（4901 行 DOM，零指令 / 零插值）；改外壳仍改 SFC，`npm run build:vue` 自动同步。
+  - `main.ts` 只挂载唯一 Vue app（模块中心）到独立 `#vueRoot-vue-modules` 容器，且 `bootShared()` 先于挂载；`TabVueModules.vue` 恢复为静态挂载点。Vue 渲染器与旧模块 DOM 零交集，同时消除「后台公共脚本 core.js 未加载」。
+  - 守门测试同步更新；CDP 实测 6 个菜单切换全部正常、0 报错、按需 chunk 正常加载，640/640 通过。
+
+## 2.85.59 (2026-12-31)
+
+- **修复菜单点击全部无反应 + 首屏概览空白**：全量 Vue 化时把侧栏 `.nav-item[data-tab]` 与 `[data-go]` 的点击绑定误放进按需加载的 `gallery.ts`，未进过图库页时菜单从未绑定事件；迁回常驻 `shared.ts` 的 `tabInit()`。同步补回 `TabOverview.vue` 默认 `class="tab active"`（旧版 index.html 有，迁移时丢失），首屏不再空白。新增守门测试禁止全局菜单绑定散落进按需模块。
+
+## 2.85.58 (2026-12-31)
+
+- **修复模块中心启动期仍报「后台公共脚本 core.js 未加载」**：`main.ts` 此前先挂载独立的模块中心 Vue app，其 `onMounted` 立即调用 `api('/api/modules')`，早于 `bootShared()` 挂载 `window.api`；调整为 `createApp(App).mount('#app') → bootShared() → createApp(ModuleCenter).mount(...)`，并在 `tests/frontendAssetSync.test.ts` 增加顺序守门。
+
+## 2.85.57 (2026-12-31)
+
+- **补发 2.85.56 的构建产物修正**：2.85.56 提交时 `web/src/api/client.ts` 被验证脚本还原成含 `prompt()` 兜底的旧版，导致线上包仍带会挂死渲染器的代码；本次重新回退为纯桥接实现并重编 `public/app/vue-app.js`，浏览器截图与 637 项测试全部通过。
+
+## 2.85.56 (2026-12-31)
+
+- **修复 2.85.55 引入的 Vue 挂载期渲染器挂死 / nextSibling 残留**：
+  - 二分定位到 `web/src/api/client.ts` 新增的 `prompt()` / 自带 fetch 兜底会在启动期意外弹原生对话框，使浏览器（尤其无头 / 受限环境）渲染器挂死并表现为 `mount` 阶段 `nextSibling` 异常；回退到纯桥接实现（不弹 `prompt`、不绕过 core.js 鉴权）。
+  - 保留 `web/src/modules/shared.ts` 的提前挂 `S.api` 与 `QQBotSharedReady` 延迟加载修复，启动期不会再出现「后台公共脚本 core.js 未加载」。
+  - 更新 `tests/frontendAssetSync.test.ts` 守门：确认 `S.api` 先于 `tabInit()` 挂载，且 API 客户端不含原生 `prompt` / 独立 `fetch`。
+
+## 2.85.55 (2026-12-31)
+
+- **修复启动期「后台公共脚本 core.js 未加载」与 Vue `nextSibling` 崩溃**：
+  - `web/src/api/client.ts` 自带 `fetch` + `X-Local-Token` 兜底，不再依赖 `window.api` 的加载顺序；
+  - `web/src/modules/shared.ts` 在 `bootShared()` 最开头即挂 `S.api / showAlert / uiConfirm / uiPrompt / esc`，`tabInit()` 期间的模块加载请求延后到 `QQBotSharedReady = true` 后由 `pendingEnsureTab` 统一触发；
+  - 新增守门测试检查 `S.api` 挂载早于 `tabInit()` 与客户端 fetch 兜底，测试 637/637 通过。
+- 注：控制台里的 `MutationEvent is not defined` / `Tampermonkey sandbox preparation failed` 来自油猴 BETA 扩展与新版 Chromium 移除同步 MutationEvent，非后台代码问题。
+
+## 2.85.54 (2026-12-31)
+
+- **深度优化：模块细分、标准 Vue 能力层补齐与重大渲染修复**：
+  - **修复 `App.vue` 顶层 `<template v-once>` 导致整页空白的重大隐患**：Vue 3 将嵌套 `<template v-once>` 当原生模板元素处理，后台 DOM 实际未挂载；改为直接以 `<div class="app">` 作根，CDP 实测 `?tab=mcres` 完整渲染、控制台 0 错误。
+  - **模块进一步细分**：把 `mcres`（275 行）与 `mcitems`（37 行）从 3333 行的 `server.ts` 拆为独立按需模块，Vite 拆出 11 个 chunk；进「资源导航」只加载 7.7KB、进「全物品查询」只加载 0.9KB，不再下载整个 105KB 服务器模块。
+  - **补齐标准 Vue 结构**：新增 `utils/format.ts`、`composables/useApi.ts`、`ui/StatCard.vue`，`DataPanel.vue` 归入 `ui/`，模块中心复用 StatCard；配 `@/*` 别名与 SCSS `_variables.scss`。
+  - **清理**：移除 `docs/*.md` 自动附加的 AIGC 头与重复 CRLF；架构文档标注 `public/bj-portal` / `public/mc-items` 为外部静态嵌入页（源码不在本仓库，保持原样）。
+- 测试 636/636 通过，自包含补丁包含 11 个 chunk 与 `dist/db/types/ops.js`。
+
+## 2.85.53 (2026-12-31)
+
+- **前端整理为标准 Vue 3 + TS + SCSS 目录结构并清理乱放文件**：
+  - `web/src` 收敛为标准结构：`api/client.ts`（core 桥接）、`components/DataPanel.vue`、`modules/shared.ts` + 9 个按需模块、`router/index.ts`（动态 import）、`styles/_variables.scss` + `base.scss` + `admin.scss`、`types/env.d.ts` + `api.d.ts`、`views/Tab*.vue` + `ModuleCenter.vue`、`App.vue`、`main.ts`；vite / tsconfig 配 `@/*` 别名，主题变量抽 `_variables.scss` 由 `admin.scss` `@use` 引入。
+  - 清理多余/乱放文件：功能全景图 `feature-map.html/png` 与根目录参考文件（`QQ绑定.png`、`本地程序对接官方QQ机器人.miora`）移入 `docs/`；`public/` 仅保留运行时资源；删除旧 `legacy/pages/runtime.ts` 路径，全部引用与守门测试同步。
+  - 浏览器 CDP 实测首屏仅加载 `overview` chunk、26 个页面切换 0 错误，按需 chunk 共 9 个；`npm run check` / `build` / `build:vue` / `npm test` 636/636 通过。
+
+## 2.85.52 (2026-12-31)
+
+- **前端按功能模块封装 + 按需加载 + 全量 TS/SCSS/Vue 检查与无用代码清理**：
+  - 删除单体 `web/src/legacy/all.ts`（11807 行）与 `public/admin.css`；37 个旧脚本按职责拆进 `web/src/legacy/shared.ts`（常驻 core/hmac/pager/unitable/main）+ 9 个功能模块 `web/src/legacy/modules/*.ts`，由 `web/src/modules-loader.ts` 通过动态 `import()` 按 tab 懒加载，首屏仅 272KB 主包 + 10KB overview chunk，进哪个页才加载对应 `public/app/chunks/*.js`。
+  - 修复模块拆分后的 4 处跨模块直接调用（`loadLogs` / `startLogTimer` / `loadMembers` / `loadUsage` 改走 `S.xxx?.()` 桥接，少数首屏依赖在 `TAB_DEPENDS_ON` 声明），CDP 实测 26 个页面切换与初始懒加载 0 控制台错误。
+  - 样式统一为 `web/src/styles/base.scss` + `admin.scss` 并编译进 `app/vue-app.css`；`/admin.css` 仅作旧缓存回退。
+  - 清理 `.gitignore` 重复条目；全部守门测试改为读拆分后的 TS 模块，新增主包不含业务模块、9 个按需 chunk、SCSS 产物与无裸 JS 守门；636/636 通过。架构文档 `docs/ARCHITECTURE.md` / `docs/ADDING-A-MODULE.md` 同步更新。
+## 2.85.51 (2026-12-31)
+
+- **前端全量 TypeScript 收口（与后端 241 个 TS 文件统一）**：
+  - 将原 `public/js/` 下 37 个裸脚本（11726 行）按加载顺序语义等价合并进 `web/src/legacy/all.ts`（`// @ts-nocheck` 过渡宿主，封装 `bootLegacy()` 在 Vue `app.mount('#app')` 后启动），由 Vite 统一编译进 `public/app/vue-app.js`；**删除 `public/js/` 目录，`public/index.html` 仅 17 行 Vue 壳，浏览器不再加载任何裸 JS**，云端依旧解压即跑。
+  - `npm run check` 增加 `tsc --noEmit -p web/tsconfig.json`；`web/src/env.d.ts` 声明 SFC 模块，前端 TS 类型检查正式生效；顺手修掉 `activity-schedule.js` 中遗留的未定义 `loadSchTargets()` 调用。
+  - 模块清单 `scripts` 字段改为登记前端 TS/SFC 源码；同步更新 `tests/moduleArchitecture.test.ts`、`tests/frontendAssetSync.test.ts`、`tests/deleteConfirm.test.ts`、`tests/customMarkdownText.test.ts`、`tests/mediaSign.test.ts`、`tests/http.test.ts` 与 `docs/ARCHITECTURE.md` / `docs/ADDING-A-MODULE.md`，636/636 全过。
+
+## 2.85.50 (2026-12-31)
+
+- **前端 JS 同步体检与自动守门**：
+  - 修复 `public/index.html` 中 `pumpkin.js?v=2.85.32` 硬编码旧版本号（绕过 `assetVersion` 自动注入，可能导致浏览器缓存旧版南瓜币页面），改为统一走 `?v=<assetVersion>`。
+  - 删除历史冗余副本 `public/js/fun.js`（其全部 6 个函数已在 `minigames.js` 中同名实现，2.85.44 起已无引用）。
+  - 新增 `tests/frontendAssetSync.test.ts` 四项守门：JS 文件与引用一一对应且无硬编码旧版本号、Vue 全量壳与 26 个 SFC 编译完整、213 处 `/api/` 调用全部匹配后端路由表、749 处 DOM id 引用全部在 Vue 模板或动态生成 HTML 中有定义；后续任何「没更新的 JS 代码」会在测试阶段直接报错。
+
+## 2.85.49 (2026-12-31)
+
+- **后台全量 Vue 3 重构（不再双轨）**：4981 行单体 `public/index.html` 瘦身为 54 行纯 Vue 壳（`<div id="app">` + 原脚本引用）；外壳（侧栏 / 页签 / 主题 / Token / 抽屉 / 登录 / 消息气泡）抽为 `web/src/App.vue`，**26 个后台页全部拆为 `web/src/pages/Tab*.vue` SFC**，构建产物 `public/app/vue-app.js`（239KB / gzip 71KB）+ `vue-app.css` 随自包含补丁包分发，云端解压即跑、零构建。
+  - Vue 脚本在旧 JS 之前同步挂载全部 DOM，所有元素 id 与旧 JS 完全一致；`App.vue` 用 MutationObserver 观察 `.tab.active` 同步 `currentTab`，旧 37 个 JS 的初始化与事件绑定零退化，`core.js` 的 `switchTab` / 页签 / 折叠 / 主题 / 令牌逻辑原样运行。
+  - 13 处 `{{` LaTeX 语法按钮转义为 HTML 实体，避免 Vue 模板插值冲突且 `data-md-insert` 原值不变。
+  - 架构守门 `tests/moduleArchitecture.test.ts` 改为全量 Vue 校验（Vue 壳 + 26 SFC 全部挂载 + 模块清单全覆盖），并补登记 `pumpkin.js`；测试 631/631 全过。
+  - 文档：`docs/ARCHITECTURE.md`、`docs/ADDING-A-MODULE.md` 同步为全量 Vue 架构说明；新增 `docs/vue-full-overview.png` 与 `docs/vue-module-center.png` 页面截图。
+
+## 2.85.48 (2026-12-31)
+
+- **大型项目重构 Stage 2：Vue 3 + Vite 双轨接入（新页面 SFC，旧页面零改动，云端解压即跑）**：
+  - 新增 `web/` 工程（Vue 3 + Vite 6 + `@vitejs/plugin-vue`），IIFE 构建到 `public/app/vue-app.js`（77KB / gzip 31KB）与 `vue-app.css`，随自包含补丁包一起发；云端**不需要 npm install / 不跑构建**。`npm run build:vue` 已接入 `scripts/package-patch.sh`。
+  - `web/src/runtime.ts` 桥接旧后台 `core.js` 的 `api` / `showAlert` / `uiConfirm`，复用同一套 token、短时签名、登录弹窗与深浅主题；样式只用既有 CSS 变量。
+  - 新增可复用声明式组件 `web/src/components/DataPanel.vue`（统一搜索、列排序、分页、空态），后续新页面只声明 columns/rows；首个 SFC 页面「🧩 模块中心」（`tab-vue-modules`）同源 `/api/modules`，展示 12 模块 / 134 命令 / 60 API / 26 后台页 / 36 JS / 52 表与架构校验状态、分组筛选、明细展开。
+  - 路由与版本：`/app/*` 静态出口 + `computeAssetVersion` 纳入 Vue 产物；`switchTab` 通过 `window.QQBotVue.has/mount` 桥接；模块清单补 `description` 与 `vuePages` 字段；`tests/moduleArchitecture.test.ts` 新增 Vue 双轨守门（产物/注册表/挂载点一致性）。
+  - 文档：`docs/ARCHITECTURE.md`、`docs/ADDING-A-MODULE.md` 增补 Vue 页面开发流程。测试 631/631 全过。
+
 ## 2.85.47 (2026-12-31)
 
 - **大型项目架构重构 · Stage 1：功能模块清单与架构守门**：

@@ -25,6 +25,7 @@ export function moduleOverview() {
   return MODULES.map((mod) => ({
     id: mod.id,
     title: mod.title,
+    description: mod.description ?? '',
     group: mod.group,
     since: mod.since ?? '',
     commands: mod.commands,

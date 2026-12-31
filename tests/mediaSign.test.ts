@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
 import { createHmac } from 'node:crypto';
 import { loadConfig } from '../src/config';
 import { Logger } from '../src/logger';
@@ -10,6 +9,7 @@ import { QQBot } from '../src/bot';
 import { NullDatabase } from '../src/db';
 import { LocalHttpServer } from '../src/http';
 import { signMediaUrl, mediaSignature, verifyMediaSignature, MEDIA_SIGN_TTL_SECONDS, MEDIA_SIGN_MAX_TTL_SECONDS } from '../src/http/sign';
+import { hmacSha256Hex } from '../web/src/utils/hmac';
 import { waitPort } from './support';
 
 const TOKEN = 'media-sign-token';
@@ -48,11 +48,8 @@ test('短时签名链接：合法通过，过期 / 篡改 / 换路径 / 旧 ?tok
   assert.equal(MEDIA_SIGN_MAX_TTL_SECONDS >= MEDIA_SIGN_TTL_SECONDS, true);
 });
 
-test('前端 public/js/hmac.js 与后端签名算法完全一致', () => {
-  const source = fs.readFileSync(path.resolve(process.cwd(), 'public/js/hmac.js'), 'utf8');
-  const ctx: Record<string, unknown> = { TextEncoder, Uint8Array, Uint32Array, DataView };
-  vm.runInNewContext(source, ctx);
-  const hmac = ctx.hmacSha256Hex as (key: string, message: string) => string;
+test('前端 hmac 与后端签名算法完全一致', () => {
+  const hmac = hmacSha256Hex;
   const now = 1798200000;
   const exp = now + 600;
   for (const [key, pathname, canonical] of [

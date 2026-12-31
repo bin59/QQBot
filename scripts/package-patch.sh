@@ -43,9 +43,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-step "编译 TypeScript"
+step "编译 TypeScript 与 Vue 前端"
 npm run build
-ok "dist/ 已更新"
+npm run build:vue
+ok "dist/ 与 public/app/ 已更新"
 
 STAMP="$(date +%Y%m%d-%H%M)"
 NAME="qqbot-patch-${STAMP}"

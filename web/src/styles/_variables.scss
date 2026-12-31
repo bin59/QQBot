@@ -1,0 +1,37 @@
+/* 主题 CSS 变量：深色默认 / 浅色切换 */
+:root {
+/* 深色科技风（默认） */
+--bg: #070b14;
+--bg-grid: rgba(0, 217, 255, .05);
+--surface: #0e1626;
+--surface-2: #131e33;
+--border: #223450;
+--text: #d6e7f5;
+--muted: #7d93b0;
+--accent: #00d9ff;
+--accent-soft: rgba(0, 217, 255, .13);
+--blue: #5b9dff;
+--orange: #ffb547;
+--red: #ff5f82;
+--purple: #a678ff;
+--glow: 0 0 12px rgba(0, 217, 255, .22);
+--shadow: 0 0 0 1px rgba(0, 217, 255, .04), 0 6px 20px rgba(0, 0, 0, .35);
+}
+[data-theme="light"] {
+/* 冷白科技风（可切换） */
+--bg: #eaf1f8;
+--bg-grid: rgba(0, 110, 160, .07);
+--surface: #ffffff;
+--surface-2: #dfe9f4;
+--border: #bfd0e2;
+--text: #102a42;
+--muted: #5b7691;
+--accent: #0090c4;
+--accent-soft: rgba(0, 144, 196, .12);
+--blue: #2f6fd0;
+--orange: #c77600;
+--red: #d43e63;
+--purple: #7c50d0;
+--glow: 0 0 10px rgba(0, 144, 196, .18);
+--shadow: 0 4px 16px rgba(16, 42, 66, .08);
+}

@@ -47,12 +47,15 @@ test('网页管理：页面、鉴权、概览、日志与数据接口', async ()
     assert.equal(page.status, 200);
     const html = await page.text();
     assert.ok(html.includes('管理后台'));
-    assert.ok(html.includes('/admin.css') && html.includes('/js/core.js'));
+    assert.ok(html.includes('/app/style.css') && html.includes('/app/vue-app.js'));
 
-    const css = await fetch(`${base}/admin.css`);
+    const css = await fetch(`${base}/app/style.css`);
     assert.equal(css.status, 200);
     assert.ok(css.headers.get('content-type')?.includes('text/css'));
-    const js = await fetch(`${base}/js/core.js`);
+    const adminFallback = await fetch(`${base}/admin.css`);
+    assert.equal(adminFallback.status, 200);
+    assert.ok(adminFallback.headers.get('content-type')?.includes('text/css'));
+    const js = await fetch(`${base}/app/vue-app.js`);
     assert.equal(js.status, 200);
     assert.ok(js.headers.get('content-type')?.includes('javascript'));
     assert.equal((await fetch(`${base}/js/nonexistent.js`)).status, 404);

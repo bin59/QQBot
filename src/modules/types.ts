@@ -17,6 +17,8 @@ export interface FeatureModule {
   id: string;
   /** 后台展示名 */
   title: string;
+  /** 模块职责一句话说明 */
+  description?: string;
   /** 左侧导航分组：core / chat / play / social / admin / server / media */
   group: string;
   /** 引入版本 */
@@ -27,8 +29,10 @@ export interface FeatureModule {
   apiPatterns: string[];
   /** 后台 tab id（public/index.html 的 section#tab-xxx） */
   tabs: string[];
-  /** 后台 JS 文件（public/js/ 下的文件名） */
+  /** 前端源码归属（2.85.51 起为 web/src/ 下的 TS / SFC 相对路径） */
   scripts: string[];
+  /** Vue 3 SFC 页面 id（web/src/views/，与 web/src/main.ts 的 VUE_PAGES 登记表对齐） */
+  vuePages?: string[];
   /** RuntimeSettings 顶层键 */
   settingsKeys: string[];
   /** 主要数据库表（bot_ 前缀省略） */

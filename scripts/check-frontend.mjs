@@ -9,7 +9,11 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
-const refs = [...html.matchAll(/<(?:link rel="stylesheet" href|script src)="([^"]+)"/g)].map((m) => m[1]);
+// Vue 产物引用：<script ... src> 与 <link ... href>（属性顺序不固定，宽松匹配）
+const refs = [
+  ...[...html.matchAll(/<script\b[^>]*\ssrc="([^"]+)"[^>]*>/g)].map((m) => m[1]),
+  ...[...html.matchAll(/<link\b[^>]*\shref="([^"]+)"[^>]*>/g)].map((m) => m[1]),
+].filter((ref) => ref.endsWith('.js') || ref.endsWith('.css'));
 if (refs.length === 0) throw new Error('index.html 里没有找到静态资源引用');
 
 for (const ref of refs) {

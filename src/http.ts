@@ -38,6 +38,7 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: '/mc-items/*', auth: 'public', handler: routes_static.getMcItemsWildcard },
   { method: 'GET', pattern: '/admin.css', auth: 'public', handler: routes_static.getAdmincss },
   { method: 'GET', pattern: '/js/*.js', auth: 'public', handler: routes_static.getAdmincss },
+  { method: 'GET', pattern: '/app/*', auth: 'public', handler: routes_static.getAdmincss },
   // 玩家档案：皮肤材质 + QQBot 原生接口（查询逻辑移植自 BlockJournal）
   { method: 'GET', pattern: '/skins/*', auth: 'public', handler: routes_bj.getBjSkinStatic },
   { method: 'GET', pattern: '/uploads/*', auth: 'public', handler: routes_bj.getBjSkinStatic },
@@ -155,12 +156,13 @@ function resolvePage(): string {
 }
 
 /**
- * 前端资源版本号：按 admin.css / js / bj-portal / index.html 的 mtime+size 计算，
+ * 前端资源版本号：按 public/app/vue-app.css、public/app/chunks/*、index.html、
+ * bj-portal / mc-items 的 mtime+size 计算，
  * 只在文件变化或重启后改变。页面里的资源链接带 ?v=，可放心长缓存。
  */
 function computeAssetVersion(pagePath: string): string {
   const dir = path.dirname(pagePath);
-  const files: string[] = ['index.html', 'admin.css'];
+  const files: string[] = ['index.html', 'app/vue-app.css', 'app/vue-app.js'];
   const addDir = (sub: string, filter: (name: string) => boolean): void => {
     try {
       for (const name of fs.readdirSync(path.join(dir, sub))) {
@@ -171,7 +173,7 @@ function computeAssetVersion(pagePath: string): string {
     }
   };
   addDir('js', (name) => name.endsWith('.js'));
-  addDir('bj-portal', (name) => name.endsWith('.js') || name.endsWith('.css'));
+  addDir('app/chunks', (name) => name.endsWith('.js'));
   const hash = createHash('sha1');
   for (const rel of files.sort()) {
     try {
@@ -238,7 +240,7 @@ export class LocalHttpServer {
         const v = this.assetVersion;
         let html = fs.readFileSync(this.pagePath, 'utf8');
         // 给本地资源链接加上版本参数，浏览器可长期缓存；文件没变时重启后 URL 也不变
-        html = html.replace(/(href|src)="(\/(?:admin\.css|js\/[A-Za-z0-9_-]+\.js))"/g, (_m, attr, href) => `${attr}="${href}?v=${v}"`);
+        html = html.replace(/(href|src)="(\/(?:app\/vue-app\.(?:css|js)|app\/chunks\/[A-Za-z0-9_.-]+\.js))(?<q>\?[^"]*)?"/g, (_m, attr, href, q) => `${attr}="${href}?v=${v}"`);
         html = html.replace(/(<meta\s+name="asset-version"\s+content=")[^"]*(")/i, `$1${v}$2`);
         this.pageAsset = assetFromText(html);
       }

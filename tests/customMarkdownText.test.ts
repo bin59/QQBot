@@ -2,20 +2,25 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { createRequire } from 'node:module';
 
-const require = createRequire(import.meta.url);
-const md = require('../public/js/markdown-text.js') as {
-  mobileSafe: (text: string) => string;
-  hasCompatibilityRisk: (text: string) => boolean;
-  stripLatexDecor: (text: string) => string;
-  OFFICIAL_GROUPS: Array<{ name: string; tokens: string[] }>;
-};
+import { hasCompatibilityRisk, mobileSafe, OFFICIAL_GROUPS, stripLatexDecor } from '../web/src/utils/qqmd';
+
+// 前端已全面 Vue 化：markdown-text 逻辑在 web/src/utils/qqmd.ts（纯函数，直接导入测试）
+const md = { mobileSafe, hasCompatibilityRisk, stripLatexDecor, OFFICIAL_GROUPS };
 
 test('自定义文字：覆盖官方全部自定义 Markdown 语法与彩字/文本双模式', () => {
-  const html = fs.readFileSync(path.resolve(process.cwd(), 'public/index.html'), 'utf8').replace(/\r\n/g, '\n');
-  const snippets = [...html.matchAll(/data-md-insert="([\s\S]*?)"/g)].map((m) =>
-    m[1].replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/\\"/g, '"'),
+  const html = fs.readFileSync(path.resolve(process.cwd(), 'web/src/views/TabSend.vue'), 'utf8')
+    .replace(/\r\n/g, '\n');
+  // 速插按钮现在是 script 里的 MD_SNIPPETS + MD_COLORS 常量，提取全部 snippet 并反转义
+  const start = html.indexOf('const MD_SNIPPETS');
+  const end = html.indexOf('function mdInsert', start);
+  assert.ok(start >= 0 && end > start, 'TabSend.vue 应包含 MD_SNIPPETS 常量');
+  const block = html.slice(start, end);
+  const snippets = [...block.matchAll(/snippet: ('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")/g)].map((m) =>
+    m[1].slice(1, -1)
+      .replace(/\\\\/g, '\u0000')
+      .replace(/\\n/g, '\n')
+      .replace(/\u0000/g, '\\'),
   );
   assert.ok(snippets.length >= 40, `速插按钮应覆盖官方全部语法，当前只有 ${snippets.length} 个`);
   // 展开 {sel:默认} 占位后，应得到可直接发送的官方语法
@@ -47,10 +52,10 @@ test('自定义文字：覆盖官方全部自定义 Markdown 语法与彩字/文
   for (const snippet of needed) {
     assert.ok(expanded.includes(snippet), `缺少官方语法速插：${snippet}`);
   }
-  assert.ok(html.includes('🎨\n                        自定义文字'), 'radio 应改名为「自定义文字」');
+  assert.ok(html.includes('🎨 自定义文字'), 'radio 应改名为「自定义文字」');
   assert.ok(html.includes('name="customMode" value="color"'), '应有彩字模式');
   assert.ok(html.includes('name="customMode" value="text"'), '应有文本模式');
-  assert.ok(html.includes('id="mdMobileSafe"'), '应有手机兼容开关');
+  assert.ok(html.includes('v-model="mdMobileSafe"'), '应有手机兼容开关');
   assert.ok(md.OFFICIAL_GROUPS.length >= 10);
 });
 
